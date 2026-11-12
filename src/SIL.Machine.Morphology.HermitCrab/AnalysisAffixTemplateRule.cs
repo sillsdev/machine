@@ -66,7 +66,9 @@ namespace SIL.Machine.Morphology.HermitCrab
         // In synthesis a non-template rule follows a final template only if a partial rule applied earlier.
         internal bool IsAfterNonTemplate(Word input)
         {
-            return _template.IsFinal && input.FinalTemplateState == FinalTemplateState.NonTemplate;
+            return _morpher.TracksFinalTemplateState
+                && _template.IsFinal
+                && input.FinalTemplateState == FinalTemplateState.NonTemplate;
         }
 
         internal AffixTemplate Template => _template;
