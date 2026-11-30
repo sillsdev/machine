@@ -311,6 +311,12 @@ namespace SIL.Machine.FiniteState
                     );
                 }
 
+                int startAnn = inst.AnnotationIndex;
+                if (_annotations[startAnn].Optional && _annotations[startAnn].IsIterative && arc.Target != inst.State)
+                {
+                    anns.Add(startAnn);
+                }
+
                 inst.State = arc.Target;
 
                 bool first = true;

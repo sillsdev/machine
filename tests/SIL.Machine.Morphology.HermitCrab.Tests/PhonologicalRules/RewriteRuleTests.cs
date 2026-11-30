@@ -1894,10 +1894,10 @@ public class RewriteRuleTests : HermitCrabTestBase
         AssertMorphsEqual(morpher.ParseWord("aba"), "39", "40");
     }
 
-    [TestCase(true, true, "ba?u?i?b")]
-    [TestCase(true, false, "ba?u?i?b")]
-    [TestCase(false, true, "bi?u?a?b")]
-    [TestCase(false, false, "ba?u?a?i?a?u?a?b")]
+    [TestCase(true, true, "ba*u*i*b")]
+    [TestCase(true, false, "ba*u*i*b")]
+    [TestCase(false, true, "bi*u*a*b")]
+    [TestCase(false, false, "ba*u*a*i*a*u*a*b")]
     public void CascadedDeletionRules(bool left, bool right, string target)
     {
         FeatureStruct cons = FeatureStruct
@@ -1953,6 +1953,140 @@ public class RewriteRuleTests : HermitCrabTestBase
         );
         morpher = new Morpher(TraceManager, Language, 1);
         AssertMorphsEqual(morpher.ParseWord("sog"), "32");
+    }
+
+    // Smallest case: two rules, four segments (t, a, p, i), no variables, no right-to-left rule.
+    //   r0: a -> 0 / t _ V   (iterative, left to right)
+    //   r1: p -> 0 / _ i     (simultaneous)
+    // Root taai: r0 deletes both a's (t a a i -> t a i -> t i), r1 does not apply, so the surface is "ti".
+    // Analysing "ti" unapplies r1 first (t p? i). Without #655, r0 re-inserts a? on both sides of p?
+    // (t a? p? a? i), which spells t a a i. With #655 the gap after p? is dropped (its left context t fails when
+    // p? is mandatory), one a? remains, and taai is not found.
+    [Test]
+    public void DeletionNextToOptionalNode_KeepsRunOfDeletedSegments()
+    {
+        FeatureStruct vowel = FeatureStruct
+            .New(Language.PhonologicalFeatureSystem)
+            .Symbol(HCFeatureSystem.Segment)
+            .Symbol("cons-")
+            .Value;
+
+        var r0 = new RewriteRule
+        {
+            Name = "r0",
+            Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "a")).Value,
+        };
+        r0.Subrules.Add(
+            new RewriteSubrule
+            {
+                LeftEnvironment = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "t")).Value,
+                RightEnvironment = Pattern<Word, ShapeNode>.New().Annotation(vowel).Value,
+            }
+        );
+        var r1 = new RewriteRule
+        {
+            Name = "r1",
+            ApplicationMode = RewriteApplicationMode.Simultaneous,
+            Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "p")).Value,
+        };
+        r1.Subrules.Add(
+            new RewriteSubrule
+            {
+                RightEnvironment = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "i")).Value,
+            }
+        );
+        Morphophonemic.PhonologicalRules.Add(r0);
+
+        LexEntry root = AddEntry("taai", Pos("N"), Morphophonemic, "taai");
+        try
+        {
+            var morpher = new Morpher(TraceManager, Language, 1);
+            IEnumerable<string> glosses = Glosses(morpher.ParseWord("ti"));
+            TestContext.Out.WriteLine("ANALYSES ti: " + string.Join(", ", glosses.OrderBy(g => g)));
+            Assert.That(glosses, Does.Contain("taai"));
+
+            Morphophonemic.PhonologicalRules.Add(r1);
+            morpher = new Morpher(TraceManager, Language, 1);
+            glosses = Glosses(morpher.ParseWord("ti"));
+            TestContext.Out.WriteLine("ANALYSES ti: " + string.Join(", ", glosses.OrderBy(g => g)));
+            Assert.That(glosses, Does.Contain("taai"));
+        }
+        finally
+        {
+            RemoveEntry(root);
+        }
+    }
+
+    // Case A: a single deletion, made unrecoverable because the surviving gap binds the variable from an optional node.
+    //   prD: C[a vd] -> 0 / (C) C[a vd] _ i   (a consonant agreeing in voicing with the one before it is lost before i)
+    //   prE: g -> 0 / _ i
+    // Root tapti surfaces as "tapi" through prD alone (t agrees with p). Root tapgi surfaces as "tapi" through prE.
+    // Analysing "tapi" unapplies prE first: t a p g? i. Without #655, prD re-inserts at the gap after p (voicing bound
+    // from p, giving t) and after g? (voicing bound from g). With #655 the gap after p is dropped (its right context i
+    // fails when g? is mandatory, and the gap after g? is not left-redundant), so tapti is not found.
+    [Test]
+    public void DeletionNextToOptionalNode_KeepsVariableBindingFromLeftContext()
+    {
+        FeatureStruct cons = FeatureStruct
+            .New(Language.PhonologicalFeatureSystem)
+            .Symbol(HCFeatureSystem.Segment)
+            .Symbol("cons+")
+            .Value;
+        FeatureStruct alphaCons = FeatureStruct
+            .New(Language.PhonologicalFeatureSystem)
+            .Symbol(HCFeatureSystem.Segment)
+            .Symbol("cons+")
+            .Feature("vd")
+            .EqualToVariable("a")
+            .Value;
+
+        var prD = new RewriteRule { Name = "prD", Lhs = Pattern<Word, ShapeNode>.New().Annotation(alphaCons).Value };
+        prD.Subrules.Add(
+            new RewriteSubrule
+            {
+                LeftEnvironment = Pattern<Word, ShapeNode>.New().Annotation(cons).Optional.Annotation(alphaCons).Value,
+                RightEnvironment = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "i")).Value,
+            }
+        );
+        var prE = new RewriteRule
+        {
+            Name = "prE",
+            Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "g")).Value,
+        };
+        prE.Subrules.Add(
+            new RewriteSubrule
+            {
+                RightEnvironment = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "i")).Value,
+            }
+        );
+        Morphophonemic.PhonologicalRules.Add(prD);
+        Morphophonemic.PhonologicalRules.Add(prE);
+
+        LexEntry tapti = AddEntry("tapti", Pos("N"), Morphophonemic, "tapti");
+        LexEntry tapgi = AddEntry("tapgi", Pos("N"), Morphophonemic, "tapgi");
+        try
+        {
+            var morpher = new Morpher(TraceManager, Language, 1);
+            IEnumerable<string> glosses = Glosses(morpher.ParseWord("tapi"));
+            TestContext.Out.WriteLine("ANALYSES tapi: " + string.Join(", ", glosses.OrderBy(g => g)));
+            Assert.That(glosses, Does.Contain("tapti").And.Contain("tapgi"));
+        }
+        finally
+        {
+            RemoveEntry(tapti);
+            RemoveEntry(tapgi);
+        }
+    }
+
+    private FeatureStruct Pos(string symbol) => FeatureStruct.New(Language.SyntacticFeatureSystem).Symbol(symbol).Value;
+
+    private static IEnumerable<string> Glosses(IEnumerable<Word> words) =>
+        words.Select(w => string.Join(" ", w.AllomorphsInMorphOrder.Select(a => a.Morpheme.Gloss))).ToList();
+
+    private void RemoveEntry(LexEntry entry)
+    {
+        Morphophonemic.Entries.Remove(entry);
+        Entries.Remove(entry.Gloss);
     }
 
     [Test]

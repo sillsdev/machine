@@ -240,7 +240,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                         sb.Append(displayFormat ? "]" : ")");
 
                     if (node.Annotation.Optional)
-                        sb.Append("?");
+                        sb.Append(node.Annotation.IsIterative ? "*" : "?");
                 }
             }
             if (!displayFormat)

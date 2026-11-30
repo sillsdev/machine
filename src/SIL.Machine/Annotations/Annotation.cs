@@ -128,6 +128,11 @@ namespace SIL.Machine.Annotations
             }
         }
 
+        public bool IsIterative
+        {
+            get { return Data != null; }
+        }
+
         internal int ListID { get; set; }
 
         public bool Remove(bool preserveChildren)

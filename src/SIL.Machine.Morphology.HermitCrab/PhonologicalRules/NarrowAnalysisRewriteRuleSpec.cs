@@ -15,7 +15,7 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
             Pattern<Word, ShapeNode> lhs,
             RewriteSubrule subrule
         )
-            : base(subrule.Rhs.IsEmpty, true)
+            : base(subrule.Rhs.IsEmpty, lhs.Children.Count, true)
         {
             _analysisRhs = lhs;
             _targetCount = subrule.Rhs.Children.Count;
@@ -85,6 +85,7 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
                 {
                     // Add an optional node for fs.
                     curNode = targetMatch.Input.Shape.AddAfter(curNode, fs, true);
+                    curNode.SetIterative(targetMatch.UseKleeneStar);
                     zipper = false;
                 }
             }

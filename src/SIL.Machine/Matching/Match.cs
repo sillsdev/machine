@@ -92,5 +92,7 @@ namespace SIL.Machine.Matching
         {
             get { return _nextAnn; }
         }
+
+        public bool UseKleeneStar { get; set; }
     }
 }
