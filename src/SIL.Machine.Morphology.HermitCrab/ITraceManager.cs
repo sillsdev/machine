@@ -45,6 +45,10 @@
         void PhonologicalRuleUnapplied(IPhonologicalRule rule, int subruleIndex, Word input, Word output);
         void PhonologicalRuleNotUnapplied(IPhonologicalRule rule, int subruleIndex, Word input);
 
+        /// <summary>
+        /// A null <paramref name="template"/> begins a group of templates un-applied together. Each template in the
+        /// group still reports its own <see cref="EndUnapplyTemplate"/>, so a group has one begin and many ends.
+        /// </summary>
         void BeginUnapplyTemplate(AffixTemplate template, Word input);
         void EndUnapplyTemplate(
             AffixTemplate template,
