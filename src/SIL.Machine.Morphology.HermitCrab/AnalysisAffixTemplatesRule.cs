@@ -54,11 +54,10 @@ namespace SIL.Machine.Morphology.HermitCrab
 
         public override IEnumerable<Word> Apply(Word input)
         {
-            // Use the original walk with no shared tail, while tracing (per-template events) or the look-ahead runs,
-            // for parallel slots, under an alternative limit, or if slot optionality changed after trie build.
+            // Use the original walk with no shared tail, while the look-ahead runs, for parallel slots, under an
+            // alternative limit, or if slot optionality changed after trie build.
             if (
                 !_hasSharedSlots
-                || _morpher.TraceManager.IsTracing
                 || _morpher.RequiredSlotLookahead != RequiredSlotLookaheadMode.Off
                 || _morpher.MaxDegreeOfParallelism != 1
                 || MaxAlternatives > 0
@@ -66,10 +65,17 @@ namespace SIL.Machine.Morphology.HermitCrab
             )
                 return base.Apply(input);
 
+            // A trace shows the whole battery as one group: a begin with no template, then each template's own ends.
+            bool grouped = false;
             var outputs = new HashSet<Word>[_templates.Length];
             for (int t = 0; t < _templates.Length; t++)
             {
-                if (_templates[t].CanApply(input))
+                if (!_templates[t].IsSelectedFor(input))
+                    continue;
+                if (!grouped && _morpher.TraceManager.IsTracing)
+                    _morpher.TraceManager.BeginUnapplyTemplate(null, input);
+                grouped = true;
+                if (_templates[t].FinalTemplateAllows(input))
                     outputs[t] = new HashSet<Word>(Comparer);
             }
 
@@ -107,10 +113,15 @@ namespace SIL.Machine.Morphology.HermitCrab
             return true;
         }
 
-        private static void Walk(SlotNode node, Word input, HashSet<Word>[] outputs)
+        private void Walk(SlotNode node, Word input, HashSet<Word>[] outputs)
         {
             foreach (int t in node.Terminals)
-                outputs[t]?.Add(input);
+            {
+                if (outputs[t] == null)
+                    continue;
+                TraceEnd(t, input, true);
+                outputs[t].Add(input);
+            }
 
             foreach (SlotNode child in node.Children)
             {
@@ -120,7 +131,31 @@ namespace SIL.Machine.Morphology.HermitCrab
                 foreach (Word word in child.Rule.Apply(input))
                     Walk(child, word, outputs);
                 if (child.Optional)
+                {
                     Walk(child, input, outputs);
+                }
+                else
+                {
+                    foreach (int t in child.Templates)
+                    {
+                        if (outputs[t] != null)
+                            TraceEnd(t, input, false);
+                    }
+                }
+            }
+        }
+
+        private void TraceEnd(int template, Word word, bool unapplied)
+        {
+            if (_morpher.TraceManager.IsTracing)
+            {
+                _morpher.TraceManager.EndUnapplyTemplate(
+                    _templates[template].Template,
+                    word,
+                    unapplied,
+                    FailureReason.None,
+                    null
+                );
             }
         }
 
