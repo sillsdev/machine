@@ -97,13 +97,13 @@ public class IdentityRuleSignatureMorphDropTests
         </HermitCrabInput>
         """;
 
-    private static string WriteTempLanguage()
+    private static string WriteTempLanguage(string languageXml = LanguageXml)
     {
         string path = Path.Combine(
             Path.GetTempPath(),
             "hc-identity-signature-drop-" + Guid.NewGuid().ToString("N") + ".xml"
         );
-        File.WriteAllText(path, LanguageXml);
+        File.WriteAllText(path, languageXml);
         return path;
     }
 
@@ -173,6 +173,22 @@ public class IdentityRuleSignatureMorphDropTests
                 string signature = ParseWithFreshMorpher(language, "fenos");
                 Assert.That(signature, Is.EqualTo(CorrectSig), $"Fresh load {load} produced {signature}");
             }
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
+    public void Fens_IdentityAppliesBeforeSuffix_IdentitySortsBetweenRootAndSuffix()
+    {
+        // Listing mrIdentity first lets mrQtoP apply after it, taking the node mrIdentity marked.
+        string path = WriteTempLanguage(LanguageXml.Replace("mrPtoQ mrQtoP mrIdentity", "mrIdentity mrPtoQ mrQtoP"));
+        try
+        {
+            Language language = XmlLanguageLoader.Load(path);
+            Assert.That(ParseWithFreshMorpher(language, "fens"), Is.EqualTo("FEN+IDENT+QTOP|fens;FEN+QTOP|fens"));
         }
         finally
         {
