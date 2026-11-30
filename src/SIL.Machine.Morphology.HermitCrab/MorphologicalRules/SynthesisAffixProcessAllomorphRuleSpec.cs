@@ -200,8 +200,8 @@ namespace SIL.Machine.Morphology.HermitCrab.MorphologicalRules
             }
             if (outputNewMorph == null)
             {
-                // Truncation and zero-width rules have no new morph. Mark the last node after the
-                // loop, so a wrapped allomorph ending there keeps it and this rule's ID sorts after.
+                // Truncation and zero-width rules have no new morph. Marking the last node after the
+                // loop takes it from a wrapped allomorph, which keeps its range and ID; ours sorts after.
                 string morphID = output.MorphologicalRuleApplicationCount.ToString();
                 output.MarkMorph(new List<ShapeNode>() { output.Shape.Last }, _allomorph, morphID);
             }
