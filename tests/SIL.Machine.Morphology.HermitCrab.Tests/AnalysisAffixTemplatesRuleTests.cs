@@ -106,13 +106,11 @@ public class AnalysisAffixTemplatesRuleTests : HermitCrabTestBase
         Assert.That(d.ApplyCount, Is.EqualTo(2), "each battery call must execute its own batch");
     }
 
-    [TestCase(false, 2)]
-    [TestCase(true, 1)]
-    public void TracedAndParallelBatteriesKeepPerTemplateWalk(bool tracing, int degree)
+    [Test]
+    public void ParallelBatteryKeepsPerTemplateWalk()
     {
         var d = Suffix("d", "d");
-        var traceManager = new TraceManager { IsTracing = tracing };
-        var morpher = new Morpher(traceManager, Language, maxDegreeOfParallelism: degree)
+        var morpher = new Morpher(TraceManager, Language, maxDegreeOfParallelism: 2)
         {
             RequiredSlotLookahead = RequiredSlotLookaheadMode.Off,
         };
@@ -124,10 +122,147 @@ public class AnalysisAffixTemplatesRuleTests : HermitCrabTestBase
         );
         Word input = Input("sagd");
         input.Freeze();
-        if (tracing)
-            traceManager.AnalyzeWord(Language, input);
         _ = shared.Apply(input).ToArray();
         Assert.That(d.ApplyCount, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void TracedBatteryRunsSharedSlotBatchOnceUnderOneGroupNode()
+    {
+        var d = Suffix("d", "d");
+        AffixTemplate[] templates = [Template(new AffixTemplateSlot(d)), Template(new AffixTemplateSlot(d))];
+        var traceManager = new TraceManager { IsTracing = true };
+        var morpher = new Morpher(traceManager, Language, maxDegreeOfParallelism: 1)
+        {
+            RequiredSlotLookahead = RequiredSlotLookaheadMode.Off,
+        };
+        var shared = new AnalysisAffixTemplatesRule(morpher, templates.Select(t => t.CompileAnalysisRule(morpher)));
+        Word input = Input("sagd");
+        input.Freeze();
+        traceManager.AnalyzeWord(Language, input);
+        var root = (Trace)input.CurrentTrace;
+
+        _ = shared.Apply(input).ToArray();
+
+        Assert.That(d.ApplyCount, Is.EqualTo(1), "tracing must not split the shared slot batch");
+        Trace[] begins = Nodes(root).Where(n => n.Type == TraceType.TemplateAnalysisInput).ToArray();
+        Assert.That(begins, Has.Length.EqualTo(1));
+        Assert.That(begins[0].Source, Is.Null);
+        Assert.That(
+            Nodes(root)
+                .Where(n => n.Type == TraceType.TemplateAnalysisOutput && n.Output != null)
+                .Select(n => n.Source),
+            Is.EquivalentTo(templates)
+        );
+    }
+
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void TracedSharedWalkEndsEachTemplateAsPerTemplateWalkDoes(int variant)
+    {
+        var d = Suffix("d", "d");
+        var dd = Suffix("dd", "dd");
+        var s = Suffix("s", "s");
+        AffixTemplateSlot Tail(bool optional = false) => new(d, dd) { Optional = optional };
+        AffixTemplateSlot Inner() => new(s) { Optional = (variant & 1) == 0 };
+        AffixTemplate[] templates =
+        [
+            Template(Inner(), Tail()),
+            Template(Tail()),
+            Template(Inner(), Tail(true)),
+            Template(new AffixTemplateSlot(d) { Optional = true }, Inner(), Tail()),
+            Template(new AffixTemplateSlot(s), Tail()),
+            Template(),
+            Template(Inner(), Tail()),
+        ];
+        templates[4].RequiredSyntacticFeatureStruct = Pos("N");
+        templates[3].IsFinal = false;
+        if ((variant & 2) != 0)
+            Array.Reverse(templates);
+
+        var traceManager = new TraceManager();
+        var morpher = new Morpher(traceManager, Language, maxDegreeOfParallelism: 1)
+        {
+            RequiredSlotLookahead = RequiredSlotLookaheadMode.Off,
+            RuleSelector = rule => variant != 3 || !ReferenceEquals(rule, templates[1]),
+        };
+        IRule<Word, ShapeNode>[] rules = templates.Select(t => t.CompileAnalysisRule(morpher)).ToArray();
+        var shared = new AnalysisAffixTemplatesRule(morpher, rules);
+        var own = new RuleBatch<Word, ShapeNode>(rules, false, FreezableEqualityComparer<Word>.Default);
+
+        int groups = 0;
+        foreach (string text in Inputs(3))
+        {
+            foreach (FeatureStruct fs in new[] { Pos("N"), Pos("V") })
+            {
+                foreach (
+                    FinalTemplateState finalState in new[] { FinalTemplateState.None, FinalTemplateState.NonTemplate }
+                )
+                {
+                    Word input = Input(text);
+                    input.SyntacticFeatureStruct = fs;
+                    input.FinalTemplateState = finalState;
+                    input.Freeze();
+
+                    traceManager.IsTracing = false;
+                    Word[] untraced = shared.Apply(input).ToArray();
+                    traceManager.IsTracing = true;
+                    traceManager.AnalyzeWord(Language, input);
+                    var ownRoot = (Trace)input.CurrentTrace;
+                    _ = own.Apply(input).ToArray();
+                    traceManager.AnalyzeWord(Language, input);
+                    var sharedRoot = (Trace)input.CurrentTrace;
+                    Word[] traced = shared.Apply(input).ToArray();
+
+                    Assert.That(traced, Is.EqualTo(untraced).Using(FreezableEqualityComparer<Word>.Default), text);
+                    int ownBegins = Nodes(ownRoot).Count(n => n.Type == TraceType.TemplateAnalysisInput);
+                    Trace[] sharedBegins = Nodes(sharedRoot)
+                        .Where(n => n.Type == TraceType.TemplateAnalysisInput)
+                        .ToArray();
+                    Assert.That(sharedBegins, Has.Length.EqualTo(ownBegins > 0 ? 1 : 0), text);
+                    Assert.That(sharedBegins.Select(n => n.Source), Is.All.Null, text);
+                    Assert.That(Ends(sharedRoot, templates), Is.EquivalentTo(Ends(ownRoot, templates)), text);
+                    groups += sharedBegins.Length;
+                }
+            }
+        }
+        Assert.That(groups, Is.GreaterThan(50));
+    }
+
+    [Test]
+    public void TracedParseMatchesUntracedParseThroughSharedWalk()
+    {
+        var d = Suffix("d", "d");
+        d.Gloss = "PAST";
+        AffixTemplate[] templates = [Template(new AffixTemplateSlot(d)), Template(new AffixTemplateSlot(d))];
+        foreach (AffixTemplate template in templates)
+            Morphophonemic.AffixTemplates.Add(template);
+        var traceManager = new TraceManager();
+        var morpher = new Morpher(traceManager, Language, maxDegreeOfParallelism: 1)
+        {
+            RequiredSlotLookahead = RequiredSlotLookaheadMode.Off,
+        };
+
+        Word[] untraced = morpher.ParseWord("sagd").ToArray();
+        int untracedBatches = d.ApplyCount;
+        d.ApplyCount = 0;
+        traceManager.IsTracing = true;
+        Word[] traced = morpher.ParseWord("sagd", out object trace).ToArray();
+
+        AssertMorphsEqual(untraced, "32 PAST");
+        AssertMorphsEqual(traced, "32 PAST");
+        Assert.That(d.ApplyCount, Is.EqualTo(untracedBatches), "a traced parse must take the shared walk too");
+        Trace[] begins = Nodes((Trace)trace).Where(n => n.Type == TraceType.TemplateAnalysisInput).ToArray();
+        Assert.That(begins, Is.Not.Empty);
+        Assert.That(begins.Select(n => n.Source), Is.All.Null);
+        Assert.That(
+            Nodes((Trace)trace)
+                .Where(n => n.Type == TraceType.TemplateAnalysisOutput && n.Output != null)
+                .Select(n => n.Source),
+            Is.SupersetOf(templates)
+        );
     }
 
     [TestCase(false)]
@@ -458,6 +593,21 @@ public class AnalysisAffixTemplatesRuleTests : HermitCrabTestBase
     }
 
     private static string Signature(Word w) => w + " " + string.Join(",", w.MorphologicalRules.Select(r => r.Name));
+
+    private static IEnumerable<Trace> Nodes(Trace node)
+    {
+        yield return node;
+        foreach (Trace child in node.Children)
+        {
+            foreach (Trace descendant in Nodes(child))
+                yield return descendant;
+        }
+    }
+
+    private static IEnumerable<string> Ends(Trace root, AffixTemplate[] templates) =>
+        Nodes(root)
+            .Where(n => n.Type == TraceType.TemplateAnalysisOutput)
+            .Select(n => $"{Array.IndexOf(templates, n.Source)} {n.Output != null} {n.FailureReason}");
 
     private Word Input(string text) => new(Morphophonemic, Table3.Segment(text));
 
