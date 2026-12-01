@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Xml;
 using System.Xml.Linq;
@@ -653,6 +654,17 @@ namespace SIL.Machine.Morphology.HermitCrab
             return null;
         }
 
+        private CharacterDefinition GetCharacterDefinition(string id)
+        {
+            if (!_charDefs.TryGetValue(id, out CharacterDefinition cd))
+            {
+                throw new InvalidDataException(
+                    $"The character definition \"{id}\" does not exist or was skipped because one of its representations duplicates an earlier definition."
+                );
+            }
+            return cd;
+        }
+
         private void LoadCharacterDefinitionTable(XElement charDefTableElem)
         {
             var table = new CharacterDefinitionTable() { Name = (string)charDefTableElem.Element("Name") };
@@ -671,7 +683,8 @@ namespace SIL.Machine.Morphology.HermitCrab
                 if (_language.PhonologicalFeatureSystem.Count > 0)
                     fs = LoadFeatureStruct(segDefElem, _language.PhonologicalFeatureSystem);
                 CharacterDefinition cd = table.AddSegment(reps, fs);
-                _charDefs[(string)segDefElem.Attribute("id")] = cd;
+                if (cd != null)
+                    _charDefs[(string)segDefElem.Attribute("id")] = cd;
             }
 
             foreach (
@@ -686,7 +699,8 @@ namespace SIL.Machine.Morphology.HermitCrab
                     .Elements("Representation")
                     .Select(e => (string)e);
                 CharacterDefinition cd = table.AddBoundary(reps);
-                _charDefs[(string)bdryDefElem.Attribute("id")] = cd;
+                if (cd != null)
+                    _charDefs[(string)bdryDefElem.Attribute("id")] = cd;
             }
 
             _language.CharacterDefinitionTables.Add(table);
@@ -707,7 +721,9 @@ namespace SIL.Machine.Morphology.HermitCrab
 
                 case "SegmentNaturalClass":
                     nc = new SegmentNaturalClass(
-                        natClassElem.Elements("Segment").Select(se => _charDefs[(string)se.Attribute("segment")])
+                        natClassElem
+                            .Elements("Segment")
+                            .Select(se => GetCharacterDefinition((string)se.Attribute("segment")))
                     )
                     {
                         Name = (string)natClassElem.Element("Name"),
@@ -1398,9 +1414,9 @@ namespace SIL.Machine.Morphology.HermitCrab
 
                     case "Segment":
                     case "BoundaryMarker":
-                        CharacterDefinition cd = _charDefs[
+                        CharacterDefinition cd = GetCharacterDefinition(
                             (string)recElem.Attribute(recElem.Name.LocalName == "Segment" ? "segment" : "boundary")
-                        ];
+                        );
                         node = new Constraint<Word, ShapeNode>(cd.FeatureStruct) { Tag = cd };
                         break;
 

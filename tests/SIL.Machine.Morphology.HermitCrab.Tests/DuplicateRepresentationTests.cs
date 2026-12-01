@@ -12,7 +12,7 @@ public class DuplicateRepresentationTests
         CharacterDefinition first = table.AddBoundary("+");
         CharacterDefinition second = table.AddBoundary(new[] { "-", "+" });
 
-        Assert.That(second, Is.SameAs(first));
+        Assert.That(second, Is.Null);
         Assert.That(table.Count, Is.EqualTo(1));
         Assert.That(table.Contains("-"), Is.False);
         Assert.That(table.SkippedDefinitions, Has.Count.EqualTo(1));
@@ -32,7 +32,7 @@ public class DuplicateRepresentationTests
         CharacterDefinition acute = table.AddSegment("á");
         CharacterDefinition dup = table.AddSegment(new[] { "c", "á" });
 
-        Assert.That(dup, Is.SameAs(acute));
+        Assert.That(dup, Is.Null);
         Assert.That(table.Count, Is.EqualTo(3));
         Assert.That(table.SkippedDefinitions, Has.Count.EqualTo(1));
         Assert.That(table.SkippedDefinitions[0].Type, Is.EqualTo(HCFeatureSystem.Segment));
@@ -43,7 +43,16 @@ public class DuplicateRepresentationTests
     }
 
     [Test]
-    public void XmlLanguageLoader_DuplicateRepresentations_LoadsAndRecordsSkipped()
+    public void AddBoundary_CollidesWithSegment_IsSkipped()
+    {
+        var table = new CharacterDefinitionTable();
+        CharacterDefinition segment = table.AddSegment("x");
+        Assert.That(table.AddBoundary("x"), Is.Null);
+        Assert.That(table.SkippedDefinitions[0].Type, Is.EqualTo(HCFeatureSystem.Boundary));
+        Assert.That(table.SkippedDefinitions[0].Existing, Is.SameAs(segment));
+    }
+
+    private static string DuplicatedXml()
     {
         string source = Path.Combine(
             AppContext.BaseDirectory,
@@ -67,10 +76,16 @@ public class DuplicateRepresentationTests
             "        <BoundaryDefinition id=\"dupbd\"><Representations><Representation>+</Representation></Representations></BoundaryDefinition>\n"
                 + TableEnd
         );
+        return xml;
+    }
+
+    [Test]
+    public void XmlLanguageLoader_DuplicateRepresentations_LoadsAndRecordsSkipped()
+    {
         string path = Path.Combine(Path.GetTempPath(), "DuplicateRepresentationTests.xml");
         try
         {
-            File.WriteAllText(path, xml);
+            File.WriteAllText(path, DuplicatedXml());
             Language lang = XmlLanguageLoader.Load(path);
             CharacterDefinitionTable table = lang.CharacterDefinitionTables.Single(t => t.Name == "table 1");
             Assert.That(table.SkippedDefinitions, Has.Count.EqualTo(2));
@@ -79,6 +94,23 @@ public class DuplicateRepresentationTests
             Assert.That(table.SkippedDefinitions[1].Type, Is.EqualTo(HCFeatureSystem.Boundary));
             Assert.That(table.SkippedDefinitions[1].Representations, Is.EqualTo(new[] { "+" }));
             Assert.That(table.Segment("a+A", true).Count, Is.EqualTo(3));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
+    public void XmlLanguageLoader_ReferenceToSkippedDefinition_FailsNamingTheId()
+    {
+        string xml = DuplicatedXml().Replace("<Segment segment=\"char3\" />", "<Segment segment=\"dupseg\" />");
+        string path = Path.Combine(Path.GetTempPath(), "DuplicateRepresentationRefTests.xml");
+        try
+        {
+            File.WriteAllText(path, xml);
+            var ex = Assert.Throws<InvalidDataException>(() => XmlLanguageLoader.Load(path));
+            Assert.That(ex!.Message, Does.Contain("dupseg"));
         }
         finally
         {
