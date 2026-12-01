@@ -65,8 +65,8 @@ namespace SIL.Machine.Morphology.HermitCrab
         /// <summary>
         /// Adds the character definition. If any representation (compared after NFD normalization) is already
         /// defined, the first definition wins: nothing is added or renamed, the offer is recorded in
-        /// <see cref="SkippedDefinitions"/>, and the existing definition that holds the first colliding
-        /// representation is returned so that callers keep a usable definition.
+        /// <see cref="SkippedDefinitions"/>, and null is returned so that every reference to the skipped
+        /// definition fails visibly instead of silently resolving to another definition.
         /// </summary>
         private CharacterDefinition Add(IEnumerable<string> strReps, FeatureSymbol type, FeatureStruct fs)
         {
@@ -77,7 +77,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                 if (_charDefLookup.TryGetValue(normalized, out CharacterDefinition existing))
                 {
                     _skipped.Add(new SkippedCharacterDefinition(strRepsArray, type, existing));
-                    return existing;
+                    return null;
                 }
             }
 
