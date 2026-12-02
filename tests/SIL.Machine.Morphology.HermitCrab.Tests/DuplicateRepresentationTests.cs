@@ -130,6 +130,10 @@ public class DuplicateRepresentationTests
         Assert.That(warnings.Single(w => w.Kind == "NaturalClass").Reason, Does.Contain("dupseg"));
         // the rule that used nc2 loses that context node and the rest of the grammar still loads
         Assert.That(warnings.Any(w => w.Kind == "SimpleContext" && w.Id == "prule2"), Is.True);
+        // a rule that used nc2 in its input loses its allomorph, and the co-occurrence rules naming it are dropped
+        Assert.That(warnings.Any(w => w.Kind == "AffixProcessAllomorph"), Is.True);
+        Assert.That(warnings.Any(w => w.Kind == "MorphemeCoOccurrenceRule"), Is.True);
+        Assert.That(warnings.Any(w => w.Kind == "AllomorphCoOccurrenceRule"), Is.True);
         Assert.That(lang.PhonologicalRules.Count, Is.EqualTo(2));
         CharacterDefinitionTable table = lang.CharacterDefinitionTables.Single(t => t.Name == "table 1");
         Assert.That(table.Segment("a+A", true).Count, Is.EqualTo(3));
@@ -169,5 +173,207 @@ public class DuplicateRepresentationTests
             warnings.Count(w => w.Kind == "SegmentDefinition" || w.Kind == "BoundaryDefinition"),
             Is.EqualTo(2)
         );
+    }
+
+    // A small grammar whose duplicate "a" (dupseg) and duplicate "+" (dupbd) are skipped, so ncV loses a segment and is
+    // dropped. The root "ta" surfaces as "da" through prule1.
+    private static string SmallGrammar(string rewriteEnvironment, string morphologicalSubrules)
+    {
+        return $"""
+            <?xml version="1.0" encoding="utf-8"?>
+            <HermitCrabInput>
+              <Language>
+                <Name>small</Name>
+                <PartsOfSpeech><PartOfSpeech id="pos1"><Name>W</Name></PartOfSpeech></PartsOfSpeech>
+                <PhonologicalFeatureSystem>
+                  <SymbolicFeature id="feat1"><Name>syl</Name>
+                    <Symbols><Symbol id="sym1">-</Symbol><Symbol id="sym2">+</Symbol></Symbols>
+                  </SymbolicFeature>
+                </PhonologicalFeatureSystem>
+                <HeadFeatures />
+                <CharacterDefinitionTable id="table1">
+                  <Name>t1</Name>
+                  <SegmentDefinitions>
+                    <SegmentDefinition id="char1"><Representations><Representation>t</Representation></Representations><FeatureValue feature="feat1" symbolValues="sym1" /></SegmentDefinition>
+                    <SegmentDefinition id="char2"><Representations><Representation>d</Representation></Representations><FeatureValue feature="feat1" symbolValues="sym1" /></SegmentDefinition>
+                    <SegmentDefinition id="char3"><Representations><Representation>a</Representation></Representations><FeatureValue feature="feat1" symbolValues="sym2" /></SegmentDefinition>
+                    <SegmentDefinition id="dupseg"><Representations><Representation>a</Representation></Representations><FeatureValue feature="feat1" symbolValues="sym2" /></SegmentDefinition>
+                  </SegmentDefinitions>
+                  <BoundaryDefinitions>
+                    <BoundaryDefinition id="bd1"><Representations><Representation>+</Representation></Representations></BoundaryDefinition>
+                    <BoundaryDefinition id="dupbd"><Representations><Representation>+</Representation></Representations></BoundaryDefinition>
+                  </BoundaryDefinitions>
+                </CharacterDefinitionTable>
+                <NaturalClasses>
+                  <SegmentNaturalClass id="ncV"><Name>V</Name><Segment segment="char3" /><Segment segment="dupseg" /></SegmentNaturalClass>
+                  <FeatureNaturalClass id="ncAll"><Name>all</Name></FeatureNaturalClass>
+                </NaturalClasses>
+                <PhonologicalRuleDefinitions>
+                  <PhonologicalRule id="prule1" multipleApplicationOrder="simultaneous">
+                    <Name>t to d</Name>
+                    <PhoneticInput><PhoneticSequence><Segment segment="char1" /></PhoneticSequence></PhoneticInput>
+                    <PhonologicalSubrules>
+                      <PhonologicalSubrule>
+                        <PhoneticOutput><PhoneticSequence><Segment segment="char2" /></PhoneticSequence></PhoneticOutput>
+                        <Environment><RightEnvironment><PhoneticTemplate><PhoneticSequence>{rewriteEnvironment}</PhoneticSequence></PhoneticTemplate></RightEnvironment></Environment>
+                      </PhonologicalSubrule>
+                    </PhonologicalSubrules>
+                  </PhonologicalRule>
+                </PhonologicalRuleDefinitions>
+                <Strata>
+                  <Stratum characterDefinitionTable="table1" morphologicalRuleOrder="unordered" phonologicalRules="prule1" morphologicalRules="mrule1">
+                    <Name>s1</Name>
+                    <MorphologicalRuleDefinitions>
+                      <MorphologicalRule id="mrule1" outputPartOfSpeech="pos1">
+                        <Name>affix</Name>
+                        <MorphologicalSubrules>
+                          <MorphologicalSubrule id="ms_ok">
+                            <MorphologicalInput><PhoneticSequence id="ok_1"><OptionalSegmentSequence min="0" max="-1"><SimpleContext naturalClass="ncAll" /></OptionalSegmentSequence></PhoneticSequence></MorphologicalInput>
+                            <MorphologicalOutput><CopyFromInput index="ok_1" /><InsertSegments><PhoneticShape>a</PhoneticShape></InsertSegments></MorphologicalOutput>
+                          </MorphologicalSubrule>
+                          {morphologicalSubrules}
+                        </MorphologicalSubrules>
+                      </MorphologicalRule>
+                    </MorphologicalRuleDefinitions>
+                    <LexicalEntries>
+                      <LexicalEntry id="entry1" partOfSpeech="pos1">
+                        <Allomorphs><Allomorph id="allo1"><PhoneticShape>ta</PhoneticShape></Allomorph></Allomorphs>
+                        <Gloss>root</Gloss>
+                      </LexicalEntry>
+                    </LexicalEntries>
+                  </Stratum>
+                </Strata>
+              </Language>
+            </HermitCrabInput>
+            """;
+    }
+
+    private static string[] Analyses(Language lang, string surface)
+    {
+        var morpher = new Morpher(new TraceManager(), lang);
+        return morpher
+            .ParseWord(surface)
+            .Select(w => string.Join(" ", w.AllomorphsInMorphOrder.Select(m => m.Morpheme.Gloss)))
+            .ToArray();
+    }
+
+    [Test]
+    public void XmlLanguageLoader_RewriteRuleLosesNodes_StillParsesWord()
+    {
+        Language lang = LoadWarning(
+            SmallGrammar("<Segment segment=\"char3\" /><Segment segment=\"dupseg\" />", ""),
+            out IReadOnlyList<XmlLoadWarning> warnings
+        );
+
+        Assert.That(warnings.Where(w => w.Kind == "NaturalClass").Select(w => w.Id), Is.EqualTo(new[] { "ncV" }));
+        Assert.That(warnings.Single(w => w.Kind == "Segment").Id, Is.EqualTo("prule1"));
+        // the rule kept its "a" context, so "da" still comes from the root "ta"
+        Assert.That(Analyses(lang, "da"), Does.Contain("root"));
+    }
+
+    [Test]
+    public void XmlLanguageLoader_RewriteRuleWithSkippedBoundary_DropsNodeAndStillParses()
+    {
+        Language lang = LoadWarning(
+            SmallGrammar("<BoundaryMarker boundary=\"dupbd\" />", ""),
+            out IReadOnlyList<XmlLoadWarning> warnings
+        );
+
+        XmlLoadWarning w = warnings.Single(x => x.Kind == "BoundaryMarker");
+        Assert.That(w.Id, Is.EqualTo("prule1"));
+        Assert.That(w.Reason, Does.Contain("dupbd"));
+        Assert.That(Analyses(lang, "da"), Does.Contain("root"));
+    }
+
+    [Test]
+    public void XmlLanguageLoader_AffixProcessInputWithDroppedClass_DropsAllomorph()
+    {
+        Language lang = LoadWarning(
+            SmallGrammar(
+                "",
+                """
+                <MorphologicalSubrule id="ms_lhs">
+                  <MorphologicalInput><PhoneticSequence id="lhs_1"><SimpleContext naturalClass="ncV" /></PhoneticSequence></MorphologicalInput>
+                  <MorphologicalOutput><CopyFromInput index="lhs_1" /></MorphologicalOutput>
+                </MorphologicalSubrule>
+                """
+            ),
+            out IReadOnlyList<XmlLoadWarning> warnings
+        );
+
+        Assert.That(warnings.Any(w => w.Kind == "AffixProcessAllomorph" && w.Id == "ms_lhs"), Is.True);
+        Assert.That(warnings.Any(w => w.Kind == "SimpleContext" && w.Id == "mrule1"), Is.True);
+        var rule = lang.Strata[0].MorphologicalRules.OfType<MorphologicalRules.AffixProcessRule>().Single();
+        Assert.That(rule.Allomorphs.Count, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void XmlLanguageLoader_AffixProcessOutputWithDroppedClass_DropsAllomorph()
+    {
+        Language lang = LoadWarning(
+            SmallGrammar(
+                "",
+                """
+                <MorphologicalSubrule id="ms_ins">
+                  <MorphologicalInput><PhoneticSequence id="ins_1"><SimpleContext naturalClass="ncAll" /></PhoneticSequence></MorphologicalInput>
+                  <MorphologicalOutput><CopyFromInput index="ins_1" /><InsertSimpleContext><SimpleContext naturalClass="ncV" /></InsertSimpleContext></MorphologicalOutput>
+                </MorphologicalSubrule>
+                <MorphologicalSubrule id="ms_mod">
+                  <MorphologicalInput><PhoneticSequence id="mod_1"><SimpleContext naturalClass="ncAll" /></PhoneticSequence></MorphologicalInput>
+                  <MorphologicalOutput><ModifyFromInput index="mod_1"><SimpleContext naturalClass="ncV" /></ModifyFromInput></MorphologicalOutput>
+                </MorphologicalSubrule>
+                """
+            ),
+            out IReadOnlyList<XmlLoadWarning> warnings
+        );
+
+        Assert.That(
+            warnings.Where(w => w.Kind == "AffixProcessAllomorph").Select(w => w.Id),
+            Is.EqualTo(new[] { "ms_ins", "ms_mod" })
+        );
+        var rule = lang.Strata[0].MorphologicalRules.OfType<MorphologicalRules.AffixProcessRule>().Single();
+        Assert.That(rule.Allomorphs.Count, Is.EqualTo(1));
+        Assert.That(Analyses(lang, "da"), Is.Not.Null);
+    }
+
+    [Test]
+    public void XmlLanguageLoader_AllomorphEnvironmentWithDroppedClass_DropsWholeEnvironment()
+    {
+        Language lang = LoadWarning(
+            SmallGrammar(
+                "",
+                """
+                <MorphologicalSubrule id="ms_env">
+                  <MorphologicalInput><PhoneticSequence id="env_1"><SimpleContext naturalClass="ncAll" /></PhoneticSequence></MorphologicalInput>
+                  <MorphologicalOutput><CopyFromInput index="env_1" /></MorphologicalOutput>
+                  <RequiredEnvironments>
+                    <Environment><LeftEnvironment><PhoneticTemplate><PhoneticSequence><SimpleContext naturalClass="ncV" /></PhoneticSequence></PhoneticTemplate></LeftEnvironment></Environment>
+                  </RequiredEnvironments>
+                </MorphologicalSubrule>
+                """
+            ),
+            out IReadOnlyList<XmlLoadWarning> warnings
+        );
+
+        Assert.That(warnings.Any(w => w.Kind == "Environment" && w.Id == "mrule1"), Is.True);
+        var rule = lang.Strata[0].MorphologicalRules.OfType<MorphologicalRules.AffixProcessRule>().Single();
+        Assert.That(rule.Allomorphs.Count, Is.EqualTo(2));
+        Assert.That(rule.Allomorphs.Last().Environments, Is.Empty);
+    }
+
+    [Test]
+    public void XmlLanguageLoader_NodeInNestedOptionalSequence_NamesTheRule()
+    {
+        Language lang = LoadWarning(
+            SmallGrammar(
+                "<OptionalSegmentSequence id=\"opt1\" min=\"0\" max=\"1\"><Segment segment=\"dupseg\" /></OptionalSegmentSequence>",
+                ""
+            ),
+            out IReadOnlyList<XmlLoadWarning> warnings
+        );
+
+        Assert.That(warnings.Where(w => w.Kind == "Segment").Select(w => w.Id), Is.EqualTo(new[] { "prule1" }));
+        Assert.That(warnings.Any(w => w.Kind == "OptionalSegmentSequence" && w.Id == "prule1"), Is.True);
+        Assert.That(lang.PhonologicalRules.Count, Is.EqualTo(1));
     }
 }
