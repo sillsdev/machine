@@ -930,7 +930,64 @@ description
         });
     }
 
-    private static TextRow[] GetRows(string usfm, bool includeMarkers = false, bool includeAllText = false)
+    [Test]
+    public void GetRows_AllowInvisibleCharacters_False()
+    {
+        TextRow[] rows = GetRows(
+            @"\id MAT - Test
+            \c 1
+            \v 1 Verse~1~Text
+            ",
+            allowInvisibleCharacters: false
+        );
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(rows, Has.Length.EqualTo(1));
+
+            Assert.That(
+                rows[0].Ref,
+                Is.EqualTo(ScriptureRef.Parse("MAT 1:1")),
+                string.Join(',', rows.Select(tr => tr.Ref.ToString()))
+            );
+            Assert.That(
+                rows[0].Text,
+                Is.EqualTo("Verse\u00A01\u00A0Text"),
+                string.Join(',', rows.Select(tr => tr.Text))
+            );
+        }
+    }
+
+    [Test]
+    public void GetRows_AllowInvisibleCharacters_True()
+    {
+        TextRow[] rows = GetRows(
+            @"\id MAT - Test
+            \c 1
+            \v 1 Verse~1~Text
+            ",
+            allowInvisibleCharacters: true
+        );
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(rows, Has.Length.EqualTo(1));
+
+            Assert.That(
+                rows[0].Ref,
+                Is.EqualTo(ScriptureRef.Parse("MAT 1:1")),
+                string.Join(',', rows.Select(tr => tr.Ref.ToString()))
+            );
+            Assert.That(rows[0].Text, Is.EqualTo("Verse~1~Text"), string.Join(',', rows.Select(tr => tr.Text)));
+        }
+    }
+
+    private static TextRow[] GetRows(
+        string usfm,
+        bool includeMarkers = false,
+        bool includeAllText = false,
+        bool allowInvisibleCharacters = false
+    )
     {
         UsfmMemoryText text = new(
             new UsfmStylesheet("usfm.sty"),
@@ -938,8 +995,9 @@ description
             "MAT",
             usfm.Trim().ReplaceLineEndings("\r\n") + "\r\n",
             includeMarkers: includeMarkers,
-            includeAllText: includeAllText
+            includeAllText: includeAllText,
+            allowInvisibleCharacters: allowInvisibleCharacters
         );
-        return text.GetRows().ToArray();
+        return [.. text.GetRows()];
     }
 }

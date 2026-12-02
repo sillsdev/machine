@@ -20,10 +20,18 @@ namespace SIL.Machine.Corpora
             IUsfmParserHandler handler,
             string stylesheetFileName = "usfm.sty",
             ScrVers versification = null,
-            bool preserveWhitespace = false
+            bool preserveWhitespace = false,
+            bool allowInvisibleCharacters = false
         )
         {
-            Parse(usfm, handler, new UsfmStylesheet(stylesheetFileName), versification, preserveWhitespace);
+            Parse(
+                usfm,
+                handler,
+                new UsfmStylesheet(stylesheetFileName),
+                versification,
+                preserveWhitespace,
+                allowInvisibleCharacters
+            );
         }
 
         public static void Parse(
@@ -31,10 +39,18 @@ namespace SIL.Machine.Corpora
             IUsfmParserHandler handler,
             string stylesheetFileName = "usfm.sty",
             ScrVers versification = null,
-            bool preserveWhitespace = false
+            bool preserveWhitespace = false,
+            bool allowInvisibleCharacters = false
         )
         {
-            Parse(tokens, handler, new UsfmStylesheet(stylesheetFileName), versification, preserveWhitespace);
+            Parse(
+                tokens,
+                handler,
+                new UsfmStylesheet(stylesheetFileName),
+                versification,
+                preserveWhitespace,
+                allowInvisibleCharacters
+            );
         }
 
         public static void Parse(
@@ -42,7 +58,8 @@ namespace SIL.Machine.Corpora
             IUsfmParserHandler handler,
             UsfmStylesheet stylesheet,
             ScrVers versification = null,
-            bool preserveWhitespace = false
+            bool preserveWhitespace = false,
+            bool allowInvisibleCharacters = false
         )
         {
             var parser = new UsfmParser(
@@ -50,7 +67,8 @@ namespace SIL.Machine.Corpora
                 handler,
                 stylesheet ?? new UsfmStylesheet("usfm.sty"),
                 versification,
-                preserveWhitespace
+                preserveWhitespace,
+                allowInvisibleCharacters
             );
 
             parser.ProcessTokens();
@@ -61,7 +79,8 @@ namespace SIL.Machine.Corpora
             IUsfmParserHandler handler,
             UsfmStylesheet stylesheet,
             ScrVers versification = null,
-            bool preserveWhitespace = false
+            bool preserveWhitespace = false,
+            bool allowInvisibleCharacters = false
         )
         {
             var parser = new UsfmParser(
@@ -69,7 +88,8 @@ namespace SIL.Machine.Corpora
                 handler,
                 stylesheet ?? new UsfmStylesheet("usfm.sty"),
                 versification,
-                preserveWhitespace
+                preserveWhitespace,
+                allowInvisibleCharacters
             );
 
             parser.ProcessTokens();
@@ -82,16 +102,25 @@ namespace SIL.Machine.Corpora
             IUsfmParserHandler handler = null,
             string stylesheetFileName = "usfm.sty",
             ScrVers versification = null,
-            bool tokensPreserveWhitespace = false
+            bool tokensPreserveWhitespace = false,
+            bool allowInvisibleCharacters = false
         )
-            : this(tokens, handler, new UsfmStylesheet(stylesheetFileName), versification, tokensPreserveWhitespace) { }
+            : this(
+                tokens,
+                handler,
+                new UsfmStylesheet(stylesheetFileName),
+                versification,
+                tokensPreserveWhitespace,
+                allowInvisibleCharacters
+            ) { }
 
         public UsfmParser(
             IReadOnlyList<UsfmToken> tokens,
             IUsfmParserHandler handler,
             UsfmStylesheet stylesheet,
             ScrVers versification = null,
-            bool tokensPreserveWhitespace = false
+            bool tokensPreserveWhitespace = false,
+            bool allowInvisibleCharacters = false
         )
             : this(
                 new UsfmParserState(
@@ -100,7 +129,8 @@ namespace SIL.Machine.Corpora
                     tokens
                 ),
                 handler,
-                tokensPreserveWhitespace
+                tokensPreserveWhitespace,
+                allowInvisibleCharacters
             ) { }
 
         public UsfmParser(
@@ -108,16 +138,25 @@ namespace SIL.Machine.Corpora
             IUsfmParserHandler handler = null,
             string stylesheetFileName = "usfm.sty",
             ScrVers versification = null,
-            bool tokensPreserveWhitespace = false
+            bool tokensPreserveWhitespace = false,
+            bool allowInvisibleCharacters = false
         )
-            : this(usfm, handler, new UsfmStylesheet(stylesheetFileName), versification, tokensPreserveWhitespace) { }
+            : this(
+                usfm,
+                handler,
+                new UsfmStylesheet(stylesheetFileName),
+                versification,
+                tokensPreserveWhitespace,
+                allowInvisibleCharacters
+            ) { }
 
         public UsfmParser(
             string usfm,
             IUsfmParserHandler handler,
             UsfmStylesheet stylesheet,
             ScrVers versification = null,
-            bool tokensPreserveWhitespace = false
+            bool tokensPreserveWhitespace = false,
+            bool allowInvisibleCharacters = false
         )
             : this(
                 new UsfmParserState(
@@ -126,14 +165,21 @@ namespace SIL.Machine.Corpora
                     GetTokens(stylesheet, usfm, tokensPreserveWhitespace)
                 ),
                 handler,
-                tokensPreserveWhitespace
+                tokensPreserveWhitespace,
+                allowInvisibleCharacters
             ) { }
 
-        private UsfmParser(UsfmParserState state, IUsfmParserHandler handler, bool tokensPreserveWhitespace)
+        private UsfmParser(
+            UsfmParserState state,
+            IUsfmParserHandler handler,
+            bool tokensPreserveWhitespace,
+            bool allowInvisibleCharacters
+        )
         {
             State = state;
             Handler = handler;
             TokensPreserveWhitespace = tokensPreserveWhitespace;
+            AllowInvisibleCharacters = allowInvisibleCharacters;
         }
 
         private static IReadOnlyList<UsfmToken> GetTokens(
@@ -149,6 +195,8 @@ namespace SIL.Machine.Corpora
         public IUsfmParserHandler Handler { get; }
 
         public bool TokensPreserveWhitespace { get; }
+
+        public bool AllowInvisibleCharacters { get; }
 
         /// <summary>
         /// Gets the current parser state. Note: Will change with each token parsed
@@ -587,8 +635,9 @@ namespace SIL.Machine.Corpora
 
                     if (Handler != null)
                     {
-                        // Replace ~ with nbsp
-                        text = text.Replace('~', '\u00A0');
+                        // Replace ~ with nbsp, if the project does not allow invisible characters
+                        if (!AllowInvisibleCharacters)
+                            text = text.Replace('~', '\u00A0');
 
                         // Replace // with <optbreak/>
                         foreach (string str in OptBreakSplitter.Split(text))

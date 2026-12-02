@@ -14,9 +14,10 @@ namespace SIL.Machine.Corpora
             string fileName,
             ScrVers versification = null,
             bool includeMarkers = false,
-            bool includeAllText = false
+            bool includeAllText = false,
+            bool allowInvisibleCharacters = false
         )
-            : base(id, stylesheet, encoding, versification, includeMarkers, includeAllText)
+            : base(id, stylesheet, encoding, versification, includeMarkers, includeAllText, allowInvisibleCharacters)
         {
             _fileName = fileName;
         }
