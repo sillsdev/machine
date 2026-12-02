@@ -258,7 +258,15 @@ public class FstTests : PhoneticTestsBase
 
         Assert.That(deterministicFst.IsDeterministic, Is.True);
         Assert.That(
-            deterministicFst.Transduce(data, data.Annotations.First, null, true, true, true, out FstResult<AnnotatedStringData, int> _),
+            deterministicFst.Transduce(
+                data,
+                data.Annotations.First,
+                null,
+                true,
+                true,
+                true,
+                out FstResult<AnnotatedStringData, int> _
+            ),
             Is.True
         );
     }
