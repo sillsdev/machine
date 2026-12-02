@@ -47,8 +47,28 @@ namespace SIL.Machine.Morphology.HermitCrab
 
         public static Language Load(string configPath, Action<Exception, string> errorHandler)
         {
+            return Load(configPath, errorHandler, out _);
+        }
+
+        /// <summary>
+        /// Loads the language and reports everything the loader skipped. Like FieldWorks, bad data never fails the
+        /// load: an item that refers to a skipped item is dropped, and each drop is a warning.
+        /// </summary>
+        public static Language Load(string configPath, out IReadOnlyList<XmlLoadWarning> warnings)
+        {
+            return Load(configPath, null, out warnings);
+        }
+
+        public static Language Load(
+            string configPath,
+            Action<Exception, string> errorHandler,
+            out IReadOnlyList<XmlLoadWarning> warnings
+        )
+        {
             var loader = new XmlLanguageLoader(configPath, errorHandler);
-            return loader.Load();
+            Language language = loader.Load();
+            warnings = loader._warnings;
+            return language;
         }
 
         private static MorphologicalRuleOrder GetMorphologicalRuleOrder(string ruleOrderStr)
@@ -188,6 +208,8 @@ namespace SIL.Machine.Morphology.HermitCrab
         private readonly Dictionary<string, Allomorph> _allomorphs;
         private readonly Dictionary<string, StemName> _stemNames;
         private readonly Dictionary<string, IPhonologicalRule> _prules;
+        private readonly List<XmlLoadWarning> _warnings = new List<XmlLoadWarning>();
+        private readonly HashSet<string> _droppedNodeIds = new HashSet<string>();
 
         private XmlLanguageLoader(string configPath, Action<Exception, string> errorHandler)
         {
@@ -654,15 +676,40 @@ namespace SIL.Machine.Morphology.HermitCrab
             return null;
         }
 
-        private CharacterDefinition GetCharacterDefinition(string id)
+        private void Warn(string kind, string id, string reason)
         {
-            if (!_charDefs.TryGetValue(id, out CharacterDefinition cd))
-            {
-                throw new InvalidDataException(
-                    $"The character definition \"{id}\" does not exist or was skipped because one of its representations duplicates an earlier definition."
-                );
-            }
-            return cd;
+            _warnings.Add(new XmlLoadWarning(kind, id, reason));
+        }
+
+        private static string OwnerId(XElement elem)
+        {
+            return elem.Ancestors().Select(e => (string)e.Attribute("id")).FirstOrDefault(id => id != null);
+        }
+
+        // Mirrors FieldWorks HCLoader.LoadPatternNode: a reference to a skipped item yields no node, so the caller
+        // drops that node and keeps going.
+        private bool TryGetCharacterDefinition(XElement refElem, string attrName, out CharacterDefinition cd)
+        {
+            var id = (string)refElem.Attribute(attrName);
+            if (id != null && _charDefs.TryGetValue(id, out cd))
+                return true;
+            DropNode(
+                refElem,
+                refElem.Name.LocalName,
+                id,
+                $"refers to character definition \"{id}\", which was skipped or does not exist"
+            );
+            cd = null;
+            return false;
+        }
+
+        private void DropNode(XElement nodeElem, string kind, string refId, string reason)
+        {
+            var nodeId = (string)nodeElem.Attribute("id");
+            if (nodeId != null)
+                _droppedNodeIds.Add(nodeId);
+            string owner = OwnerId(nodeElem);
+            Warn(kind, owner ?? refId, $"dropped from \"{owner}\": {reason}");
         }
 
         private void LoadCharacterDefinitionTable(XElement charDefTableElem)
@@ -703,6 +750,15 @@ namespace SIL.Machine.Morphology.HermitCrab
                     _charDefs[(string)bdryDefElem.Attribute("id")] = cd;
             }
 
+            foreach (SkippedCharacterDefinition skipped in table.SkippedDefinitions)
+            {
+                Warn(
+                    skipped.Type == HCFeatureSystem.Boundary ? "BoundaryDefinition" : "SegmentDefinition",
+                    string.Join(" ", skipped.Representations),
+                    "skipped because a representation duplicates an earlier definition"
+                );
+            }
+
             _language.CharacterDefinitionTables.Add(table);
             _tables[(string)charDefTableElem.Attribute("id")] = table;
         }
@@ -720,14 +776,23 @@ namespace SIL.Machine.Morphology.HermitCrab
                     break;
 
                 case "SegmentNaturalClass":
-                    nc = new SegmentNaturalClass(
-                        natClassElem
-                            .Elements("Segment")
-                            .Select(se => GetCharacterDefinition((string)se.Attribute("segment")))
-                    )
+                    // Like HCLoader.TryLoadNaturalClass, a class with any missing segment is dropped whole.
+                    var segments = new List<CharacterDefinition>();
+                    foreach (XElement segElem in natClassElem.Elements("Segment"))
                     {
-                        Name = (string)natClassElem.Element("Name"),
-                    };
+                        var segId = (string)segElem.Attribute("segment");
+                        if (segId == null || !_charDefs.TryGetValue(segId, out CharacterDefinition seg))
+                        {
+                            Warn(
+                                "NaturalClass",
+                                (string)natClassElem.Attribute("id"),
+                                $"dropped: refers to segment \"{segId}\", which was skipped or does not exist"
+                            );
+                            return;
+                        }
+                        segments.Add(seg);
+                    }
+                    nc = new SegmentNaturalClass(segments) { Name = (string)natClassElem.Element("Name") };
                     break;
             }
 
@@ -860,6 +925,16 @@ namespace SIL.Machine.Morphology.HermitCrab
                 null,
                 groupNames
             );
+            // A metathesis rule that lost a switch has nothing to swap, so it is dropped whole.
+            if (groupNames.Keys.Any(k => _droppedNodeIds.Contains(k)))
+            {
+                Warn(
+                    "MetathesisRule",
+                    (string)metathesisElem.Attribute("id"),
+                    "dropped: one of its switch segments was dropped"
+                );
+                return;
+            }
 
             _language.PhonologicalRules.Add(metathesisRule);
             _prules[(string)metathesisElem.Attribute("id")] = metathesisRule;
@@ -1409,15 +1484,22 @@ namespace SIL.Machine.Morphology.HermitCrab
                 {
                     case "SimpleContext":
                         SimpleContext simpleCtxt = LoadSimpleContext(recElem, variables);
-                        node = new Constraint<Word, ShapeNode>(simpleCtxt.FeatureStruct) { Tag = simpleCtxt };
+                        if (simpleCtxt != null)
+                            node = new Constraint<Word, ShapeNode>(simpleCtxt.FeatureStruct) { Tag = simpleCtxt };
                         break;
 
                     case "Segment":
                     case "BoundaryMarker":
-                        CharacterDefinition cd = GetCharacterDefinition(
-                            (string)recElem.Attribute(recElem.Name.LocalName == "Segment" ? "segment" : "boundary")
-                        );
-                        node = new Constraint<Word, ShapeNode>(cd.FeatureStruct) { Tag = cd };
+                        if (
+                            TryGetCharacterDefinition(
+                                recElem,
+                                recElem.Name.LocalName == "Segment" ? "segment" : "boundary",
+                                out CharacterDefinition cd
+                            )
+                        )
+                        {
+                            node = new Constraint<Word, ShapeNode>(cd.FeatureStruct) { Tag = cd };
+                        }
                         break;
 
                     case "OptionalSegmentSequence":
@@ -1425,11 +1507,11 @@ namespace SIL.Machine.Morphology.HermitCrab
                         int min = string.IsNullOrEmpty(minStr) ? 0 : int.Parse(minStr);
                         var maxStr = (string)recElem.Attribute("max");
                         int max = string.IsNullOrEmpty(maxStr) ? -1 : int.Parse(maxStr);
-                        node = new Quantifier<Word, ShapeNode>(
-                            min,
-                            max,
-                            new Group<Word, ShapeNode>(LoadPatternNodes(recElem, variables, defaultTable, groupNames))
-                        );
+                        var inner = LoadPatternNodes(recElem, variables, defaultTable, groupNames).ToList();
+                        if (inner.Count > 0)
+                            node = new Quantifier<Word, ShapeNode>(min, max, new Group<Word, ShapeNode>(inner));
+                        else if (recElem.HasElements)
+                            DropNode(recElem, "OptionalSegmentSequence", null, "every member was dropped");
                         break;
 
                     case "Segments":
@@ -1445,7 +1527,8 @@ namespace SIL.Machine.Morphology.HermitCrab
                         break;
                 }
 
-                Debug.Assert(node != null);
+                if (node == null)
+                    continue;
                 var id = (string)recElem.Attribute("id");
                 string groupName;
                 if (groupNames == null || string.IsNullOrEmpty(id) || !groupNames.TryGetValue(id, out groupName))
@@ -1461,7 +1544,16 @@ namespace SIL.Machine.Morphology.HermitCrab
         )
         {
             var natClassID = (string)ctxtElem.Attribute("naturalClass");
-            NaturalClass nc = _natClasses[natClassID];
+            if (!_natClasses.TryGetValue(natClassID, out NaturalClass nc))
+            {
+                DropNode(
+                    ctxtElem,
+                    "SimpleContext",
+                    natClassID,
+                    $"refers to natural class \"{natClassID}\", which was dropped or does not exist"
+                );
+                return null;
+            }
             var ctxtVars = new List<SymbolicFeatureValue>();
             foreach (XElement varElem in ctxtElem.Elements("AlphaVariables").Elements("AlphaVariable"))
             {

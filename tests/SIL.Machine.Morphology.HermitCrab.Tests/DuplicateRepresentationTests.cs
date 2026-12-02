@@ -101,20 +101,73 @@ public class DuplicateRepresentationTests
         }
     }
 
-    [Test]
-    public void XmlLanguageLoader_ReferenceToSkippedDefinition_FailsNamingTheId()
+    private static Language LoadWarning(string xml, out IReadOnlyList<XmlLoadWarning> warnings)
     {
-        string xml = DuplicatedXml().Replace("<Segment segment=\"char3\" />", "<Segment segment=\"dupseg\" />");
-        string path = Path.Combine(Path.GetTempPath(), "DuplicateRepresentationRefTests.xml");
+        string path = Path.Combine(Path.GetTempPath(), "DuplicateRepresentationRefTests-" + Guid.NewGuid() + ".xml");
         try
         {
             File.WriteAllText(path, xml);
-            var ex = Assert.Throws<InvalidDataException>(() => XmlLanguageLoader.Load(path));
-            Assert.That(ex!.Message, Does.Contain("dupseg"));
+            return XmlLanguageLoader.Load(path, out warnings);
         }
         finally
         {
             File.Delete(path);
         }
+    }
+
+    [Test]
+    public void XmlLanguageLoader_NaturalClassWithSkippedSegment_IsDroppedWithWarning()
+    {
+        string xml = DuplicatedXml()
+            .Replace(
+                "<Segment segment=\"char1\" />\n        <Segment segment=\"char3\" />\n      </SegmentNaturalClass>",
+                "<Segment segment=\"char1\" />\n        <Segment segment=\"dupseg\" />\n      </SegmentNaturalClass>"
+            );
+        Language lang = LoadWarning(xml, out IReadOnlyList<XmlLoadWarning> warnings);
+
+        Assert.That(lang.NaturalClasses.Select(nc => nc.Name), Does.Not.Contain("natural class 2"));
+        Assert.That(warnings.Where(w => w.Kind == "NaturalClass").Select(w => w.Id), Is.EqualTo(new[] { "nc2" }));
+        Assert.That(warnings.Single(w => w.Kind == "NaturalClass").Reason, Does.Contain("dupseg"));
+        // the rule that used nc2 loses that context node and the rest of the grammar still loads
+        Assert.That(warnings.Any(w => w.Kind == "SimpleContext" && w.Id == "prule2"), Is.True);
+        Assert.That(lang.PhonologicalRules.Count, Is.EqualTo(2));
+        CharacterDefinitionTable table = lang.CharacterDefinitionTables.Single(t => t.Name == "table 1");
+        Assert.That(table.Segment("a+A", true).Count, Is.EqualTo(3));
+    }
+
+    [Test]
+    public void XmlLanguageLoader_RuleWithSkippedSegment_DropsThatNodeWithWarning()
+    {
+        string xml = DuplicatedXml()
+            .Replace(
+                "<PhoneticSequence>\n                <Segment segment=\"char2\" />",
+                "<PhoneticSequence>\n                <Segment segment=\"dupseg\" />"
+            );
+        Language lang = LoadWarning(xml, out IReadOnlyList<XmlLoadWarning> warnings);
+
+        Assert.That(warnings.Where(w => w.Kind == "Segment").Select(w => w.Id), Is.EqualTo(new[] { "prule1" }));
+        Assert.That(lang.PhonologicalRules.Count, Is.EqualTo(2));
+        var rule = lang.PhonologicalRules.OfType<PhonologicalRules.RewriteRule>().Single();
+        Assert.That(rule.Subrules[0].Rhs.Children.Count, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void XmlLanguageLoader_MetathesisRuleWithSkippedBoundary_IsDroppedWithWarning()
+    {
+        string xml = DuplicatedXml()
+            .Replace(
+                "<Segment id=\"prule2_l\" segment=\"char1\" />",
+                "<BoundaryMarker id=\"prule2_l\" boundary=\"dupbd\" />"
+            );
+        Language lang = LoadWarning(xml, out IReadOnlyList<XmlLoadWarning> warnings);
+
+        Assert.That(lang.PhonologicalRules.OfType<PhonologicalRules.MetathesisRule>(), Is.Empty);
+        Assert.That(lang.PhonologicalRules.Count, Is.EqualTo(1));
+        Assert.That(warnings.Any(w => w.Kind == "BoundaryMarker" && w.Reason.Contains("dupbd")), Is.True);
+        Assert.That(warnings.Any(w => w.Kind == "MetathesisRule" && w.Id == "prule2"), Is.True);
+        Assert.That(
+            warnings.Count(w => w.Kind == "SegmentDefinition" || w.Kind == "BoundaryDefinition"),
+            Is.EqualTo(2)
+        );
     }
 }
