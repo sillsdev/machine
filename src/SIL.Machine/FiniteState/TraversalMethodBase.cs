@@ -275,28 +275,22 @@ namespace SIL.Machine.FiniteState
                 var anns = new List<int>();
                 bool cloneOutputs = false;
 
-                int startAnn = inst.AnnotationIndex;
+                int iterationIndex = -1;
+                // Only use IterationStates when iterating.
+                ConcurrentBag<State<TData, TOffset>> iterationStates = inst.IterationStates;
+                inst.IterationStates = null;
                 if (
                     !optional
-                    && _annotations[startAnn].Optional
-                    && _annotations[startAnn].Iterative
+                    && _annotations[inst.AnnotationIndex].Optional
+                    && _annotations[inst.AnnotationIndex].Iterative
                     && arc.Target != inst.State
-                    && (inst.IterationStates == null || !inst.IterationStates.Contains(arc.Target))
+                    && (iterationStates == null || !iterationStates.Contains(arc.Target))
                 )
                 {
                     // Advance the arc but not the index.
-                    // Use IterationStates to avoid infinite loops in deterministic FSTs.
-                    TInst ni = CopyInstance(inst);
-                    if (ni.IterationStates == null)
-                        ni.IterationStates = new ConcurrentBag<State<TData, TOffset>>();
-                    ni.IterationStates.Add(ni.State);
-                    ni.State = arc.Target;
-                    if (varBindings != null)
-                        inst.VariableBindings = varBindings;
-                    yield return ni;
-                    cloneOutputs = true;
+                    anns.Add(inst.AnnotationIndex);
+                    iterationIndex = inst.AnnotationIndex;
                 }
-                inst.IterationStates = null;
 
                 for (
                     int i = nextIndex;
@@ -345,6 +339,16 @@ namespace SIL.Machine.FiniteState
                     ni.AnnotationIndex = curIndex;
                     if (varBindings != null)
                         inst.VariableBindings = cloneOutputs ? varBindings.Clone() : varBindings;
+                    if (curIndex == iterationIndex)
+                    {
+                        // Use IterationStates to avoid infinite loops in deterministic FSTs.
+                        iterationStates =
+                            iterationStates == null
+                                ? new ConcurrentBag<State<TData, TOffset>>()
+                                : new ConcurrentBag<State<TData, TOffset>>(iterationStates);
+                        iterationStates.Add(ni.State);
+                        ni.IterationStates = iterationStates;
+                    }
                     yield return ni;
                     cloneOutputs = true;
                     first = false;

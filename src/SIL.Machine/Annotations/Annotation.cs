@@ -41,6 +41,7 @@ namespace SIL.Machine.Annotations
             : this(ann.Range, ann.FeatureStruct.Clone())
         {
             Optional = ann.Optional;
+            Iterative = ann.Iterative;
             _data = ann._data;
             if (ann._children != null && ann._children.Count > 0)
                 Children.AddRange(ann.Children.Select(node => node.Clone()));

@@ -14,7 +14,11 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
         private readonly bool _useKleeneStar;
         private readonly bool _removeRedundantDeletionMatches;
 
-        protected RewriteRuleSpec(bool isTargetEmpty, bool useKleeneStar = false, bool removeRedundantDeletionMatches = false)
+        protected RewriteRuleSpec(
+            bool isTargetEmpty,
+            bool useKleeneStar = false,
+            bool removeRedundantDeletionMatches = false
+        )
         {
             _pattern = new Pattern<Word, ShapeNode>();
             _subruleSpecs = new List<RewriteSubruleSpec>();

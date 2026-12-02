@@ -14,12 +14,13 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
             MatcherSettings<ShapeNode> matcherSettings,
             Pattern<Word, ShapeNode> lhs,
             RewriteSubrule subrule,
-            RewriteApplicationMode applicationMode
+            RewriteApplicationMode applicationMode,
+            bool hasAlternatives
         )
             : base(
                 subrule.Rhs.IsEmpty,
                 subrule.Rhs.IsEmpty && lhs.Children.Count == 1 && applicationMode == RewriteApplicationMode.Iterative,
-                subrule.Rhs.IsEmpty && lhs.Children.Count == 1
+                subrule.Rhs.IsEmpty && lhs.Children.Count == 1 && !hasAlternatives
             )
         {
             _analysisRhs = lhs;

@@ -2045,6 +2045,47 @@ public class RewriteRuleTests : HermitCrabTestBase
         }
     }
 
+    [Test]
+    public void DeletionElsewherePairRootRecovery()
+    {
+        var delT = new RewriteRule
+        {
+            Name = "delT",
+            Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "t")).Value,
+        };
+        delT.Subrules.Add(
+            new RewriteSubrule
+            {
+                LeftEnvironment = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "i")).Value,
+            }
+        );
+        delT.Subrules.Add(new RewriteSubrule());
+
+        var delP = new RewriteRule
+        {
+            Name = "delP",
+            Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "p")).Value,
+        };
+        delP.Subrules.Add(new RewriteSubrule());
+
+        Morphophonemic.PhonologicalRules.Add(delT);
+        Morphophonemic.PhonologicalRules.Add(delP);
+
+        LexEntry ipttRoot = AddEntry("RIPTT", Pos("N"), Morphophonemic, "iptt");
+        LexEntry iaRoot = AddEntry("RIA", Pos("N"), Morphophonemic, "ia");
+        try
+        {
+            var morpher = new Morpher(TraceManager, Language, 1);
+            Assert.That(Glosses(morpher.ParseWord("i")), Does.Contain("RIPTT"));
+            Assert.That(Glosses(morpher.ParseWord("ia")), Does.Contain("RIA"));
+        }
+        finally
+        {
+            RemoveEntry(ipttRoot);
+            RemoveEntry(iaRoot);
+        }
+    }
+
     // Case A: a single deletion, made unrecoverable because the surviving gap binds the variable from an optional node.
     //   prD: C[a vd] -> 0 / (C) C[a vd] _ i   (a consonant agreeing in voicing with the one before it is lost before i)
     //   prE: g -> 0 / _ i
