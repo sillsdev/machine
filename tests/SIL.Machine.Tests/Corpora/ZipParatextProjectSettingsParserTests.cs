@@ -31,6 +31,7 @@ public class ZipParatextProjectSettingsParserTests
             Assert.That(settings.NormalizationForm, Is.EqualTo("NFC"));
             Assert.That(settings.Language, Is.EqualTo("English"));
             Assert.That(settings.Visibility, Is.EqualTo("Public"));
+            Assert.That(settings.AllowInvisibleChars, Is.False);
         }
     }
 

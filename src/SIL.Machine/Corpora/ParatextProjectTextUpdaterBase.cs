@@ -71,11 +71,23 @@ namespace SIL.Machine.Corpora
                 if (!rowsVersification.IsEquivalentTo(_settings.Versification))
                 {
                     var converter = new ConvertUsfmVersificationHandler(rowsVersification);
-                    UsfmParser.Parse(tokens, converter, _settings.Stylesheet, _settings.Versification);
+                    UsfmParser.Parse(
+                        tokens,
+                        converter,
+                        _settings.Stylesheet,
+                        _settings.Versification,
+                        allowInvisibleChars: _settings.AllowInvisibleChars
+                    );
                     tokens = converter.Tokens;
                     parseVersification = rowsVersification;
                 }
-                UsfmParser.Parse(tokens, handler, _settings.Stylesheet, parseVersification);
+                UsfmParser.Parse(
+                    tokens,
+                    handler,
+                    _settings.Stylesheet,
+                    parseVersification,
+                    allowInvisibleChars: _settings.AllowInvisibleChars
+                );
                 return handler.GetUsfm(_settings.Stylesheet);
             }
             catch (Exception ex)

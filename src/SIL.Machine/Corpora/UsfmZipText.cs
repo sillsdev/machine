@@ -16,9 +16,10 @@ namespace SIL.Machine.Corpora
             string path,
             ScrVers versification = null,
             bool includeMarkers = false,
-            bool includeAllText = false
+            bool includeAllText = false,
+            bool allowInvisibleChars = false
         )
-            : base(id, stylesheet, encoding, versification, includeMarkers, includeAllText)
+            : base(id, stylesheet, encoding, versification, includeMarkers, includeAllText, allowInvisibleChars)
         {
             _archiveFileName = archiveFileName;
             _path = path;
