@@ -13,9 +13,14 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
         public NarrowAnalysisRewriteRuleSpec(
             MatcherSettings<ShapeNode> matcherSettings,
             Pattern<Word, ShapeNode> lhs,
-            RewriteSubrule subrule
+            RewriteSubrule subrule,
+            RewriteApplicationMode applicationMode
         )
-            : base(subrule.Rhs.IsEmpty, lhs.Children.Count, true)
+            : base(
+                subrule.Rhs.IsEmpty,
+                subrule.Rhs.IsEmpty && lhs.Children.Count == 1 && applicationMode == RewriteApplicationMode.Iterative,
+                subrule.Rhs.IsEmpty && lhs.Children.Count == 1
+            )
         {
             _analysisRhs = lhs;
             _targetCount = subrule.Rhs.Children.Count;
@@ -52,7 +57,12 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
             return capture.Success ? capture.Range.GetStart(targetMatch.Matcher.Direction) : null;
         }
 
-        private void Unapply(Match<Word, ShapeNode> targetMatch, Range<ShapeNode> range, VariableBindings varBindings)
+        private void Unapply(
+            Match<Word, ShapeNode> targetMatch,
+            Range<ShapeNode> range,
+            VariableBindings varBindings,
+            bool useKleeneStar
+        )
         {
             ShapeNode curNode = IsTargetEmpty ? range.Start : range.End;
             ShapeNode targetNode = GetTargetNode(targetMatch, 0);
@@ -85,7 +95,7 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
                 {
                     // Add an optional node for fs.
                     curNode = targetMatch.Input.Shape.AddAfter(curNode, fs, true);
-                    curNode.SetIterative(targetMatch.UseKleeneStar);
+                    curNode.Annotation.Iterative = useKleeneStar;
                     zipper = false;
                 }
             }

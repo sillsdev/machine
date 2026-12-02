@@ -3,6 +3,7 @@ using SIL.Machine.Annotations;
 using SIL.Machine.DataStructures;
 using SIL.Machine.FeatureModel;
 using SIL.Machine.Matching;
+using SIL.Machine.Morphology.HermitCrab.MorphologicalRules;
 
 namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules;
 
@@ -1894,10 +1895,10 @@ public class RewriteRuleTests : HermitCrabTestBase
         AssertMorphsEqual(morpher.ParseWord("aba"), "39", "40");
     }
 
-    [TestCase(true, true, "ba*u*i*b")]
-    [TestCase(true, false, "ba*u*i*b")]
-    [TestCase(false, true, "bi*u*a*b")]
-    [TestCase(false, false, "ba*u*a*i*a*u*a*b")]
+    [TestCase(true, true, "ba*u?i*b")]
+    [TestCase(true, false, "ba*u?i*b")]
+    [TestCase(false, true, "bi*u?a*b")]
+    [TestCase(false, false, "ba*u?a*i*a*u?a*b")]
     public void CascadedDeletionRules(bool left, bool right, string target)
     {
         FeatureStruct cons = FeatureStruct
@@ -1910,12 +1911,13 @@ public class RewriteRuleTests : HermitCrabTestBase
             .New(Language.PhonologicalFeatureSystem)
             .Symbol(HCFeatureSystem.Segment)
             .Value;
-        void CreateDeletionRule(string name, string insert)
+        void CreateDeletionRule(string name, string insert, RewriteApplicationMode applicationMode)
         {
             var rule = new RewriteRule
             {
                 Name = name,
                 Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, insert)).Value,
+                ApplicationMode = applicationMode,
             };
             Morphophonemic.PhonologicalRules.Add(rule);
             rule.Subrules.Add(
@@ -1930,9 +1932,9 @@ public class RewriteRuleTests : HermitCrabTestBase
                 }
             );
         }
-        CreateDeletionRule("rule1", "a");
-        CreateDeletionRule("rule2", "u");
-        CreateDeletionRule("rule3", "i");
+        CreateDeletionRule("rule1", "a", RewriteApplicationMode.Iterative);
+        CreateDeletionRule("rule2", "u", RewriteApplicationMode.Simultaneous);
+        CreateDeletionRule("rule3", "i", RewriteApplicationMode.Iterative);
         var morpher = new Morpher(TraceManager, Language, 1);
         Word word = morpher.ApplyAnalysis("bb").Last();
         Assert.That(word.ToString(), Is.EqualTo(target));
@@ -1940,7 +1942,7 @@ public class RewriteRuleTests : HermitCrabTestBase
 
         // Test with epenthesis rule.
         Morphophonemic.PhonologicalRules.Clear();
-        CreateDeletionRule("rule1", "a");
+        CreateDeletionRule("rule1", "a", RewriteApplicationMode.Iterative);
         var rule4 = new RewriteRule { Name = "rule4" };
         Morphophonemic.PhonologicalRules.Add(rule4);
         rule4.Subrules.Add(
@@ -1961,7 +1963,7 @@ public class RewriteRuleTests : HermitCrabTestBase
     // Root taai: r0 deletes both a's (t a a i -> t a i -> t i), r1 does not apply, so the surface is "ti".
     // Analysing "ti" unapplies r1 first (t p? i). Without #655, r0 re-inserts a? on both sides of p?
     // (t a? p? a? i), which spells t a a i. With #655 the gap after p? is dropped (its left context t fails when
-    // p? is mandatory), one a? remains, and taai is not found.
+    // p? is mandatory), one a? remains, and taai would not be found except with the fix that "ti" is now analyzed as "ta*i".
     [Test]
     public void DeletionNextToOptionalNode_KeepsRunOfDeletedSegments()
     {
@@ -2010,6 +2012,32 @@ public class RewriteRuleTests : HermitCrabTestBase
             glosses = Glosses(morpher.ParseWord("ti"));
             TestContext.Out.WriteLine("ANALYSES ti: " + string.Join(", ", glosses.OrderBy(g => g)));
             Assert.That(glosses, Does.Contain("taai"));
+
+            var suffix = new AffixProcessRule
+            {
+                Id = "suffix",
+                Name = "suffix",
+                Gloss = "suffix",
+                RequiredSyntacticFeatureStruct = Pos("N"),
+                OutSyntacticFeatureStruct = Pos("N"),
+            };
+            FeatureStruct anySegment = FeatureStruct
+                .New(Language.PhonologicalFeatureSystem)
+                .Symbol(HCFeatureSystem.Segment)
+                .Value;
+            suffix.Allomorphs.Add(
+                new AffixProcessAllomorph
+                {
+                    Lhs = { Pattern<Word, ShapeNode>.New("1").Annotation(anySegment).OneOrMore.Value },
+                    Rhs = { new CopyFromInput("1"), new InsertSegments(Table3, "p") },
+                }
+            );
+            Morphophonemic.MorphologicalRules.Add(suffix);
+
+            morpher = new Morpher(TraceManager, Language, 1);
+            glosses = Glosses(morpher.ParseWord("tip"));
+            TestContext.Out.WriteLine("ANALYSES tip: " + string.Join(", ", glosses.OrderBy(g => g)));
+            Assert.That(glosses, Does.Contain("taai suffix"));
         }
         finally
         {

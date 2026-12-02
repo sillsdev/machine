@@ -7,12 +7,12 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
 {
     public class AnalysisRewriteSubruleSpec : RewriteSubruleSpec
     {
-        private readonly Action<Match<Word, ShapeNode>, Range<ShapeNode>, VariableBindings> _applyAction;
+        private readonly Action<Match<Word, ShapeNode>, Range<ShapeNode>, VariableBindings, bool> _applyAction;
 
         public AnalysisRewriteSubruleSpec(
             MatcherSettings<ShapeNode> matcherSettings,
             RewriteSubrule subrule,
-            Action<Match<Word, ShapeNode>, Range<ShapeNode>, VariableBindings> applyAction
+            Action<Match<Word, ShapeNode>, Range<ShapeNode>, VariableBindings, bool> applyAction
         )
             : base(
                 matcherSettings,
@@ -34,10 +34,11 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
         public override void ApplyRhs(
             Match<Word, ShapeNode> targetMatch,
             Range<ShapeNode> range,
-            VariableBindings varBindings
+            VariableBindings varBindings,
+            bool useKleeneStar
         )
         {
-            _applyAction(targetMatch, range, varBindings);
+            _applyAction(targetMatch, range, varBindings, useKleeneStar);
         }
     }
 }

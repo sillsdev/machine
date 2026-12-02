@@ -24,7 +24,12 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
                 PhonologicalSubruleMatch srMatch;
                 if (RuleSpec.MatchSubrule(this, targetMatch, out srMatch))
                 {
-                    srMatch.SubruleSpec.ApplyRhs(targetMatch, srMatch.Range, srMatch.VariableBindings);
+                    srMatch.SubruleSpec.ApplyRhs(
+                        targetMatch,
+                        srMatch.Range,
+                        srMatch.VariableBindings,
+                        srMatch.UseKleeneStar
+                    );
                     applied = true;
                     start = targetMatch.Range.GetEnd(Matcher.Direction).GetNext(Matcher.Direction);
                 }

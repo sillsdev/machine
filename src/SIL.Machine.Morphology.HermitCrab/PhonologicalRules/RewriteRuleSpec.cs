@@ -14,13 +14,13 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
         private readonly bool _useKleeneStar;
         private readonly bool _removeRedundantDeletionMatches;
 
-        protected RewriteRuleSpec(bool isTargetEmpty, int sourceCount = 0, bool analysis = false)
+        protected RewriteRuleSpec(bool isTargetEmpty, bool useKleeneStar = false, bool removeRedundantDeletionMatches = false)
         {
             _pattern = new Pattern<Word, ShapeNode>();
             _subruleSpecs = new List<RewriteSubruleSpec>();
             _isTargetEmpty = isTargetEmpty;
-            _removeRedundantDeletionMatches = isTargetEmpty && sourceCount == 1 && analysis;
-            _useKleeneStar = _removeRedundantDeletionMatches;
+            _useKleeneStar = useKleeneStar;
+            _removeRedundantDeletionMatches = removeRedundantDeletionMatches;
         }
 
         public Pattern<Word, ShapeNode> Pattern
@@ -126,9 +126,9 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
                         subruleMatch = new PhonologicalSubruleMatch(
                             subruleSpec,
                             Range<ShapeNode>.Create(startNode, endNode),
-                            varBindings
+                            varBindings,
+                            _useKleeneStar
                         );
-                        match.UseKleeneStar = _useKleeneStar;
                         return true;
                     }
                 }

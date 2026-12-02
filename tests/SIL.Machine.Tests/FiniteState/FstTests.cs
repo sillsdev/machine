@@ -242,6 +242,27 @@ public class FstTests : PhoneticTestsBase
         Assert.That(resultsArray.Select(r => r.Output.String), Is.EquivalentTo(new[] { "cas+.p", "cas.p" }));
     }
 
+    [Test]
+    public void Transduce_DeterministicFstDoesNotLoopOnOptionalIterativeAnnotation()
+    {
+        var fst = new Fst<AnnotatedStringData, int> { UseUnification = false };
+        fst.StartState = fst.CreateAcceptingState();
+        State<AnnotatedStringData, int> otherState = fst.CreateState();
+        fst.StartState.Arcs.Add(Characters['a'], otherState);
+        otherState.Arcs.Add(Characters['a'], fst.StartState);
+        Fst<AnnotatedStringData, int> deterministicFst = fst.Determinize();
+
+        AnnotatedStringData data = CreateStringData("aa");
+        data.Annotations.First.Optional = true;
+        data.Annotations.First.Iterative = true;
+
+        Assert.That(deterministicFst.IsDeterministic, Is.True);
+        Assert.That(
+            deterministicFst.Transduce(data, data.Annotations.First, null, true, true, true, out FstResult<AnnotatedStringData, int> _),
+            Is.True
+        );
+    }
+
     [TestCase(true)]
     [TestCase(false)]
     public void ResultCompare(bool leftToRight)

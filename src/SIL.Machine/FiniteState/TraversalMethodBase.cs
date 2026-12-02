@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using SIL.Machine.Annotations;
@@ -273,6 +274,30 @@ namespace SIL.Machine.FiniteState
             {
                 var anns = new List<int>();
                 bool cloneOutputs = false;
+
+                int startAnn = inst.AnnotationIndex;
+                if (
+                    !optional
+                    && _annotations[startAnn].Optional
+                    && _annotations[startAnn].Iterative
+                    && arc.Target != inst.State
+                    && (inst.IterationStates == null || !inst.IterationStates.Contains(arc.Target))
+                )
+                {
+                    // Advance the arc but not the index.
+                    // Use IterationStates to avoid infinite loops in deterministic FSTs.
+                    TInst ni = CopyInstance(inst);
+                    if (ni.IterationStates == null)
+                        ni.IterationStates = new ConcurrentBag<State<TData, TOffset>>();
+                    ni.IterationStates.Add(ni.State);
+                    ni.State = arc.Target;
+                    if (varBindings != null)
+                        inst.VariableBindings = varBindings;
+                    yield return ni;
+                    cloneOutputs = true;
+                }
+                inst.IterationStates = null;
+
                 for (
                     int i = nextIndex;
                     i < _annotations.Count && _annotations[i].Range.GetStart(_fst.Direction).Equals(nextOffset);
@@ -309,12 +334,6 @@ namespace SIL.Machine.FiniteState
                         curResults,
                         inst.Priorities
                     );
-                }
-
-                int startAnn = inst.AnnotationIndex;
-                if (_annotations[startAnn].Optional && _annotations[startAnn].IsIterative && arc.Target != inst.State)
-                {
-                    anns.Add(startAnn);
                 }
 
                 inst.State = arc.Target;

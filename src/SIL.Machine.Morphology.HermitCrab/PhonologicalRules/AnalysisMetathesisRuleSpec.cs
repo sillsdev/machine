@@ -99,7 +99,8 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
         void IPhonologicalPatternSubruleSpec.ApplyRhs(
             Match<Word, ShapeNode> targetMatch,
             Range<ShapeNode> range,
-            VariableBindings varBindings
+            VariableBindings varBindings,
+            bool useKleeneStar
         )
         {
             ShapeNode start = null,
