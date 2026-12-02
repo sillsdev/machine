@@ -177,7 +177,7 @@ public class DuplicateRepresentationTests
 
     // A small grammar whose duplicate "a" (dupseg) and duplicate "+" (dupbd) are skipped, so ncV loses a segment and is
     // dropped. The root "ta" surfaces as "da" through prule1.
-    private static string SmallGrammar(string rewriteEnvironment, string morphologicalSubrules)
+    private static string SmallGrammar(string rewriteEnvironment, string morphologicalSubrules, string dSymbol = "sym1")
     {
         return $"""
             <?xml version="1.0" encoding="utf-8"?>
@@ -195,7 +195,7 @@ public class DuplicateRepresentationTests
                   <Name>t1</Name>
                   <SegmentDefinitions>
                     <SegmentDefinition id="char1"><Representations><Representation>t</Representation></Representations><FeatureValue feature="feat1" symbolValues="sym1" /></SegmentDefinition>
-                    <SegmentDefinition id="char2"><Representations><Representation>d</Representation></Representations><FeatureValue feature="feat1" symbolValues="sym1" /></SegmentDefinition>
+                    <SegmentDefinition id="char2"><Representations><Representation>d</Representation></Representations><FeatureValue feature="feat1" symbolValues="{dSymbol}" /></SegmentDefinition>
                     <SegmentDefinition id="char3"><Representations><Representation>a</Representation></Representations><FeatureValue feature="feat1" symbolValues="sym2" /></SegmentDefinition>
                     <SegmentDefinition id="dupseg"><Representations><Representation>a</Representation></Representations><FeatureValue feature="feat1" symbolValues="sym2" /></SegmentDefinition>
                   </SegmentDefinitions>
@@ -261,7 +261,7 @@ public class DuplicateRepresentationTests
     public void XmlLanguageLoader_RewriteRuleLosesNodes_StillParsesWord()
     {
         Language lang = LoadWarning(
-            SmallGrammar("<Segment segment=\"char3\" /><Segment segment=\"dupseg\" />", ""),
+            SmallGrammar("<Segment segment=\"char3\" /><Segment segment=\"dupseg\" />", "", "sym2"),
             out IReadOnlyList<XmlLoadWarning> warnings
         );
 
@@ -269,6 +269,8 @@ public class DuplicateRepresentationTests
         Assert.That(warnings.Single(w => w.Kind == "Segment").Id, Is.EqualTo("prule1"));
         // the rule kept its "a" context, so "da" still comes from the root "ta"
         Assert.That(Analyses(lang, "da"), Does.Contain("root"));
+        // d differs from t here, so the rule really changes t to d and "ta" cannot surface unchanged
+        Assert.That(Analyses(lang, "ta"), Is.Empty);
     }
 
     [Test]
