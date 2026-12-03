@@ -17,6 +17,7 @@ public class GrammarIds
     private readonly Dictionary<string, List<string>> _allomorphIds = new Dictionary<string, List<string>>(
         StringComparer.Ordinal
     );
+    private readonly Dictionary<string, string> _unmapped = new Dictionary<string, string>(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _stemNameIds = new Dictionary<string, string>(StringComparer.Ordinal);
 
     public static GrammarIds Empty { get; } = new GrammarIds();
@@ -46,7 +47,11 @@ public class GrammarIds
         {
             bool countsAgree =
                 loaded.TryGetValue(morphemeId, out int count) && count == ids._allomorphIds[morphemeId].Count;
-            if (ambiguous.Contains(morphemeId) || !countsAgree)
+            if (ambiguous.Contains(morphemeId) || count == -1)
+                ids._unmapped[morphemeId] = "ambiguous_id";
+            else if (!countsAgree)
+                ids._unmapped[morphemeId] = "unmapped_morpheme";
+            if (ids._unmapped.ContainsKey(morphemeId))
                 ids._allomorphIds.Remove(morphemeId);
         }
 
@@ -66,17 +71,25 @@ public class GrammarIds
     }
 
     public string AllomorphId(string morphemeId, int index) =>
-        _allomorphIds.TryGetValue(morphemeId, out List<string> list) && index >= 0 && index < list.Count
+        morphemeId != null
+        && _allomorphIds.TryGetValue(morphemeId, out List<string> list)
+        && index >= 0
+        && index < list.Count
             ? list[index]
             : null;
 
     public int? AllomorphIndex(string morphemeId, string allomorphId)
     {
-        if (!_allomorphIds.TryGetValue(morphemeId, out List<string> list))
+        if (morphemeId == null || !_allomorphIds.TryGetValue(morphemeId, out List<string> list))
             return null;
         int index = list.IndexOf(allomorphId);
         return index < 0 ? (int?)null : index;
     }
+
+    // "ambiguous_id" when the id names several morphemes, "unmapped_morpheme" when the file and the loaded
+    // allomorphs disagree, null when the morpheme is mapped or absent.
+    public string UnmappedReason(string morphemeId) =>
+        morphemeId != null && _unmapped.TryGetValue(morphemeId, out string reason) ? reason : null;
 
     public string StemNameId(StemName stemName) =>
         stemName.Name != null && _stemNameIds.TryGetValue(stemName.Name, out string id) ? id : null;

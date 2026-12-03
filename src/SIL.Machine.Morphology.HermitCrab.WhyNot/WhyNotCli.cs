@@ -169,7 +169,7 @@ public static class WhyNotCli
         {
             int? index = allomorph == null ? null : ids.AllomorphIndex(morpheme, allomorph);
             if (allomorph != null && index == null)
-                return Unknown(ids, word, echoed, "unknown_allomorph_id", indented);
+                return Unknown(ids, word, echoed, ids.UnmappedReason(morpheme) ?? "unknown_allomorph_id", indented);
             expected.Add(new ExpectedMorph(morpheme, index, allomorph));
         }
         try

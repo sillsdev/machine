@@ -215,6 +215,19 @@ public class WhyNotTests
     }
 
     [Test]
+    public void RootLookupFailureOfALongerDerivation_IsNotAttributedToTheBareRoot()
+    {
+        LanguageFixture g = NewLanguageFixture();
+        g.AddEntry("kat", FeatureStruct.New(g.Syntax).Symbol("N").Value, "kat");
+        g.AddSuffix("PL", "s");
+
+        WhyNotResult result = Why(g, "kats", new ExpectedMorph("kat", null));
+
+        Assert.That(result.Outcome, Is.EqualTo(WhyNotOutcome.Unknown));
+        Assert.That(result.StopReason, Is.EqualTo("no_derivation_reached_validation"));
+    }
+
+    [Test]
     public void ValidAnalysis_IsAccepted()
     {
         LanguageFixture g = NewLanguageFixture();
@@ -523,5 +536,37 @@ public class WhyNotTests
 
         Assert.That(exit, Is.EqualTo(1));
         Assert.That(File.ReadAllText(output), Is.EqualTo("keep"));
+    }
+
+    [Test]
+    public void Cli_DuplicatedMorphemeIdIsReportedAsAmbiguousNotAsAWrongAllomorph()
+    {
+        string dir = TestContext.CurrentContext.WorkDirectory;
+        string grammar = Path.Combine(dir, $"whynot-g-{Guid.NewGuid():N}.xml");
+        string queries = Path.Combine(dir, $"whynot-q-{Guid.NewGuid():N}.jsonl");
+        string output = Path.Combine(dir, $"whynot-o-{Guid.NewGuid():N}.jsonl");
+        File.WriteAllText(
+            grammar,
+            File.ReadAllText(AdhocGrammar).Replace("<MorphemeId>BA</MorphemeId>", "<MorphemeId>DA</MorphemeId>")
+        );
+        File.WriteAllLines(
+            queries,
+            new[] { @"{""word"":""da"",""expect"":[{""morpheme"":""DA"",""allomorph"":""aDa""}]}" }
+        );
+
+        int exit = WhyNotCli.Run(new[] { "why-not", grammar, queries, output });
+
+        Assert.That(exit, Is.EqualTo(0));
+        JsonElement row = JsonDocument.Parse(File.ReadAllLines(output).Single()).RootElement;
+        Assert.That(row.GetProperty("result").GetString(), Is.EqualTo("unknown"));
+        Assert.That(row.GetProperty("stop").GetProperty("reason").GetString(), Is.EqualTo("ambiguous_id"));
+    }
+
+    [Test]
+    public void GrammarIds_NullMorphemeIdHasNoAllomorphIds()
+    {
+        Assert.That(GrammarIds.Empty.AllomorphId(null!, 0), Is.Null);
+        Assert.That(GrammarIds.Empty.AllomorphIndex(null!, "a"), Is.Null);
+        Assert.That(GrammarIds.Empty.UnmappedReason(null!), Is.Null);
     }
 }
