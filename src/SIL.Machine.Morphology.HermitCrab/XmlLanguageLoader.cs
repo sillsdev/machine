@@ -532,10 +532,20 @@ namespace SIL.Machine.Morphology.HermitCrab
             var allomorph = new RootAllomorph(segments) { IsBound = (bool?)alloElem.Attribute("isBound") ?? false };
 
             allomorph.Environments.AddRange(
-                LoadAllomorphEnvironments(alloElem.Element("RequiredEnvironments"), ConstraintType.Require, table, out _)
+                LoadAllomorphEnvironments(
+                    alloElem.Element("RequiredEnvironments"),
+                    ConstraintType.Require,
+                    table,
+                    out _
+                )
             );
             allomorph.Environments.AddRange(
-                LoadAllomorphEnvironments(alloElem.Element("ExcludedEnvironments"), ConstraintType.Exclude, table, out _)
+                LoadAllomorphEnvironments(
+                    alloElem.Element("ExcludedEnvironments"),
+                    ConstraintType.Exclude,
+                    table,
+                    out _
+                )
             );
 
             var stemNameIDStr = (string)alloElem.Attribute("stemName");
@@ -734,7 +744,11 @@ namespace SIL.Machine.Morphology.HermitCrab
         // log it and leave that one allomorph out. The error handler is not told: HCLoader never rethrows it.
         private void WarnUnsegmentable(string kind, string id, InvalidShapeException ise)
         {
-            Warn(kind, id, $"dropped because its shape \"{ise.String}\" cannot be segmented at position {ise.Position}");
+            Warn(
+                kind,
+                id,
+                $"dropped because its shape \"{ise.String}\" cannot be segmented at position {ise.Position}"
+            );
         }
 
         private void Warn(string kind, string id, string reason)
