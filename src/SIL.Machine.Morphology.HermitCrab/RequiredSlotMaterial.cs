@@ -100,19 +100,19 @@ namespace SIL.Machine.Morphology.HermitCrab
     /// the suffix it inserts (<see cref="SlotWalk.Lo"/>, <see cref="SlotWalk.Hi"/>). Both only hold while every
     /// slot walked so far is ordered, and the reach only while none can remove from the middle.
     ///
-    /// Supply. The Presence argument above fails for an impure slot, whose unapplication can write back a segment
-    /// the shape lacks (<see cref="AnalysisMorphologicalTransform.GenerateShape"/> untruncates the segments of an
-    /// uncopied part). Such a slot is walked past, and is called a supplier, only when it copies and inserts and
-    /// nothing more, because a modified node could change any feature of any node. Its budget is the most
-    /// segments any of its allomorphs writes back, and its supply is the constraints of those segments; a constraint with variables
-    /// is recorded as a null supply, which covers any required constraint. A required constraint that unifies with
-    /// no node of the shape is missing, and is covered only if some supplier already walked has a supply that
-    /// unifies with it (<c>AllomorphSummary.Cover</c>). The test passes when the missing constraints number no more
-    /// than the summed budget of the suppliers covering them, so it can only be weaker than the pure case. Slots
-    /// walked past as suppliers are recorded in <see cref="SlotWalk.Suppliers"/>. Once a supplier has been walked,
-    /// the shape may later gain nodes at any position, so the ordered test, the edge window and the reach no
-    /// longer hold and only the unordered presence test with the budget runs (<see cref="Advance"/>). A change to
-    /// <c>Embeds</c> must not assume that every slot walked is pure.
+    /// Supply. The Presence argument above fails for an impure slot, whose unapplication can write back a segment the
+    /// shape lacks (<see cref="AnalysisMorphologicalTransform.GenerateShape"/> untruncates the segments of an uncopied
+    /// part). Such a slot is walked past, and is called a supplier, only when it copies and inserts and nothing more,
+    /// because a modified node could change any feature of any node. Its budget is the most segments any of its
+    /// allomorphs writes back, and its supply is the constraints of those segments; a constraint with variables is
+    /// recorded as a null supply, which covers any required constraint. A required constraint that unifies with no node
+    /// of the shape is missing, and is covered only if some supplier already walked has a supply that unifies with it
+    /// (<c>AllomorphSummary.Cover</c>). The test passes when the missing constraints number no more than the summed
+    /// budget of the suppliers covering them, so it can only be weaker than the pure case. Slots walked past as
+    /// suppliers are recorded in <see cref="SlotWalk.Suppliers"/>. Once a supplier has been walked, the shape may later
+    /// gain nodes at any position, so the ordered test, the edge window and the reach no longer hold and only the
+    /// unordered presence test with the budget runs (<see cref="Advance"/>). A change to <c>Embeds</c> must not assume
+    /// that every slot walked is pure.
     /// </remarks>
     internal class RequiredSlotMaterial
     {
@@ -388,10 +388,10 @@ namespace SIL.Machine.Morphology.HermitCrab
                         continue;
                     }
 
-                    bool pure = IsPure(allomorph);
+                    int restored = Restored(allomorph, supply);
+                    bool pure = restored == 0;
                     if (!pure)
                         summary.IsPure = false;
-                    int restored = Restored(allomorph, supply);
                     if (restored < 0)
                         summary.Suppliable = false;
                     else
@@ -509,29 +509,8 @@ namespace SIL.Machine.Morphology.HermitCrab
             }
         }
 
-        private static bool IsPure(AffixProcessAllomorph allomorph)
-        {
-            var copied = new HashSet<string>();
-            foreach (MorphologicalOutputAction action in allomorph.Rhs)
-            {
-                if (action is CopyFromInput)
-                    copied.Add(action.PartName);
-                else if (!IsInsertion(action))
-                    return false;
-            }
-
-            foreach (Pattern<Word, ShapeNode> part in allomorph.Lhs)
-            {
-                if (RestoredSegments(part) == 0)
-                    continue;
-                if (!copied.Contains(part.Name) || MinSegments(part) == 0)
-                    return false;
-            }
-            return true;
-        }
-
-        // The most segments the allomorph writes back, their constraints added to supply (null with variables).
-        // -1 if it does more than copy and insert, as a modified node can change any feature of any node.
+        // The most segments the allomorph writes back, their constraints added to supply (null with variables);
+        // 0 exactly when it is pure, -1 if it does more than copy and insert.
         private static int Restored(AffixProcessAllomorph allomorph, List<FeatureStruct> supply)
         {
             var copied = new HashSet<string>();
@@ -546,11 +525,10 @@ namespace SIL.Machine.Morphology.HermitCrab
             int total = 0;
             foreach (Pattern<Word, ShapeNode> part in allomorph.Lhs)
             {
-                if (RestoredSegments(part) == 0)
+                int restored = RestoredSegments(part);
+                if (restored == 0 || (copied.Contains(part.Name) && MinSegments(part) > 0))
                     continue;
-                if (copied.Contains(part.Name) && MinSegments(part) > 0)
-                    continue;
-                total += RestoredSegments(part);
+                total += restored;
                 AddRestoredConstraints(part, supply);
             }
             return total;

@@ -290,16 +290,26 @@ public class AnalysisAffixTemplateSupplyTests : HermitCrabTestBase
     [Test]
     public void Apply_DeletedSegmentCarriesAVariable_SupplyCoversAnyConstraint()
     {
-        // The variable segment may be any segment when it is written back, so it may be the t of -t; the vowel
-        // constraint of the other template is covered too, which a supply covering nothing would prune.
+        // The variable segment may be any segment when it is written back, so at entry it may be the t of -t or
+        // the i of -i; a supply covering nothing would prune both templates before the first attempt.
         AffixTemplate consonantSlot = TemplateOf(Slot(false, Suffix("t")), Slot(true, VariableTruncatingSuffix("z")));
         AffixTemplate vowelSlot = TemplateOf(Slot(false, Suffix("i")), Slot(true, VariableTruncatingSuffix("z")));
 
-        foreach (AffixTemplate template in new[] { consonantSlot, vowelSlot })
+        (WalkResult offVowel, WalkResult onVowel) = WalkBoth(vowelSlot, "sagz");
+        Assert.Multiple(() =>
         {
-            (WalkResult off, WalkResult on) = WalkBoth(template, "sagz");
-            Assert.That(on.RuleAttempts, Is.GreaterThan(0), "the variable supply may cover the missing segment");
-        }
+            Assert.That(onVowel.Parses, Is.Not.Empty);
+            Assert.That(onVowel.RuleAttempts, Is.EqualTo(offVowel.RuleAttempts));
+        });
+
+        // The segment written back for sag does not match the t, so no parse exists and the look-ahead may prune
+        // -t once the variable slot has unapplied; it must not prune at entry.
+        (WalkResult offConsonant, WalkResult onConsonant) = WalkBoth(consonantSlot, "sagz");
+        Assert.Multiple(() =>
+        {
+            Assert.That(offConsonant.Parses, Is.Empty);
+            Assert.That(onConsonant.RuleAttempts, Is.GreaterThan(0), "the variable supply may cover the t");
+        });
     }
 
     [TestCase(1)]
