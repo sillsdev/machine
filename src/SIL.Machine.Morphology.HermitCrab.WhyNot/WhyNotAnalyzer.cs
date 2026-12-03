@@ -115,20 +115,24 @@ public static class WhyNotAnalyzer
         return true;
     }
 
-    // A lookup or PartialParse failure on a word still missing an application from MorphemesInApplicationOrder
-    // belongs to a longer derivation than its morphs show.
+    // Lookup or PartialParse failures on a word missing a planned application belong to a longer derivation.
+    // Head and non-head roots share Word.RootMorphID.
     private static bool IsHalfBuilt(FailedEvent failed)
     {
         if (failed.Reason != FailureReason.PartialParse && failed.Reason != FailureReason.LexicalLookupFeatures)
             return false;
         Word word = failed.Word;
         Dictionary<Morpheme, int> applied = word
-            .Morphs.Select(m =>
-                (
-                    Allomorph: (string)m.FeatureStruct.GetValue(HCFeatureSystem.Allomorph),
-                    Application: (string)m.FeatureStruct.GetValue(HCFeatureSystem.MorphID),
-                    Morpheme: word.GetAllomorph(m).Morpheme
-                )
+            .Morphs.Select(
+                (m, i) =>
+                {
+                    var application = (string)m.FeatureStruct.GetValue(HCFeatureSystem.MorphID);
+                    return (
+                        Allomorph: (string)m.FeatureStruct.GetValue(HCFeatureSystem.Allomorph),
+                        Application: application == Word.RootMorphID ? application + "#" + i : application,
+                        Morpheme: word.GetAllomorph(m).Morpheme
+                    );
+                }
             )
             .GroupBy(m => (m.Allomorph, m.Application))
             .GroupBy(g => g.First().Morpheme)
