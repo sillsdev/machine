@@ -94,7 +94,7 @@ namespace SIL.Machine.Morphology.HermitCrab
 
         // Testing runs from the next slot to unapply and stops after an impure slot, which makes the test
         // for any slot behind it unsound. Shadow mode prunes nothing and carries the fired slots in fired.
-        private bool RequiredSlotCannotUnapply(Word word, int lastSlot, ref int[] fired)
+        internal bool RequiredSlotCannotUnapply(Word word, int lastSlot, ref int[] fired)
         {
             RequiredSlotLookaheadMode mode = _morpher.RequiredSlotLookahead;
             if (mode == RequiredSlotLookaheadMode.Off)
@@ -138,12 +138,14 @@ namespace SIL.Machine.Morphology.HermitCrab
             return cannot;
         }
 
+        internal bool IsSlotPure(int slot) => _lookahead.IsPure(slot);
+
         private static bool IsFired(int[] fired, int slot)
         {
             return fired != null && Array.IndexOf(fired, slot) >= 0;
         }
 
-        private void ReportShadow(string kind, int[] fired, int slot)
+        internal void ReportShadow(string kind, int[] fired, int slot)
         {
             if (fired == null || _morpher.RequiredSlotShadow == null)
                 return;
