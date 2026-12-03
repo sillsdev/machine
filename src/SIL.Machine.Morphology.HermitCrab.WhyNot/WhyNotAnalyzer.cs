@@ -178,7 +178,7 @@ public static class WhyNotAnalyzer
                     partners = others;
                 string verb = type == ConstraintType.Exclude ? "excludes" : "requires";
                 string plain =
-                    $"{Label(culprit)} {verb} {string.Join(" or ", others.Select(Label))} ({adjacency}) in this word.";
+                    $"{Label(culprit)} {verb} {string.Join(" and ", others.Select(Label))} ({adjacency}) in this word.";
                 return new Failure(
                     "adhoc_prohibition",
                     plain,
