@@ -74,7 +74,7 @@ public static class WhyNotAnalyzer
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var results = new List<DerivationResult>();
-        foreach (FailedEvent failed in trace.Failures.Where(f => Matches(f.Morphs, expected)))
+        foreach (FailedEvent failed in trace.Failures.Where(f => !IsHalfBuilt(f) && Matches(f.Morphs, expected)))
         {
             Failure failure = Classify(failed);
             string key = string.Join("|", failed.Morphs) + "#" + failure.HcReason + "#" + failure.Plain;
@@ -115,13 +115,22 @@ public static class WhyNotAnalyzer
         return true;
     }
 
-    // Higher means more checks survived, in the order HermitCrab runs them.
+    // A root lookup failure, or a PartialParse whose features unify, is on a word with rules still to apply, so its
+    // morphs are a prefix of a longer derivation.
+    private static bool IsHalfBuilt(FailedEvent failed) =>
+        failed.Reason == FailureReason.LexicalLookupFeatures
+        || failed.Reason == FailureReason.PartialParse
+            && failed.Word.RealizationalFeatureStruct.IsUnifiable(failed.Word.SyntacticFeatureStruct);
+
+    // Higher means more checks survived. Morpher.IsWordValid runs the word checks, then every check of one
+    // allomorph before the next, in Word.Allomorphs order; the surface match comes last.
     private static int Rank(FailedEvent failed)
     {
         int stage = failed.Reason switch
         {
             FailureReason.PartialParse => 1,
             FailureReason.ObligatorySyntacticFeatures => 2,
+            FailureReason.SurfaceFormMismatch => int.MaxValue,
             FailureReason.BoundRoot
             or FailureReason.RequiredStemName
             or FailureReason.ExcludedStemName
@@ -130,11 +139,12 @@ public static class WhyNotAnalyzer
             FailureReason.MorphemeCoOccurrenceRules => 5,
             FailureReason.Environments => 6,
             FailureReason.DisjunctiveAllomorph => 7,
-            FailureReason.SurfaceFormMismatch => 8,
             _ => 0,
         };
-        int position = PositionOf(failed) ?? 0;
-        return stage * 1000 + position;
+        if (stage < 3 || stage == int.MaxValue)
+            return stage;
+        int allomorph = failed.Allomorph == null ? -1 : failed.Word.Allomorphs.ToList().IndexOf(failed.Allomorph);
+        return 10 * (allomorph + 2) + stage;
     }
 
     private static int? PositionOf(FailedEvent failed)
