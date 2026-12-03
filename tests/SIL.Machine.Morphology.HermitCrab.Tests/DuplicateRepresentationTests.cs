@@ -177,7 +177,12 @@ public class DuplicateRepresentationTests
 
     // A small grammar whose duplicate "a" (dupseg) and duplicate "+" (dupbd) are skipped, so ncV loses a segment and is
     // dropped. The root "ta" surfaces as "da" through prule1.
-    private static string SmallGrammar(string rewriteEnvironment, string morphologicalSubrules, string dSymbol = "sym1")
+    private static string SmallGrammar(
+        string rewriteEnvironment,
+        string morphologicalSubrules,
+        string dSymbol = "sym1",
+        string extraEntries = ""
+    )
     {
         return $"""
             <?xml version="1.0" encoding="utf-8"?>
@@ -240,6 +245,7 @@ public class DuplicateRepresentationTests
                         <Allomorphs><Allomorph id="allo1"><PhoneticShape>ta</PhoneticShape></Allomorph></Allomorphs>
                         <Gloss>root</Gloss>
                       </LexicalEntry>
+                      {extraEntries}
                     </LexicalEntries>
                   </Stratum>
                 </Strata>
@@ -377,5 +383,113 @@ public class DuplicateRepresentationTests
         Assert.That(warnings.Where(w => w.Kind == "Segment").Select(w => w.Id), Is.EqualTo(new[] { "prule1" }));
         Assert.That(warnings.Any(w => w.Kind == "OptionalSegmentSequence" && w.Id == "prule1"), Is.True);
         Assert.That(lang.PhonologicalRules.Count, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void XmlLanguageLoader_AffixAllomorphWithOneBrokenEnvironment_AlsoAppliesWithNoEnvironment()
+    {
+        // HCLoader.GetValidEnvironments (1227-1248) yields a blank environment beside the valid ones when any is invalid.
+        Language lang = LoadWarning(
+            SmallGrammar(
+                "",
+                """
+                <MorphologicalSubrule id="ms_env2">
+                  <MorphologicalInput><PhoneticSequence id="env2_1"><SimpleContext naturalClass="ncAll" /></PhoneticSequence></MorphologicalInput>
+                  <MorphologicalOutput><CopyFromInput index="env2_1" /></MorphologicalOutput>
+                  <RequiredEnvironments>
+                    <Environment><LeftEnvironment><PhoneticTemplate><PhoneticSequence><Segment segment="char1" /></PhoneticSequence></PhoneticTemplate></LeftEnvironment></Environment>
+                    <Environment><LeftEnvironment><PhoneticTemplate><PhoneticSequence><SimpleContext naturalClass="ncV" /></PhoneticSequence></PhoneticTemplate></LeftEnvironment></Environment>
+                  </RequiredEnvironments>
+                </MorphologicalSubrule>
+                """
+            ),
+            out IReadOnlyList<XmlLoadWarning> warnings
+        );
+
+        Assert.That(warnings.Any(w => w.Kind == "Environment" && w.Id == "mrule1"), Is.True);
+        Assert.That(
+            warnings.Single(w => w.Kind == "AffixProcessAllomorph" && w.Id == "ms_env2").Reason,
+            Does.Contain("no required environment")
+        );
+        var rule = lang.Strata[0].MorphologicalRules.OfType<MorphologicalRules.AffixProcessRule>().Single();
+        Assert.That(rule.Allomorphs.Count, Is.EqualTo(2));
+        // the valid environment ("t" on the left) is not kept: the allomorph applies anywhere
+        Assert.That(rule.Allomorphs.Last().Environments, Is.Empty);
+    }
+
+    [Test]
+    public void XmlLanguageLoader_AffixAllomorphWithAllValidEnvironments_KeepsThem()
+    {
+        Language lang = LoadWarning(
+            SmallGrammar(
+                "",
+                """
+                <MorphologicalSubrule id="ms_env3">
+                  <MorphologicalInput><PhoneticSequence id="env3_1"><SimpleContext naturalClass="ncAll" /></PhoneticSequence></MorphologicalInput>
+                  <MorphologicalOutput><CopyFromInput index="env3_1" /></MorphologicalOutput>
+                  <RequiredEnvironments>
+                    <Environment><LeftEnvironment><PhoneticTemplate><PhoneticSequence><Segment segment="char1" /></PhoneticSequence></PhoneticTemplate></LeftEnvironment></Environment>
+                  </RequiredEnvironments>
+                </MorphologicalSubrule>
+                """
+            ),
+            out IReadOnlyList<XmlLoadWarning> warnings
+        );
+
+        Assert.That(warnings.Any(w => w.Id == "ms_env3"), Is.False);
+        var rule = lang.Strata[0].MorphologicalRules.OfType<MorphologicalRules.AffixProcessRule>().Single();
+        Assert.That(rule.Allomorphs.Last().Environments.Count, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void XmlLanguageLoader_UnsegmentableAllomorph_DropsOnlyThatAllomorph()
+    {
+        // HCLoader.LoadLexEntry (773-776) catches InvalidShapeException and leaves that allomorph out.
+        Language lang = LoadWarning(
+            SmallGrammar(
+                "",
+                "",
+                extraEntries: """
+                <LexicalEntry id="entry2" partOfSpeech="pos1">
+                  <Allomorphs>
+                    <Allomorph id="allo2a"><PhoneticShape>tq</PhoneticShape></Allomorph>
+                    <Allomorph id="allo2b"><PhoneticShape>d</PhoneticShape></Allomorph>
+                  </Allomorphs>
+                  <Gloss>two</Gloss>
+                </LexicalEntry>
+                """
+            ),
+            out IReadOnlyList<XmlLoadWarning> warnings
+        );
+
+        XmlLoadWarning w = warnings.Single(x => x.Kind == "Allomorph");
+        Assert.That(w.Id, Is.EqualTo("allo2a"));
+        Assert.That(w.Reason, Does.Contain("tq"));
+        LexEntry entry = lang.Strata[0].Entries.Single(e => e.Gloss == "two");
+        Assert.That(entry.Allomorphs.Count, Is.EqualTo(1));
+        Assert.That(Analyses(lang, "d"), Does.Contain("two"));
+    }
+
+    [Test]
+    public void XmlLanguageLoader_EntryWhoseOnlyAllomorphIsUnsegmentable_IsDropped()
+    {
+        // HCLoader.AddEntry (730-737) adds an entry only when it has an allomorph.
+        Language lang = LoadWarning(
+            SmallGrammar(
+                "",
+                "",
+                extraEntries: """
+                <LexicalEntry id="entry3" partOfSpeech="pos1">
+                  <Allomorphs><Allomorph id="allo3"><PhoneticShape>q</PhoneticShape></Allomorph></Allomorphs>
+                  <Gloss>three</Gloss>
+                </LexicalEntry>
+                """
+            ),
+            out IReadOnlyList<XmlLoadWarning> warnings
+        );
+
+        Assert.That(warnings.Single(x => x.Kind == "Allomorph").Id, Is.EqualTo("allo3"));
+        Assert.That(lang.Strata[0].Entries.Any(e => e.Gloss == "three"), Is.False);
+        Assert.That(lang.Strata[0].Entries.Count, Is.EqualTo(1));
     }
 }
