@@ -63,6 +63,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                 || _morpher.MaxDegreeOfParallelism != 1
                 || MaxAlternatives > 0
                 || !SlotsUnchanged()
+                || MayOwePartial(input)
             )
                 return base.Apply(input);
 
@@ -88,6 +89,19 @@ namespace SIL.Machine.Morphology.HermitCrab
                     output.UnionWith(templateOutput);
             }
             return output;
+        }
+
+        // Only the per-template walk marks a word that a final template makes owe a partial rule.
+        private bool MayOwePartial(Word input)
+        {
+            if (!_morpher.HasPartialRules || _morpher.AlwaysEnforceFinalTemplates)
+                return false;
+            for (int t = 0; t < _templates.Length; t++)
+            {
+                if (_templates[t].IsAfterNonTemplate(input))
+                    return true;
+            }
+            return false;
         }
 
         private bool SlotsUnchanged()

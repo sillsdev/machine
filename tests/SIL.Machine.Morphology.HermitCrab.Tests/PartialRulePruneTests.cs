@@ -1,5 +1,8 @@
 ﻿using NUnit.Framework;
+using SIL.Machine.Annotations;
 using SIL.Machine.Morphology.HermitCrab.MorphologicalRules;
+using SIL.Machine.Rules;
+using SIL.ObjectModel;
 
 namespace SIL.Machine.Morphology.HermitCrab;
 
@@ -236,6 +239,34 @@ public class PartialRulePruneTests
                 Assert.That((IReadOnlyList<AffixProcessRule>)t.FailureObject, Is.Not.Empty);
             }
         }
+    }
+
+    // g7's final T1 and non-final T2 share their slot, so the shared walk runs. It must mark an owing word as the
+    // per-template walk does, or the owed-partial prune is lost.
+    [TestCase("lopqt")]
+    [TestCase("lopt")]
+    public void SharedWalk_FinalTemplateAfterNonTemplate_MarksOwedPartialAsPerTemplateWalk(string form)
+    {
+        Language language = XmlLanguageLoader.Load(DataPath("g7.xml"));
+        var morpher = new Morpher(new TraceManager(), language, maxDegreeOfParallelism: 1)
+        {
+            PruneRequiredSlots = false,
+        };
+        Stratum stratum = language.Strata[0];
+        IRule<Word, ShapeNode>[] rules = stratum.AffixTemplates.Select(t => t.CompileAnalysisRule(morpher)).ToArray();
+        var shared = new AnalysisAffixTemplatesRule(morpher, rules);
+        var own = new RuleBatch<Word, ShapeNode>(rules, false, FreezableEqualityComparer<Word>.Default);
+
+        var input = new Word(stratum, stratum.CharacterDefinitionTable.Segment(form))
+        {
+            FinalTemplateState = FinalTemplateState.NonTemplate,
+        };
+        input.Freeze();
+
+        Word[] expected = own.Apply(input).ToArray();
+        Word[] actual = shared.Apply(input).ToArray();
+        Assert.That(actual, Is.EquivalentTo(expected).Using(FreezableEqualityComparer<Word>.Default));
+        Assert.That(actual.Count(w => w.NeedsPartial), Is.EqualTo(expected.Count(w => w.NeedsPartial)));
     }
 
     // Nothing arms the prune without a final template, so the analysis state must not be tracked.
