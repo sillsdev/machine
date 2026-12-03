@@ -269,6 +269,32 @@ public class PartialRulePruneTests
         Assert.That(actual.Count(w => w.NeedsPartial), Is.EqualTo(expected.Count(w => w.NeedsPartial)));
     }
 
+    // Both the template and the rule branch of a stratum see its input, but an input that owes a partial rule no
+    // longer possible is traced as dropped once.
+    [Test]
+    public void StratumApply_InputOwesImpossiblePartial_TracesOneDrop()
+    {
+        Language language = XmlLanguageLoader.Load(DataPath("g6b.xml"));
+        var traceManager = new TraceManager { IsTracing = true };
+        var morpher = new Morpher(traceManager, language, maxDegreeOfParallelism: 1);
+        Stratum deep = language.Strata[0];
+        var input = new Word(deep, deep.CharacterDefinitionTable.Segment("lop"))
+        {
+            NeedsPartial = true,
+            OwedPartialTemplate = language.Strata[1].AffixTemplates.Single(t => t.IsFinal),
+        };
+        traceManager.AnalyzeWord(language, input);
+        Assert.That(morpher.OwesImpossiblePartial(input), Is.True);
+        input.Freeze();
+
+        new AnalysisStratumRule(morpher, deep).Apply(input).ToArray();
+
+        Assert.That(
+            Flatten((Trace)input.CurrentTrace).Count(t => t.FailureReason == FailureReason.OwedPartialCannotUnapply),
+            Is.EqualTo(1)
+        );
+    }
+
     // Nothing arms the prune without a final template, so the analysis state must not be tracked.
     [TestCase("cx10", false)]
     [TestCase("cx1b", true)]

@@ -142,13 +142,19 @@ namespace SIL.Machine.Morphology.HermitCrab
             if (mergeEquivalentAnalyses)
                 wordCache = new Dictionary<AnalysisMergeKey, Word>();
 
-            // AnalysisStratumRule.Apply should cover the inverse of SynthesisStratumRule.Apply.
-            IEnumerable<Word> mruleOutWords = ApplyTemplates(input).Concat(ApplyMorphologicalRules(input));
+            // AnalysisStratumRule.Apply should cover the inverse of SynthesisStratumRule.Apply. Both branches would
+            // drop an input that owes an impossible partial rule, so drop and trace it once here.
+            bool owesImpossiblePartial = _morpher.OwesImpossiblePartial(input);
+            IEnumerable<Word> mruleOutWords = owesImpossiblePartial
+                ? Enumerable.Empty<Word>()
+                : ApplyTemplates(input).Concat(ApplyMorphologicalRules(input));
             Debug.Assert(mruleOutWords != null);
 
             var output = new HashSet<Word>(FreezableEqualityComparer<Word>.Default) { input };
             if (_morpher.TraceManager.IsTracing)
                 _morpher.TraceManager.EndUnapplyStratum(_stratum, input);
+            if (owesImpossiblePartial)
+                _morpher.TraceOwedPartialDropped(input);
             foreach (Word mruleOutWord in mruleOutWords)
             {
                 alternativeCount++;
