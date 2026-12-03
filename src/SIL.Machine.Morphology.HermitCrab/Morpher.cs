@@ -129,9 +129,9 @@ namespace SIL.Machine.Morphology.HermitCrab
         /// word is partial there: a partial rule applied before the template. A partial rule leaves the analysis
         /// state at none, so it never arms this. Templates no partial word can reach are pruned outright, and
         /// others when the shape shows that no partial rule can still be unapplied. In a grammar with both partial
-        /// rules and lexical families this can drop a duplicate analysis that master returns: a family member
-        /// that replaces the root is a fresh word that forgets the pending final template. Only a duplicate is
-        /// lost, never a distinct analysis. FieldWorks never writes a family.
+        /// rules and lexical families this returns one analysis where the unpruned search returns two: a family
+        /// member that replaces the root is a fresh word that forgets the pending final template. Only a duplicate
+        /// is lost, never a distinct analysis. FieldWorks never writes a family.
         /// </summary>
         internal bool IsFinalTemplatePrunable(AffixTemplate template, Word input)
         {

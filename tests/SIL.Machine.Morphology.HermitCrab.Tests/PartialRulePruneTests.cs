@@ -7,7 +7,7 @@ using SIL.ObjectModel;
 namespace SIL.Machine.Morphology.HermitCrab;
 
 // Each grammar in TestData/PartialPrune puts partial material where a careless prune would miss it. The .expected
-// files hold master's analyses, so a lost, extra or changed one fails.
+// files hold the unpruned analyses, so a lost, extra or changed one fails.
 public class PartialRulePruneTests
 {
     private static readonly string[] Grammars =
@@ -33,7 +33,7 @@ public class PartialRulePruneTests
         "g21", // compounding and a partial rule the look-ahead cannot reason about
         "cx1b", // a compound puts its non-head between two head parts, hiding the partial material
         "cx2", // a flagged and an unflagged word differ only in NeedsPartial and must both survive
-        "cx3", // lexical family and a partial rule: master returns duplicates, see the pinning test below
+        "cx3", // lexical family and a partial rule: the unpruned search returns duplicates, see the pinning test below
         "cx4", // ModifyFromInput changes the partial material
         "cx10", // no final template, so no state is tracked
         "cx11", // the only partial rule sits in a template slot
@@ -133,7 +133,8 @@ public class PartialRulePruneTests
         Assert.That(differences, Is.Empty);
     }
 
-    // Master returns each word twice in a family grammar with partial rules; the prune drops only duplicates.
+    // The unpruned search returns each word twice in a family grammar with partial rules; the prune drops only
+    // duplicates.
     [TestCase("kamdtr")]
     [TestCase("kamdtrt")]
     public void ParseWord_FamilyAndPartialRuleGrammar_ReturnsEachAnalysisOnce(string word)
