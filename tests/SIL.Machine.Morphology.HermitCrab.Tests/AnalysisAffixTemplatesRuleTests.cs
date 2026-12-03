@@ -398,6 +398,65 @@ public class AnalysisAffixTemplatesRuleTests : HermitCrabTestBase
             Assert.That(Unifications(true, text), Is.LessThanOrEqualTo(Unifications(false, text)), text);
     }
 
+    // The optional slot "r" restores an "a" and is impure, so after it is skipped the walk must re-check slot "a";
+    // on "sd" that re-check prunes the template before "a" is tried.
+    [Test]
+    public void LookaheadRechecksAfterSkippingAnImpureOptionalSlot()
+    {
+        CountingSuffix a = Suffix("a", "a");
+        AffixProcessRule restore = RestoreSuffix("r", "a");
+        CountingSuffix tail = Suffix("d", "d");
+        AffixTemplate[] templates =
+        {
+            Template(
+                new AffixTemplateSlot(a),
+                new AffixTemplateSlot(restore) { Optional = true },
+                new AffixTemplateSlot(tail)
+            ),
+            Template(
+                new AffixTemplateSlot(Suffix("s", "s")),
+                new AffixTemplateSlot(restore) { Optional = true },
+                new AffixTemplateSlot(tail)
+            ),
+        };
+
+        (Word[] Output, int InnerA) Run(RequiredSlotLookaheadMode mode, bool shared, string text)
+        {
+            var morpher = new Morpher(TraceManager, Language, maxDegreeOfParallelism: 1)
+            {
+                RequiredSlotLookahead = mode,
+            };
+            IRule<Word, ShapeNode>[] rules = templates.Select(t => t.CompileAnalysisRule(morpher)).ToArray();
+            IRule<Word, ShapeNode> batch = shared
+                ? new AnalysisAffixTemplatesRule(morpher, rules)
+                : new RuleBatch<Word, ShapeNode>(rules, false, FreezableEqualityComparer<Word>.Default);
+            Word input = Input(text);
+            input.Freeze();
+            a.ApplyCount = 0;
+            return (batch.Apply(input).ToArray(), a.ApplyCount);
+        }
+
+        int offA = Run(RequiredSlotLookaheadMode.Off, true, "sd").InnerA;
+        int onA = Run(RequiredSlotLookaheadMode.On, true, "sd").InnerA;
+        Assert.That(onA, Is.LessThan(offA), "the re-check after the impure skip prunes before slot a runs");
+
+        int compared = 0;
+        foreach (string text in Inputs(4))
+        {
+            Word[] actual = Run(RequiredSlotLookaheadMode.On, true, text).Output;
+            compared += actual.Length;
+            Assert.That(
+                actual.Select(w => new AnalysisStratumRule.AnalysisMergeKey(w)),
+                Is.EqualTo(
+                    Run(RequiredSlotLookaheadMode.Off, false, text)
+                        .Output.Select(w => new AnalysisStratumRule.AnalysisMergeKey(w))
+                ),
+                text
+            );
+        }
+        Assert.That(compared, Is.GreaterThan(10));
+    }
+
     private static string Signature(Word w) => w + " " + string.Join(",", w.MorphologicalRules.Select(r => r.Name));
 
     private Word Input(string text) => new(Morphophonemic, Table3.Segment(text));
@@ -426,6 +485,27 @@ public class AnalysisAffixTemplatesRuleTests : HermitCrabTestBase
                         .OneOrMore.Value,
                 },
                 Rhs = { new CopyFromInput("stem"), new InsertSegments(Table3, suffix) },
+            }
+        );
+        return rule;
+    }
+
+    // In synthesis the rule deletes a final segment, so its analysis restores one and the slot is impure.
+    private AffixProcessRule RestoreSuffix(string name, string restored)
+    {
+        var rule = new AffixProcessRule { Name = name };
+        rule.Allomorphs.Add(
+            new AffixProcessAllomorph
+            {
+                Lhs =
+                {
+                    Pattern<Word, ShapeNode>
+                        .New("stem")
+                        .Annotation(FeatureStruct.New().Symbol(HCFeatureSystem.Segment).Value)
+                        .OneOrMore.Value,
+                    Pattern<Word, ShapeNode>.New("restored").Annotation(Character(Table3, restored)).Value,
+                },
+                Rhs = { new CopyFromInput("stem") },
             }
         );
         return rule;
