@@ -500,6 +500,10 @@ namespace SIL.Machine.Morphology.HermitCrab
                     entry.Allomorphs.Add(allomorph);
                     _allomorphs[(string)alloElem.Attribute("id")] = allomorph;
                 }
+                catch (InvalidShapeException ise)
+                {
+                    WarnUnsegmentable("Allomorph", (string)alloElem.Attribute("id"), ise);
+                }
                 catch (Exception e)
                 {
                     if (_errorHandler != null)
@@ -528,10 +532,10 @@ namespace SIL.Machine.Morphology.HermitCrab
             var allomorph = new RootAllomorph(segments) { IsBound = (bool?)alloElem.Attribute("isBound") ?? false };
 
             allomorph.Environments.AddRange(
-                LoadAllomorphEnvironments(alloElem.Element("RequiredEnvironments"), ConstraintType.Require, table)
+                LoadAllomorphEnvironments(alloElem.Element("RequiredEnvironments"), ConstraintType.Require, table, out _)
             );
             allomorph.Environments.AddRange(
-                LoadAllomorphEnvironments(alloElem.Element("ExcludedEnvironments"), ConstraintType.Exclude, table)
+                LoadAllomorphEnvironments(alloElem.Element("ExcludedEnvironments"), ConstraintType.Exclude, table, out _)
             );
 
             var stemNameIDStr = (string)alloElem.Attribute("stemName");
@@ -543,21 +547,27 @@ namespace SIL.Machine.Morphology.HermitCrab
             return allomorph;
         }
 
-        private IEnumerable<AllomorphEnvironment> LoadAllomorphEnvironments(
+        private List<AllomorphEnvironment> LoadAllomorphEnvironments(
             XElement envsElem,
             ConstraintType type,
-            CharacterDefinitionTable defaultTable
+            CharacterDefinitionTable defaultTable,
+            out bool anyDropped
         )
         {
+            var result = new List<AllomorphEnvironment>();
+            anyDropped = false;
             if (envsElem == null)
-                yield break;
+                return result;
 
             foreach (XElement envElem in envsElem.Elements("Environment"))
             {
                 AllomorphEnvironment env = LoadAllomorphEnvironment(envElem, type, defaultTable);
                 if (env != null)
-                    yield return env;
+                    result.Add(env);
+                else
+                    anyDropped = true;
             }
+            return result;
         }
 
         private AllomorphEnvironment LoadAllomorphEnvironment(
@@ -718,6 +728,13 @@ namespace SIL.Machine.Morphology.HermitCrab
             }
 
             return null;
+        }
+
+        // Mirrors FieldWorks HCLoader.LoadLexEntry / LoadAffixProcessAllomorphs, which catch InvalidShapeException,
+        // log it and leave that one allomorph out. The error handler is not told: HCLoader never rethrows it.
+        private void WarnUnsegmentable(string kind, string id, InvalidShapeException ise)
+        {
+            Warn(kind, id, $"dropped because its shape \"{ise.String}\" cannot be segmented at position {ise.Position}");
         }
 
         private void Warn(string kind, string id, string reason)
@@ -1068,6 +1085,10 @@ namespace SIL.Machine.Morphology.HermitCrab
                     affixProcessRule.Allomorphs.Add(allomorph);
                     _allomorphs[(string)subruleElem.Attribute("id")] = allomorph;
                 }
+                catch (InvalidShapeException ise)
+                {
+                    WarnUnsegmentable("AffixProcessAllomorph", (string)subruleElem.Attribute("id"), ise);
+                }
                 catch (Exception e)
                 {
                     if (_errorHandler != null)
@@ -1140,6 +1161,10 @@ namespace SIL.Machine.Morphology.HermitCrab
                     realRule.Allomorphs.Add(allomorph);
                     _allomorphs[(string)subruleElem.Attribute("id")] = allomorph;
                 }
+                catch (InvalidShapeException ise)
+                {
+                    WarnUnsegmentable("AffixProcessAllomorph", (string)subruleElem.Attribute("id"), ise);
+                }
                 catch (Exception e)
                 {
                     if (_errorHandler != null)
@@ -1167,18 +1192,31 @@ namespace SIL.Machine.Morphology.HermitCrab
         {
             var allomorph = new AffixProcessAllomorph();
 
-            allomorph.Environments.AddRange(
-                LoadAllomorphEnvironments(
-                    msubruleElem.Element("RequiredEnvironments"),
-                    ConstraintType.Require,
-                    defaultTable
-                )
+            List<AllomorphEnvironment> requiredEnvs = LoadAllomorphEnvironments(
+                msubruleElem.Element("RequiredEnvironments"),
+                ConstraintType.Require,
+                defaultTable,
+                out bool droppedRequired
             );
+            if (droppedRequired)
+            {
+                // Mirrors HCLoader.GetValidEnvironments (1227-1248): when any environment of an affix allomorph is
+                // invalid, a blank environment is yielded beside the valid ones, so the allomorph also applies anywhere.
+                // An allomorph that applies anywhere already contains whatever the valid environments allow.
+                Warn(
+                    "AffixProcessAllomorph",
+                    (string)msubruleElem.Attribute("id"),
+                    "had a required environment dropped, so it applies with no required environment"
+                );
+            }
+            else
+                allomorph.Environments.AddRange(requiredEnvs);
             allomorph.Environments.AddRange(
                 LoadAllomorphEnvironments(
                     msubruleElem.Element("ExcludedEnvironments"),
                     ConstraintType.Exclude,
-                    defaultTable
+                    defaultTable,
+                    out _
                 )
             );
 
