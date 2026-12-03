@@ -137,7 +137,13 @@ namespace SIL.Machine.Morphology.HermitCrab
         /// </summary>
         public bool CanWalkPast(int slot)
         {
-            return _slots[slot].IsPure || (_slots[slot].Suppliable && slot < MaxSupplierSlots);
+            return _slots[slot].IsPure || IsSupplier(slot);
+        }
+
+        // An impure slot walked past because the segments it writes back are bounded; recorded in Suppliers.
+        private bool IsSupplier(int slot)
+        {
+            return !_slots[slot].IsPure && _slots[slot].Suppliable && slot < MaxSupplierSlots;
         }
 
         /// <summary>
@@ -147,7 +153,7 @@ namespace SIL.Machine.Morphology.HermitCrab
         public void Advance(int slot, ref SlotWalk walk)
         {
             SlotSummary summary = _slots[slot];
-            if (!summary.IsPure && summary.Suppliable && slot < MaxSupplierSlots)
+            if (IsSupplier(slot))
                 walk.Suppliers |= 1 << slot;
             if (!walk.Ordered || !summary.IsOrdered)
             {
@@ -339,9 +345,9 @@ namespace SIL.Machine.Morphology.HermitCrab
                 if (required == null)
                     continue;
 
-                for (int slot = 0; slot < _slots.Length && slot < MaxSupplierSlots; slot++)
+                for (int slot = 0; slot < _slots.Length; slot++)
                 {
-                    if (slot == own || !_slots[slot].Suppliable || _slots[slot].IsPure)
+                    if (slot == own || !IsSupplier(slot))
                         continue;
                     if (_slots[slot].Supply.Any(fs => fs == null || fs.IsUnifiable(required, false, null)))
                         masks[i] |= 1 << slot;
