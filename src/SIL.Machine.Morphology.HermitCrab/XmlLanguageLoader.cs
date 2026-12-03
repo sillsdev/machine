@@ -1214,7 +1214,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             );
             if (droppedRequired)
             {
-                // Mirrors HCLoader.GetValidEnvironments (1227-1248): when any environment of an affix allomorph is
+                // Mirrors HCLoader.GetValidEnvironments (FieldWorks): when any environment of an affix allomorph is
                 // invalid, a blank environment is yielded beside the valid ones, so the allomorph also applies anywhere.
                 // An allomorph that applies anywhere already contains whatever the valid environments allow.
                 Warn(
