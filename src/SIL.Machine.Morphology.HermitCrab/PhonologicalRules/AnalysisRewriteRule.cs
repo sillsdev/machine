@@ -71,12 +71,7 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
                 }
                 else if (_rule.Lhs.Children.Count > sr.Rhs.Children.Count)
                 {
-                    ruleSpec = new NarrowAnalysisRewriteRuleSpec(
-                        settings,
-                        _rule.Lhs,
-                        sr,
-                        _rule.Subrules.Count > 1
-                    );
+                    ruleSpec = new NarrowAnalysisRewriteRuleSpec(settings, _rule.Lhs, sr, _rule.Subrules.Count > 1);
                     mode = RewriteApplicationMode.Simultaneous;
                     reapplyType = ReapplyType.Deletion;
                 }
@@ -89,12 +84,7 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
                 else
                 {
                     // NarrowAnalysisRewriteRuleSpec works for expansion, too.
-                    ruleSpec = new NarrowAnalysisRewriteRuleSpec(
-                        settings,
-                        _rule.Lhs,
-                        sr,
-                        _rule.Subrules.Count > 1
-                    );
+                    ruleSpec = new NarrowAnalysisRewriteRuleSpec(settings, _rule.Lhs, sr, _rule.Subrules.Count > 1);
                     mode = RewriteApplicationMode.Simultaneous;
                     reapplyType = ReapplyType.Deletion;
                 }
