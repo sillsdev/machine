@@ -181,7 +181,8 @@ public class DuplicateRepresentationTests
         string rewriteEnvironment,
         string morphologicalSubrules,
         string dSymbol = "sym1",
-        string extraEntries = ""
+        string extraEntries = "",
+        string extraRules = ""
     )
     {
         return $"""
@@ -226,7 +227,9 @@ public class DuplicateRepresentationTests
                   </PhonologicalRule>
                 </PhonologicalRuleDefinitions>
                 <Strata>
-                  <Stratum characterDefinitionTable="table1" morphologicalRuleOrder="unordered" phonologicalRules="prule1" morphologicalRules="mrule1">
+                  <Stratum characterDefinitionTable="table1" morphologicalRuleOrder="unordered" phonologicalRules="prule1" morphologicalRules="mrule1{(
+                extraRules == "" ? "" : " real1"
+            )}">
                     <Name>s1</Name>
                     <MorphologicalRuleDefinitions>
                       <MorphologicalRule id="mrule1" outputPartOfSpeech="pos1">
@@ -239,6 +242,7 @@ public class DuplicateRepresentationTests
                           {morphologicalSubrules}
                         </MorphologicalSubrules>
                       </MorphologicalRule>
+                      {extraRules}
                     </MorphologicalRuleDefinitions>
                     <LexicalEntries>
                       <LexicalEntry id="entry1" partOfSpeech="pos1">
@@ -491,5 +495,88 @@ public class DuplicateRepresentationTests
         Assert.That(warnings.Single(x => x.Kind == "Allomorph").Id, Is.EqualTo("allo3"));
         Assert.That(lang.Strata[0].Entries.Any(e => e.Gloss == "three"), Is.False);
         Assert.That(lang.Strata[0].Entries.Count, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void XmlLanguageLoader_AffixAllomorphWithAllRequiredEnvironmentsBroken_AppliesWithNoEnvironment()
+    {
+        Language lang = LoadWarning(
+            SmallGrammar(
+                "",
+                """
+                <MorphologicalSubrule id="ms_env4">
+                  <MorphologicalInput><PhoneticSequence id="env4_1"><SimpleContext naturalClass="ncAll" /></PhoneticSequence></MorphologicalInput>
+                  <MorphologicalOutput><CopyFromInput index="env4_1" /></MorphologicalOutput>
+                  <RequiredEnvironments>
+                    <Environment><LeftEnvironment><PhoneticTemplate><PhoneticSequence><SimpleContext naturalClass="ncV" /></PhoneticSequence></PhoneticTemplate></LeftEnvironment></Environment>
+                    <Environment><RightEnvironment><PhoneticTemplate><PhoneticSequence><SimpleContext naturalClass="ncV" /></PhoneticSequence></PhoneticTemplate></RightEnvironment></Environment>
+                  </RequiredEnvironments>
+                </MorphologicalSubrule>
+                """
+            ),
+            out IReadOnlyList<XmlLoadWarning> warnings
+        );
+
+        Assert.That(warnings.Count(w => w.Kind == "Environment"), Is.EqualTo(2));
+        Assert.That(
+            warnings.Single(w => w.Kind == "AffixProcessAllomorph" && w.Id == "ms_env4").Reason,
+            Does.Contain("no required environment")
+        );
+        var rule = lang.Strata[0].MorphologicalRules.OfType<MorphologicalRules.AffixProcessRule>().Single();
+        Assert.That(rule.Allomorphs.Last().Environments, Is.Empty);
+    }
+
+    [Test]
+    public void XmlLanguageLoader_UnsegmentableAffixProcessAllomorph_DropsOnlyThatAllomorph()
+    {
+        Language lang = LoadWarning(
+            SmallGrammar(
+                "",
+                """
+                <MorphologicalSubrule id="ms_badshape">
+                  <MorphologicalInput><PhoneticSequence id="bs_1"><SimpleContext naturalClass="ncAll" /></PhoneticSequence></MorphologicalInput>
+                  <MorphologicalOutput><CopyFromInput index="bs_1" /><InsertSegments><PhoneticShape>q</PhoneticShape></InsertSegments></MorphologicalOutput>
+                </MorphologicalSubrule>
+                """
+            ),
+            out IReadOnlyList<XmlLoadWarning> warnings
+        );
+
+        Assert.That(warnings.Single(w => w.Kind == "AffixProcessAllomorph").Id, Is.EqualTo("ms_badshape"));
+        var rule = lang.Strata[0].MorphologicalRules.OfType<MorphologicalRules.AffixProcessRule>().Single();
+        Assert.That(rule.Allomorphs.Count, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void XmlLanguageLoader_UnsegmentableRealizationalAllomorph_DropsOnlyThatAllomorph()
+    {
+        Language lang = LoadWarning(
+            SmallGrammar(
+                "",
+                "",
+                extraRules: """
+                <RealizationalRule id="real1">
+                  <Name>real</Name>
+                  <MorphologicalSubrules>
+                    <MorphologicalSubrule id="rs_ok">
+                      <MorphologicalInput><PhoneticSequence id="rok_1"><SimpleContext naturalClass="ncAll" /></PhoneticSequence></MorphologicalInput>
+                      <MorphologicalOutput><CopyFromInput index="rok_1" /></MorphologicalOutput>
+                    </MorphologicalSubrule>
+                    <MorphologicalSubrule id="rs_bad">
+                      <MorphologicalInput><PhoneticSequence id="rbad_1"><SimpleContext naturalClass="ncAll" /></PhoneticSequence></MorphologicalInput>
+                      <MorphologicalOutput><CopyFromInput index="rbad_1" /><InsertSegments><PhoneticShape>q</PhoneticShape></InsertSegments></MorphologicalOutput>
+                    </MorphologicalSubrule>
+                  </MorphologicalSubrules>
+                </RealizationalRule>
+                """
+            ),
+            out IReadOnlyList<XmlLoadWarning> warnings
+        );
+
+        Assert.That(warnings.Single(w => w.Kind == "AffixProcessAllomorph").Id, Is.EqualTo("rs_bad"));
+        var rule = lang.Strata[0]
+            .MorphologicalRules.OfType<MorphologicalRules.RealizationalAffixProcessRule>()
+            .Single();
+        Assert.That(rule.Allomorphs.Count, Is.EqualTo(1));
     }
 }
