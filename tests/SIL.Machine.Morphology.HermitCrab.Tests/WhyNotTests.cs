@@ -10,7 +10,7 @@ namespace SIL.Machine.Morphology.HermitCrab;
 
 public class WhyNotTests
 {
-    private sealed class Grammar
+    private sealed class LanguageFixture
     {
         public Language Language = default!;
         public Stratum Stratum = default!;
@@ -62,7 +62,7 @@ public class WhyNotTests
         }
     }
 
-    private static Grammar NewGrammar()
+    private static LanguageFixture NewLanguageFixture()
     {
         var phonology = new FeatureSystem
         {
@@ -95,7 +95,7 @@ public class WhyNotTests
             Name = "Surface",
             MorphologicalRuleOrder = MorphologicalRuleOrder.Unordered,
         };
-        return new Grammar
+        return new LanguageFixture
         {
             Stratum = stratum,
             Table = table,
@@ -111,13 +111,13 @@ public class WhyNotTests
         };
     }
 
-    private static WhyNotResult Why(Grammar g, string word, params ExpectedMorph[] expected) =>
+    private static WhyNotResult Why(LanguageFixture g, string word, params ExpectedMorph[] expected) =>
         WhyNotAnalyzer.Analyze(g.Language, word, expected);
 
     [Test]
     public void MorphemeCoOccurrence_ReportsAdhocProhibitionWithBothMorphs()
     {
-        Grammar g = NewGrammar();
+        LanguageFixture g = NewLanguageFixture();
         LexEntry kat = g.AddEntry("kat", g.Verb(), "kat");
         AffixProcessRule plural = g.AddSuffix("PL", "s");
         kat.MorphemeCoOccurrenceRules.Add(
@@ -142,7 +142,7 @@ public class WhyNotTests
     [Test]
     public void AllomorphCoOccurrence_ReportsTheRequiredPartnerThatIsMissing()
     {
-        Grammar g = NewGrammar();
+        LanguageFixture g = NewLanguageFixture();
         LexEntry kat = g.AddEntry("kat", g.Verb(), "kat");
         AffixProcessRule plural = g.AddSuffix("PL", "s");
         AffixProcessRule other = g.AddSuffix("OTHER", "t");
@@ -167,7 +167,7 @@ public class WhyNotTests
     [Test]
     public void RequiredStemName_ReportsTheFeatureDiff()
     {
-        Grammar g = NewGrammar();
+        LanguageFixture g = NewLanguageFixture();
         LexEntry entry = g.AddEntry("sak", g.Verb("2"), "sak", "sat");
         entry.Allomorphs[1].StemName = new StemName(g.Verb("1")) { Name = "first" };
 
@@ -187,7 +187,7 @@ public class WhyNotTests
     [Test]
     public void ExcludedStemName_NamesTheOtherAllomorphsStemName()
     {
-        Grammar g = NewGrammar();
+        LanguageFixture g = NewLanguageFixture();
         LexEntry entry = g.AddEntry("sak", g.Verb("1"), "sak", "sat");
         entry.Allomorphs[1].StemName = new StemName(g.Verb("1")) { Name = "first" };
 
@@ -203,7 +203,7 @@ public class WhyNotTests
     [Test]
     public void BoundRoot_ReportsStemNameKind()
     {
-        Grammar g = NewGrammar();
+        LanguageFixture g = NewLanguageFixture();
         LexEntry entry = g.AddEntry("sak", g.Verb());
         entry.Allomorphs.Add(new RootAllomorph(new Segments(g.Table, "sak", true)) { IsBound = true });
 
@@ -217,7 +217,7 @@ public class WhyNotTests
     [Test]
     public void ValidAnalysis_IsAccepted()
     {
-        Grammar g = NewGrammar();
+        LanguageFixture g = NewLanguageFixture();
         g.AddEntry("kat", g.Verb(), "kat");
         g.AddSuffix("PL", "s");
 
@@ -230,7 +230,7 @@ public class WhyNotTests
     [Test]
     public void UnrelatedExpectation_IsUnknownNotRejected()
     {
-        Grammar g = NewGrammar();
+        LanguageFixture g = NewLanguageFixture();
         g.AddEntry("kat", g.Verb(), "kat");
 
         WhyNotResult result = Why(g, "kat", new ExpectedMorph("nope", null));
@@ -271,7 +271,7 @@ public class WhyNotTests
     [Test]
     public void GrammarIds_MapsOnlyMorphemesWhoseAllomorphCountsAgreeWithTheLoader()
     {
-        Grammar g = NewGrammar();
+        LanguageFixture g = NewLanguageFixture();
         g.AddEntry("kat", g.Verb(), "kat", "kas");
         g.AddEntry("other", g.Verb(), "kat");
 
@@ -288,7 +288,7 @@ public class WhyNotTests
     [Test]
     public void Json_WritesGrammarIdsAndNeverGuids()
     {
-        Grammar g = NewGrammar();
+        LanguageFixture g = NewLanguageFixture();
         LexEntry kat = g.AddEntry("kat", g.Verb(), "kat", "kas");
         AffixProcessRule plural = g.AddSuffix("PL", "s");
         kat.MorphemeCoOccurrenceRules.Add(
@@ -322,7 +322,7 @@ public class WhyNotTests
     [Test]
     public void Environment_ReportsTheAllomorphWithoutAnIndex()
     {
-        Grammar g = NewGrammar();
+        LanguageFixture g = NewLanguageFixture();
         LexEntry kat = g.AddEntry("kat", g.Verb(), "kat", "kas");
         var vowel = FeatureStruct.New(g.Language.PhonologicalFeatureSystem).Symbol("cons-").Value;
         kat.Allomorphs[0]
@@ -348,7 +348,7 @@ public class WhyNotTests
     [Test]
     public void FailureWhoseRequiredFieldHasNoId_BecomesAnUnknownRow()
     {
-        Grammar g = NewGrammar();
+        LanguageFixture g = NewLanguageFixture();
         LexEntry kat = g.AddEntry("kat", g.Verb(), "kat", "kas");
         var vowel = FeatureStruct.New(g.Language.PhonologicalFeatureSystem).Symbol("cons-").Value;
         kat.Allomorphs[0]
@@ -374,7 +374,7 @@ public class WhyNotTests
     [Test]
     public void RequireWithAdjacencyFailingOnTheWrongSide_DoesNotThrow()
     {
-        Grammar g = NewGrammar();
+        LanguageFixture g = NewLanguageFixture();
         LexEntry kat = g.AddEntry("kat", g.Verb(), "kat");
         AffixProcessRule plural = g.AddSuffix("PL", "s");
         kat.Allomorphs[0]
@@ -396,7 +396,7 @@ public class WhyNotTests
     [Test]
     public void AllomorphRequiredSyntacticFeatures_ReportFeatureClashWithTheDiff()
     {
-        Grammar g = NewGrammar();
+        LanguageFixture g = NewLanguageFixture();
         g.AddEntry("kat", g.Verb(), "kat");
         AffixProcessRule plural = g.AddSuffix("PL", "s");
         plural.Allomorphs[0].RequiredSyntacticFeatureStruct = FeatureStruct.New(g.Syntax).Symbol("N").Value;
@@ -485,5 +485,43 @@ public class WhyNotTests
     {
         Assert.That(WhyNotCli.Run(new[] { "why-not" }), Is.EqualTo(2));
         Assert.That(WhyNotCli.Run(new[] { "why-not", "missing.xml", "q", "o" }), Is.EqualTo(1));
+    }
+
+    [Test]
+    public void Cli_NullMorphemeIdBecomesAnUnknownRow()
+    {
+        string dir = TestContext.CurrentContext.WorkDirectory;
+        string queries = Path.Combine(dir, $"whynot-q-{Guid.NewGuid():N}.jsonl");
+        string output = Path.Combine(dir, $"whynot-o-{Guid.NewGuid():N}.jsonl");
+        File.WriteAllLines(
+            queries,
+            new[]
+            {
+                @"{""word"":""da"",""expect"":[{""morpheme"":null,""allomorph"":""aDa""}]}",
+                @"{""word"":""da"",""expect"":[{""morpheme"":""DA"",""allomorph"":""aDa""}]}",
+            }
+        );
+
+        int exit = WhyNotCli.Run(new[] { "why-not", AdhocGrammar, queries, output });
+
+        Assert.That(exit, Is.EqualTo(0));
+        JsonElement[] rows = File.ReadAllLines(output).Select(l => JsonDocument.Parse(l).RootElement).ToArray();
+        Assert.That(rows, Has.Length.EqualTo(2));
+        Assert.That(rows[0].GetProperty("result").GetString(), Is.EqualTo("unknown"));
+        Assert.That(rows[0].GetProperty("stop").GetProperty("reason").GetString(), Does.StartWith("error:"));
+        Assert.That(rows[1].GetProperty("result").GetString(), Is.EqualTo("accepted"));
+    }
+
+    [Test]
+    public void Cli_MissingQueriesFileLeavesTheOutputFileAlone()
+    {
+        string dir = TestContext.CurrentContext.WorkDirectory;
+        string output = Path.Combine(dir, $"whynot-o-{Guid.NewGuid():N}.jsonl");
+        File.WriteAllText(output, "keep");
+
+        int exit = WhyNotCli.Run(new[] { "why-not", AdhocGrammar, Path.Combine(dir, "missing.jsonl"), output });
+
+        Assert.That(exit, Is.EqualTo(1));
+        Assert.That(File.ReadAllText(output), Is.EqualTo("keep"));
     }
 }

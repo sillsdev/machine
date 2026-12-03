@@ -12,7 +12,8 @@ public static class WhyNotCli
     private const string Usage =
         "Usage: hc-whynot why-not <grammar.xml> <queries.jsonl> <output.jsonl>\n"
         + "  Each query is {\"word\": ..., \"expect\": [{\"morpheme\": ..., \"allomorph\": ...}, ...]}; one whynot.v1\n"
-        + "  object is written per query. Exit 0 when the batch ran, 2 for bad arguments, 1 for an unreadable grammar.\n"
+        + "  object is written per query. Exit 0 when the batch ran, 2 for bad arguments, 1 for an unreadable grammar\n"
+        + "  or queries file or an unwritable output file.\n"
         + "       hc-whynot <grammar.xml> <word> --expect <morpheme[:allomorph],...>\n"
         + "  Prints one whynot.v1 object for a single word.";
 
@@ -41,13 +42,9 @@ public static class WhyNotCli
             ids = GrammarIds.Load(grammar, language);
             return true;
         }
-        catch (Exception e)
-            when (e is IOException
-                || e is System.Xml.XmlException
-                || e is InvalidOperationException
-                || e is CompileException
-            )
+        catch (Exception e) when (e is not OutOfMemoryException)
         {
+            // The loader also throws InvalidShapeException, KeyNotFoundException and FormatException on bad input.
             Console.Error.WriteLine($"cannot load grammar: {e.Message}");
             return false;
         }
@@ -91,9 +88,27 @@ public static class WhyNotCli
             return 1;
         if (!TryCompile(language, out WhyNotSession session))
             return 1;
-        using var output = new StreamWriter(outputPath, false, new UTF8Encoding(false));
-        foreach (string line in File.ReadLines(queriesPath).Where(l => l.Trim().Length > 0))
-            output.WriteLine(AnswerLine(session, ids, line));
+        // Read every query before opening the output, so a bad queries path never truncates the output file.
+        string[] queries;
+        try
+        {
+            queries = File.ReadAllLines(queriesPath).Where(l => l.Trim().Length > 0).ToArray();
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"cannot read queries: {e.Message}");
+            return 1;
+        }
+        var answers = queries.Select(line => AnswerLine(session, ids, line)).ToList();
+        try
+        {
+            File.WriteAllLines(outputPath, answers, new UTF8Encoding(false));
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"cannot write output: {e.Message}");
+            return 1;
+        }
         return 0;
     }
 
@@ -108,7 +123,10 @@ public static class WhyNotCli
             foreach (JsonElement morph in query.RootElement.GetProperty("expect").EnumerateArray())
             {
                 string allomorph = morph.TryGetProperty("allomorph", out JsonElement a) ? a.GetString() : null;
-                expect.Add((morph.GetProperty("morpheme").GetString(), allomorph));
+                string morpheme = morph.GetProperty("morpheme").GetString();
+                if (morpheme == null)
+                    throw new JsonException("every expect entry needs a string \"morpheme\"");
+                expect.Add((morpheme, allomorph));
             }
             return Answer(session, ids, word, expect, indented: false);
         }

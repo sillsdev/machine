@@ -51,7 +51,8 @@ public class GrammarIds
         }
 
         var stemNameCounts = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (XElement stemName in doc.Descendants().Where(e => e.Attribute("partsOfSpeech") != null && IsLive(e)))
+        // The loader loads every stem name whatever its isActive, so inactive ones count toward duplicates too.
+        foreach (XElement stemName in doc.Descendants("StemName").Where(e => e.Attribute("partsOfSpeech") != null))
         {
             var name = (string)stemName.Element("Name");
             if (name == null)
@@ -91,6 +92,8 @@ public class GrammarIds
             foreach (Morpheme morpheme in morphemes.Distinct())
             {
                 string id = MorphemeIds.Of(morpheme);
+                if (id == null)
+                    continue;
                 counts[id] = counts.ContainsKey(id) ? -1 : morpheme.AllomorphCount;
             }
         }
