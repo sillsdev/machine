@@ -115,12 +115,28 @@ public static class WhyNotAnalyzer
         return true;
     }
 
-    // A root lookup failure, or a PartialParse whose features unify, is on a word with rules still to apply, so its
-    // morphs are a prefix of a longer derivation.
-    private static bool IsHalfBuilt(FailedEvent failed) =>
-        failed.Reason == FailureReason.LexicalLookupFeatures
-        || failed.Reason == FailureReason.PartialParse
-            && failed.Word.RealizationalFeatureStruct.IsUnifiable(failed.Word.SyntacticFeatureStruct);
+    // A lookup or PartialParse failure on a word still missing an application from MorphemesInApplicationOrder
+    // belongs to a longer derivation than its morphs show.
+    private static bool IsHalfBuilt(FailedEvent failed)
+    {
+        if (failed.Reason != FailureReason.PartialParse && failed.Reason != FailureReason.LexicalLookupFeatures)
+            return false;
+        Word word = failed.Word;
+        Dictionary<Morpheme, int> applied = word
+            .Morphs.Select(m =>
+                (
+                    Allomorph: (string)m.FeatureStruct.GetValue(HCFeatureSystem.Allomorph),
+                    Application: (string)m.FeatureStruct.GetValue(HCFeatureSystem.MorphID),
+                    Morpheme: word.GetAllomorph(m).Morpheme
+                )
+            )
+            .GroupBy(m => (m.Allomorph, m.Application))
+            .GroupBy(g => g.First().Morpheme)
+            .ToDictionary(g => g.Key, g => g.Count());
+        return word
+            .MorphemesInApplicationOrder.GroupBy(m => m)
+            .Any(g => !applied.TryGetValue(g.Key, out int count) || count < g.Count());
+    }
 
     // Higher means more checks survived. Morpher.IsWordValid runs the word checks, then every check of one
     // allomorph before the next, in Word.Allomorphs order; the surface match comes last.
