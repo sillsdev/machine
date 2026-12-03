@@ -147,7 +147,7 @@ namespace SIL.Machine.Morphology.HermitCrab
         }
 
         // Analysis filters boundaries out. A boundary-only alternative stays as an empty group, so the alternation
-        // still matches. Shared by metathesis, rewrite environments, CopyFromInput and ModifyFromInput.
+        // still matches.
         internal static IEnumerable<PatternNode<Word, ShapeNode>> DeepCloneExceptBoundaries(
             this IEnumerable<PatternNode<Word, ShapeNode>> nodes
         )
