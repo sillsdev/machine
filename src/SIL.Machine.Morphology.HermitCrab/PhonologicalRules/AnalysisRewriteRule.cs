@@ -75,7 +75,6 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
                         settings,
                         _rule.Lhs,
                         sr,
-                        _rule.ApplicationMode,
                         _rule.Subrules.Count > 1
                     );
                     mode = RewriteApplicationMode.Simultaneous;
@@ -94,7 +93,6 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
                         settings,
                         _rule.Lhs,
                         sr,
-                        _rule.ApplicationMode,
                         _rule.Subrules.Count > 1
                     );
                     mode = RewriteApplicationMode.Simultaneous;

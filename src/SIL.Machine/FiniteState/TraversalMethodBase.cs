@@ -338,7 +338,7 @@ namespace SIL.Machine.FiniteState
                     TInst ni = first ? inst : CopyInstance(inst);
                     ni.AnnotationIndex = curIndex;
                     if (varBindings != null)
-                        inst.VariableBindings = cloneOutputs ? varBindings.Clone() : varBindings;
+                        ni.VariableBindings = cloneOutputs ? varBindings.Clone() : varBindings;
                     if (curIndex == iterationIndex)
                     {
                         // Use IterationStates to avoid infinite loops in deterministic FSTs.

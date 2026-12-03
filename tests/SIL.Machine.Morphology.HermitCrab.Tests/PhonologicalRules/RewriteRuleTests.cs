@@ -1895,10 +1895,10 @@ public class RewriteRuleTests : HermitCrabTestBase
         AssertMorphsEqual(morpher.ParseWord("aba"), "39", "40");
     }
 
-    [TestCase(true, true, "ba*u?i*b")]
-    [TestCase(true, false, "ba*u?i*b")]
-    [TestCase(false, true, "bi*u?a*b")]
-    [TestCase(false, false, "ba*u?a*i*a*u?a*b")]
+    [TestCase(true, true, "ba*u*i*b")]
+    [TestCase(true, false, "ba*u*i*b")]
+    [TestCase(false, true, "bi*u*a*b")]
+    [TestCase(false, false, "ba*u*a*i*a*u*a*b")]
     public void CascadedDeletionRules(bool left, bool right, string target)
     {
         FeatureStruct cons = FeatureStruct
@@ -1958,15 +1958,20 @@ public class RewriteRuleTests : HermitCrabTestBase
     }
 
     // Smallest case: two rules, four segments (t, a, p, i), no variables, no right-to-left rule.
-    //   r0: a -> 0 / t _ V   (iterative, left to right)
+    //   r0: a -> 0 / t _ V   (simultaneous)
     //   r1: p -> 0 / _ i     (simultaneous)
     // Root taai: r0 deletes both a's (t a a i -> t a i -> t i), r1 does not apply, so the surface is "ti".
-    // Analysing "ti" unapplies r1 first (t p? i). Without #655, r0 re-inserts a? on both sides of p?
-    // (t a? p? a? i), which spells t a a i. With #655 the gap after p? is dropped (its left context t fails when
-    // p? is mandatory), one a? remains, and taai would not be found except with the fix that "ti" is now analyzed as "ta*i".
+    // NB: r0 deletes both a's even though it is simultaneous because the targets do not overlap.
+    // Without useKleeneStar, the analysis of "ti" is "t a? i", which does not match "taai".
+    // With useKleeneStar, the analysis of "ti" is "t a* i", which matches "taai".
+    // Without useKleeneStar and with r1 added, the analysis of "ti" is "t a? p? a? i", which matches "taai".
     [Test]
     public void DeletionNextToOptionalNode_KeepsRunOfDeletedSegments()
     {
+        FeatureStruct anySegment = FeatureStruct
+            .New(Language.PhonologicalFeatureSystem)
+            .Symbol(HCFeatureSystem.Segment)
+            .Value;
         FeatureStruct vowel = FeatureStruct
             .New(Language.PhonologicalFeatureSystem)
             .Symbol(HCFeatureSystem.Segment)
@@ -1976,12 +1981,13 @@ public class RewriteRuleTests : HermitCrabTestBase
         var r0 = new RewriteRule
         {
             Name = "r0",
+            ApplicationMode = RewriteApplicationMode.Simultaneous,
             Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "a")).Value,
         };
         r0.Subrules.Add(
             new RewriteSubrule
             {
-                LeftEnvironment = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "t")).Value,
+                LeftEnvironment = Pattern<Word, ShapeNode>.New().Annotation(anySegment).Value,
                 RightEnvironment = Pattern<Word, ShapeNode>.New().Annotation(vowel).Value,
             }
         );
@@ -2021,10 +2027,6 @@ public class RewriteRuleTests : HermitCrabTestBase
                 RequiredSyntacticFeatureStruct = Pos("N"),
                 OutSyntacticFeatureStruct = Pos("N"),
             };
-            FeatureStruct anySegment = FeatureStruct
-                .New(Language.PhonologicalFeatureSystem)
-                .Symbol(HCFeatureSystem.Segment)
-                .Value;
             suffix.Allomorphs.Add(
                 new AffixProcessAllomorph
                 {
