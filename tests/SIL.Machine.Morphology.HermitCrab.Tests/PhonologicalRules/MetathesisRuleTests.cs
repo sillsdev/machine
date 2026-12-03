@@ -416,14 +416,35 @@ public class MetathesisRuleTests : HermitCrabTestBase
             "root",
             FeatureStruct.New(Language.SyntacticFeatureSystem).Symbol("N").Value,
             Morphophonemic,
-            "tika"
+            "tiki"
         );
         var morpher = new Morpher(TraceManager, Language);
         Assert.That(
             morpher.GenerateWords(entry, System.Array.Empty<Morpheme>(), new FeatureStruct()),
-            Is.EquivalentTo(new[] { "kita" })
+            Is.EquivalentTo(new[] { "kiti" })
         );
-        AssertMorphsEqual(morpher.ParseWord("kita"), "root", "tika");
+        AssertMorphsEqual(morpher.ParseWord("kiti"), "root");
+    }
+
+    [TestCase("1", "x")]
+    [TestCase("x", "2")]
+    [TestCase("x", "y")]
+    public void UnknownSwitchName_ThrowsWhenMorpherIsBuilt(string leftSwitchName, string rightSwitchName)
+    {
+        Morphophonemic.PhonologicalRules.Add(
+            new MetathesisRule
+            {
+                Pattern = Pattern<Word, ShapeNode>
+                    .New()
+                    .Group("1", group => group.Annotation(Character(Table3, "t")))
+                    .Group("2", group => group.Annotation(Character(Table3, "k")))
+                    .Value,
+                LeftSwitchName = leftSwitchName,
+                RightSwitchName = rightSwitchName,
+            }
+        );
+        CompileException ex = Assert.Throws<CompileException>(() => new Morpher(TraceManager, Language));
+        Assert.That(ex.InnerException, Is.TypeOf<System.Collections.Generic.KeyNotFoundException>());
     }
 
     private LexEntry AddMiddleContextRule(

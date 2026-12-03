@@ -23,6 +23,11 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
 
             Group<Word, ShapeNode>[] groupOrder = pattern.Children.OfType<Group<Word, ShapeNode>>().ToArray();
             Dictionary<string, Group<Word, ShapeNode>> groups = groupOrder.ToDictionary(g => g.Name);
+            foreach (string name in new[] { leftGroupName, rightGroupName })
+            {
+                if (name == null || !groups.ContainsKey(name))
+                    throw new KeyNotFoundException($"The metathesis pattern has no switch group named '{name}'.");
+            }
             _pattern = new Pattern<Word, ShapeNode>();
             foreach (
                 PatternNode<Word, ShapeNode> node in pattern.Children.TakeWhile(n => !(n is Group<Word, ShapeNode>))
