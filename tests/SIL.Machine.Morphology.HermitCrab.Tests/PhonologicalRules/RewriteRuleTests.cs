@@ -2051,7 +2051,7 @@ public class RewriteRuleTests : HermitCrabTestBase
     // RemoveRedundantDeletionUnapplications changes the outcome if a deletion rule
     // can apply to adjacent segments.
     [Test]
-    public void DeletionNextToOptionalNode_KeepsRunOfDeletedSegments()
+    public void DeletionNextToOptionalNode_WithRunOfDeletedSegments()
     {
         FeatureStruct vowel = FeatureStruct
             .New(Language.PhonologicalFeatureSystem)
@@ -2101,7 +2101,8 @@ public class RewriteRuleTests : HermitCrabTestBase
 
             // Andy Black says that having a deletion rule apply to adjacent segments is very rare.
             // Also, it is strange that adding a simultaneous rule that does not apply to the surface form
-            // can change the analysis of that surface form.
+            // can change the analysis of that surface form. So, we are not going to worry about this case and
+            // let the default for RemoveRedundantDeletionUnapplications be true even though it changes the behavior.
             morpher = new Morpher(TraceManager, Language, 1, 0, removeRedundantDeletionUnapplications: false);
             glosses = Glosses(morpher.ParseWord("ti"));
             TestContext.Out.WriteLine("ANALYSES ti: " + string.Join(", ", glosses.OrderBy(g => g)));
@@ -2113,13 +2114,6 @@ public class RewriteRuleTests : HermitCrabTestBase
         }
     }
 
-    // Case A: a single deletion, made unrecoverable because the surviving gap binds the variable from an optional node.
-    //   prD: C[a vd] -> 0 / (C) C[a vd] _ i   (a consonant agreeing in voicing with the one before it is lost before i)
-    //   prE: g -> 0 / _ i
-    // Root tapti surfaces as "tapi" through prD alone (t agrees with p). Root tapgi surfaces as "tapi" through prE.
-    // Analysing "tapi" unapplies prE first: t a p g? i. Without #655, prD re-inserts at the gap after p (voicing bound
-    // from p, giving t) and after g? (voicing bound from g). With #655 the gap after p is dropped (its right context i
-    // fails when g? is mandatory, and the gap after g? is not left-redundant), so tapti is not found.
     [Test]
     public void DeletionNextToOptionalNode_KeepsVariableBindingFromLeftContext()
     {
