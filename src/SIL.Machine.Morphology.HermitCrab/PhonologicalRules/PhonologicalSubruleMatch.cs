@@ -8,19 +8,16 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
         public PhonologicalSubruleMatch(
             IPhonologicalPatternSubruleSpec subruleSpec,
             Range<ShapeNode> range,
-            VariableBindings varBindings,
-            bool useKleeneStar = false
+            VariableBindings varBindings
         )
         {
             SubruleSpec = subruleSpec;
             Range = range;
             VariableBindings = varBindings;
-            UseKleeneStar = useKleeneStar;
         }
 
         public IPhonologicalPatternSubruleSpec SubruleSpec { get; }
         public Range<ShapeNode> Range { get; }
         public VariableBindings VariableBindings { get; }
-        public bool UseKleeneStar { get; }
     }
 }

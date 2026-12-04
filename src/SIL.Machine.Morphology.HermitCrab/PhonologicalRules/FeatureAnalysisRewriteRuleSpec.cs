@@ -121,12 +121,7 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
             return false;
         }
 
-        private void Unapply(
-            Match<Word, ShapeNode> targetMatch,
-            Range<ShapeNode> range,
-            VariableBindings varBindings,
-            bool useKleeneStar
-        )
+        private void Unapply(Match<Word, ShapeNode> targetMatch, Range<ShapeNode> range, VariableBindings varBindings)
         {
             int i = 0;
             foreach (

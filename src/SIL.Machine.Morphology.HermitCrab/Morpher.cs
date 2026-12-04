@@ -34,7 +34,8 @@ namespace SIL.Machine.Morphology.HermitCrab
         public Morpher(ITraceManager traceManager, Language lang, int maxDegreeOfParallelism = 0)
             : this(traceManager, lang, maxDegreeOfParallelism, 0) { }
 
-        public Morpher(ITraceManager traceManager, Language lang, int maxDegreeOfParallelism, int maxAlternatives)
+        public Morpher(ITraceManager traceManager, Language lang, int maxDegreeOfParallelism, int maxAlternatives = 0,
+            bool removeRedundantDeletionUnapplications = true)
         {
             MaxAlternatives = maxAlternatives;
             _lang = lang;
@@ -42,6 +43,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             // Must be set before CompileAnalysisRule: AnalysisStratumRule picks a sequential vs. parallel
             // cascade for Unordered-order analysis strata at construction time based on this value.
             MaxDegreeOfParallelism = maxDegreeOfParallelism;
+            RemoveRedundantDeletionUnapplications = removeRedundantDeletionUnapplications;
             _allomorphTries = new Dictionary<Stratum, RootAllomorphTrie>();
             var morphemes = new ObservableList<Morpheme>();
             foreach (Stratum stratum in _lang.Strata)
@@ -89,7 +91,15 @@ namespace SIL.Machine.Morphology.HermitCrab
             get { return _traceManager; }
         }
 
+        /// <summary>
+        /// Gets or sets the number of times deletions are reapplied.
+        /// </summary>
         public int DeletionReapplications { get; set; }
+
+        /// <summary>
+        /// Should we remove redundant deletion applications?
+        /// </summary>
+        public bool RemoveRedundantDeletionUnapplications { get; }
 
         /// <summary>
         /// Whether affix template walks drop partials in which a required slot can no longer unapply because

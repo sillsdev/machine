@@ -11,19 +11,13 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
         private readonly Pattern<Word, ShapeNode> _pattern;
         private readonly List<RewriteSubruleSpec> _subruleSpecs;
         private readonly bool _isTargetEmpty;
-        private readonly bool _useKleeneStar;
         private readonly bool _removeRedundantDeletionMatches;
 
-        protected RewriteRuleSpec(
-            bool isTargetEmpty,
-            bool useKleeneStar = false,
-            bool removeRedundantDeletionMatches = false
-        )
+        protected RewriteRuleSpec(bool isTargetEmpty, bool removeRedundantDeletionMatches = false)
         {
             _pattern = new Pattern<Word, ShapeNode>();
             _subruleSpecs = new List<RewriteSubruleSpec>();
             _isTargetEmpty = isTargetEmpty;
-            _useKleeneStar = useKleeneStar;
             _removeRedundantDeletionMatches = removeRedundantDeletionMatches;
         }
 
@@ -130,8 +124,7 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
                         subruleMatch = new PhonologicalSubruleMatch(
                             subruleSpec,
                             Range<ShapeNode>.Create(startNode, endNode),
-                            varBindings,
-                            _useKleeneStar
+                            varBindings
                         );
                         return true;
                     }

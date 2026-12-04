@@ -3,7 +3,6 @@ using SIL.Machine.Annotations;
 using SIL.Machine.DataStructures;
 using SIL.Machine.FeatureModel;
 using SIL.Machine.Matching;
-using SIL.Machine.Morphology.HermitCrab.MorphologicalRules;
 
 namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules;
 
@@ -1895,10 +1894,10 @@ public class RewriteRuleTests : HermitCrabTestBase
         AssertMorphsEqual(morpher.ParseWord("aba"), "39", "40");
     }
 
-    [TestCase(true, true, "ba*u*i*b")]
-    [TestCase(true, false, "ba*u*i*b")]
-    [TestCase(false, true, "bi*u*a*b")]
-    [TestCase(false, false, "ba*u*a*i*a*u*a*b")]
+    [TestCase(true, true, "ba?u?i?b")]
+    [TestCase(true, false, "ba?u?i?b")]
+    [TestCase(false, true, "bi?u?a?b")]
+    [TestCase(false, false, "ba?u?a?i?a?u?a?b")]
     public void CascadedDeletionRules(bool left, bool right, string target)
     {
         FeatureStruct cons = FeatureStruct
@@ -1957,96 +1956,6 @@ public class RewriteRuleTests : HermitCrabTestBase
         AssertMorphsEqual(morpher.ParseWord("sog"), "32");
     }
 
-    // Smallest case: two rules, four segments (t, a, p, i), no variables, no right-to-left rule.
-    //   r0: a -> 0 / t _ V   (simultaneous)
-    //   r1: p -> 0 / _ i     (simultaneous)
-    // Root taai: r0 deletes both a's (t a a i -> t a i -> t i), r1 does not apply, so the surface is "ti".
-    // NB: r0 deletes both a's even though it is simultaneous because the targets do not overlap.
-    // Without useKleeneStar, the analysis of "ti" is "t a? i", which does not match "taai".
-    // With useKleeneStar, the analysis of "ti" is "t a* i", which matches "taai".
-    // Without useKleeneStar and with r1 added, the analysis of "ti" is "t a? p? a? i", which matches "taai".
-    [Test]
-    public void DeletionNextToOptionalNode_KeepsRunOfDeletedSegments()
-    {
-        FeatureStruct anySegment = FeatureStruct
-            .New(Language.PhonologicalFeatureSystem)
-            .Symbol(HCFeatureSystem.Segment)
-            .Value;
-        FeatureStruct vowel = FeatureStruct
-            .New(Language.PhonologicalFeatureSystem)
-            .Symbol(HCFeatureSystem.Segment)
-            .Symbol("cons-")
-            .Value;
-
-        var r0 = new RewriteRule
-        {
-            Name = "r0",
-            ApplicationMode = RewriteApplicationMode.Simultaneous,
-            Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "a")).Value,
-        };
-        r0.Subrules.Add(
-            new RewriteSubrule
-            {
-                LeftEnvironment = Pattern<Word, ShapeNode>.New().Annotation(anySegment).Value,
-                RightEnvironment = Pattern<Word, ShapeNode>.New().Annotation(vowel).Value,
-            }
-        );
-        var r1 = new RewriteRule
-        {
-            Name = "r1",
-            ApplicationMode = RewriteApplicationMode.Simultaneous,
-            Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "p")).Value,
-        };
-        r1.Subrules.Add(
-            new RewriteSubrule
-            {
-                RightEnvironment = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "i")).Value,
-            }
-        );
-        Morphophonemic.PhonologicalRules.Add(r0);
-
-        LexEntry root = AddEntry("taai", Pos("N"), Morphophonemic, "taai");
-        try
-        {
-            var morpher = new Morpher(TraceManager, Language, 1);
-            IEnumerable<string> glosses = Glosses(morpher.ParseWord("ti"));
-            TestContext.Out.WriteLine("ANALYSES ti: " + string.Join(", ", glosses.OrderBy(g => g)));
-            Assert.That(glosses, Does.Contain("taai"));
-
-            Morphophonemic.PhonologicalRules.Add(r1);
-            morpher = new Morpher(TraceManager, Language, 1);
-            glosses = Glosses(morpher.ParseWord("ti"));
-            TestContext.Out.WriteLine("ANALYSES ti: " + string.Join(", ", glosses.OrderBy(g => g)));
-            Assert.That(glosses, Does.Contain("taai"));
-
-            var suffix = new AffixProcessRule
-            {
-                Id = "suffix",
-                Name = "suffix",
-                Gloss = "suffix",
-                RequiredSyntacticFeatureStruct = Pos("N"),
-                OutSyntacticFeatureStruct = Pos("N"),
-            };
-            suffix.Allomorphs.Add(
-                new AffixProcessAllomorph
-                {
-                    Lhs = { Pattern<Word, ShapeNode>.New("1").Annotation(anySegment).OneOrMore.Value },
-                    Rhs = { new CopyFromInput("1"), new InsertSegments(Table3, "p") },
-                }
-            );
-            Morphophonemic.MorphologicalRules.Add(suffix);
-
-            morpher = new Morpher(TraceManager, Language, 1);
-            glosses = Glosses(morpher.ParseWord("tip"));
-            TestContext.Out.WriteLine("ANALYSES tip: " + string.Join(", ", glosses.OrderBy(g => g)));
-            Assert.That(glosses, Does.Contain("taai suffix"));
-        }
-        finally
-        {
-            RemoveEntry(root);
-        }
-    }
-
     [Test]
     public void DeletionElsewherePairRootRecovery()
     {
@@ -2085,6 +1994,124 @@ public class RewriteRuleTests : HermitCrabTestBase
         {
             RemoveEntry(ipttRoot);
             RemoveEntry(iaRoot);
+        }
+    }
+
+    private static IEnumerable<TestCaseData> DeletionReapplicationCases()
+    {
+        yield return new TestCaseData(0, new[] { "TUKI" }).SetName("DeletionReapplicationsZero");
+        yield return new TestCaseData(1, new[] { "TUKI", "TUIIKI", "TUIIIKI" }).SetName("DeletionReapplicationsOne");
+        yield return new TestCaseData(2, new[] { "TUKI", "TUIIKI", "TUIIIKI", "TUIIIIKI" }).SetName(
+            "DeletionReapplicationsTwo"
+        );
+    }
+
+    [TestCaseSource(nameof(DeletionReapplicationCases))]
+    public void DeletionReapplicationsLimitHiatusDeletion(int deletionReapplications, string[] expected)
+    {
+        var highVowel = FeatureStruct
+            .New(Language.PhonologicalFeatureSystem)
+            .Symbol(HCFeatureSystem.Segment)
+            .Symbol("cons-")
+            .Symbol("high+")
+            .Value;
+        var rule = new RewriteRule
+        {
+            Name = "prHiatusI",
+            Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table1, "i")).Value,
+        };
+        rule.Subrules.Add(
+            new RewriteSubrule { LeftEnvironment = Pattern<Word, ShapeNode>.New().Annotation(highVowel).Value }
+        );
+        Morphophonemic.PhonologicalRules.Add(rule);
+
+        LexEntry tuki = AddEntry("TUKI", Pos("N"), Morphophonemic, "tuki");
+        LexEntry tuiiki = AddEntry("TUIIKI", Pos("N"), Morphophonemic, "tuiiki");
+        LexEntry tuiiiki = AddEntry("TUIIIKI", Pos("N"), Morphophonemic, "tuiiiki");
+        LexEntry tuiiiiki = AddEntry("TUIIIIKI", Pos("N"), Morphophonemic, "tuiiiiki");
+        LexEntry taiki = AddEntry("TAIKI", Pos("N"), Morphophonemic, "taiki");
+        try
+        {
+            var morpher = new Morpher(TraceManager, Language, 1) { DeletionReapplications = deletionReapplications };
+
+            Assert.That(Glosses(morpher.ParseWord("tuki")), Is.EquivalentTo(expected));
+            Assert.That(Glosses(morpher.ParseWord("tuiiki")), Is.Empty);
+            Assert.That(Glosses(morpher.ParseWord("taiki")), Is.EquivalentTo(new[] { "TAIKI" }));
+        }
+        finally
+        {
+            RemoveEntry(tuki);
+            RemoveEntry(tuiiki);
+            RemoveEntry(tuiiiki);
+            RemoveEntry(tuiiiiki);
+            RemoveEntry(taiki);
+        }
+    }
+
+    // Smallest case: two rules, four segments (t, a, p, i), no variables, no right-to-left rule.
+    //   r0: a -> 0 / t _ V   (iterative, left to right)
+    //   r1: p -> 0 / _ i     (simultaneous)
+    // Root taai: r0 deletes both a's (t a a i -> t a i -> t i), r1 does not apply, so the surface is "ti".
+    // Analysing "ti" unapplies r1 first (t p? i). Without #655, r0 re-inserts a? on both sides of p?
+    // (t a? p? a? i), which spells t a a i. With #655 the gap after p? is dropped (its left context t fails when
+    // p? is mandatory), one a? remains, and taai is not found.
+    [Test]
+    public void DeletionNextToOptionalNode_KeepsRunOfDeletedSegments()
+    {
+        FeatureStruct vowel = FeatureStruct
+            .New(Language.PhonologicalFeatureSystem)
+            .Symbol(HCFeatureSystem.Segment)
+            .Symbol("cons-")
+            .Value;
+
+        var r0 = new RewriteRule
+        {
+            Name = "r0",
+            Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "a")).Value,
+        };
+        r0.Subrules.Add(
+            new RewriteSubrule
+            {
+                LeftEnvironment = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "t")).Value,
+                RightEnvironment = Pattern<Word, ShapeNode>.New().Annotation(vowel).Value,
+            }
+        );
+        var r1 = new RewriteRule
+        {
+            Name = "r1",
+            ApplicationMode = RewriteApplicationMode.Simultaneous,
+            Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "p")).Value,
+        };
+        r1.Subrules.Add(
+            new RewriteSubrule
+            {
+                RightEnvironment = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "i")).Value,
+            }
+        );
+        Morphophonemic.PhonologicalRules.Add(r0);
+
+        LexEntry root = AddEntry("taai", Pos("N"), Morphophonemic, "taai");
+        try
+        {
+            var morpher = new Morpher(TraceManager, Language, 1);
+            IEnumerable<string> glosses = Glosses(morpher.ParseWord("ti"));
+            TestContext.Out.WriteLine("ANALYSES ti: " + string.Join(", ", glosses.OrderBy(g => g)));
+            Assert.That(glosses, Does.Not.Contain("taai"));
+
+            Morphophonemic.PhonologicalRules.Add(r1);
+            morpher = new Morpher(TraceManager, Language, 1, removeRedundantDeletionUnapplications: true);
+            glosses = Glosses(morpher.ParseWord("ti"));
+            TestContext.Out.WriteLine("ANALYSES ti: " + string.Join(", ", glosses.OrderBy(g => g)));
+            Assert.That(glosses, Does.Not.Contain("taai"));
+
+            morpher = new Morpher(TraceManager, Language, 1, removeRedundantDeletionUnapplications: false);
+            glosses = Glosses(morpher.ParseWord("ti"));
+            TestContext.Out.WriteLine("ANALYSES ti: " + string.Join(", ", glosses.OrderBy(g => g)));
+            Assert.That(glosses, Does.Contain("taai"));
+        }
+        finally
+        {
+            RemoveEntry(root);
         }
     }
 

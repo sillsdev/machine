@@ -24,8 +24,7 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
         public override void ApplyRhs(
             Match<Word, ShapeNode> targetMatch,
             Range<ShapeNode> range,
-            VariableBindings varBindings,
-            bool useKleeneStar
+            VariableBindings varBindings
         )
         {
             foreach (

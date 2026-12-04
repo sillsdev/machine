@@ -77,12 +77,7 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
             return true;
         }
 
-        public void ApplyRhs(
-            Match<Word, ShapeNode> targetMatch,
-            Range<ShapeNode> range,
-            VariableBindings varBindings,
-            bool useKleeneStar
-        )
+        public void ApplyRhs(Match<Word, ShapeNode> targetMatch, Range<ShapeNode> range, VariableBindings varBindings)
         {
             ShapeNode start = null,
                 end = null;
