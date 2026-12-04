@@ -1894,6 +1894,291 @@ public class RewriteRuleTests : HermitCrabTestBase
         AssertMorphsEqual(morpher.ParseWord("aba"), "39", "40");
     }
 
+    [TestCase(true, true, "ba?u?i?b")]
+    [TestCase(true, false, "ba?u?i?b")]
+    [TestCase(false, true, "bi?u?a?b")]
+    [TestCase(false, false, "ba?u?a?i?a?u?a?b")]
+    public void CascadedDeletionRules(bool left, bool right, string target)
+    {
+        FeatureStruct cons = FeatureStruct
+            .New(Language.PhonologicalFeatureSystem)
+            .Symbol(HCFeatureSystem.Segment)
+            .Symbol("cons+")
+            .Symbol("voc-")
+            .Value;
+        FeatureStruct anySegment = FeatureStruct
+            .New(Language.PhonologicalFeatureSystem)
+            .Symbol(HCFeatureSystem.Segment)
+            .Value;
+        void CreateDeletionRule(string name, string insert, RewriteApplicationMode applicationMode)
+        {
+            var rule = new RewriteRule
+            {
+                Name = name,
+                Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, insert)).Value,
+                ApplicationMode = applicationMode,
+            };
+            Morphophonemic.PhonologicalRules.Add(rule);
+            rule.Subrules.Add(
+                new RewriteSubrule
+                {
+                    LeftEnvironment = left
+                        ? Pattern<Word, ShapeNode>.New().Annotation(cons).Value
+                        : Pattern<Word, ShapeNode>.New().Annotation(anySegment).Value,
+                    RightEnvironment = right
+                        ? Pattern<Word, ShapeNode>.New().Annotation(cons).Value
+                        : Pattern<Word, ShapeNode>.New().Annotation(anySegment).Value,
+                }
+            );
+        }
+        CreateDeletionRule("rule1", "a", RewriteApplicationMode.Iterative);
+        CreateDeletionRule("rule2", "u", RewriteApplicationMode.Simultaneous);
+        CreateDeletionRule("rule3", "i", RewriteApplicationMode.Iterative);
+        var morpher = new Morpher(TraceManager, Language, 1);
+        Word word = morpher.ApplyAnalysis("bb").Last();
+        Assert.That(word.ToString(), Is.EqualTo(target));
+        AssertMorphsEqual(morpher.ParseWord("sg"), "32");
+
+        // Test with epenthesis rule.
+        Morphophonemic.PhonologicalRules.Clear();
+        CreateDeletionRule("rule1", "a", RewriteApplicationMode.Iterative);
+        var rule4 = new RewriteRule { Name = "rule4" };
+        Morphophonemic.PhonologicalRules.Add(rule4);
+        rule4.Subrules.Add(
+            new RewriteSubrule
+            {
+                Rhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "o")).Value,
+                LeftEnvironment = Pattern<Word, ShapeNode>.New().Annotation(cons).Value,
+                RightEnvironment = Pattern<Word, ShapeNode>.New().Annotation(cons).Value,
+            }
+        );
+        morpher = new Morpher(TraceManager, Language, 1);
+        AssertMorphsEqual(morpher.ParseWord("sog"), "32");
+    }
+
+    [Test]
+    public void DeletionElsewherePairRootRecovery()
+    {
+        var delT = new RewriteRule
+        {
+            Name = "delT",
+            Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "t")).Value,
+        };
+        delT.Subrules.Add(
+            new RewriteSubrule
+            {
+                LeftEnvironment = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "i")).Value,
+            }
+        );
+        delT.Subrules.Add(new RewriteSubrule());
+
+        var delP = new RewriteRule
+        {
+            Name = "delP",
+            Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "p")).Value,
+        };
+        delP.Subrules.Add(new RewriteSubrule());
+
+        Morphophonemic.PhonologicalRules.Add(delT);
+        Morphophonemic.PhonologicalRules.Add(delP);
+
+        LexEntry ipttRoot = AddEntry("RIPTT", Pos("N"), Morphophonemic, "iptt");
+        LexEntry iaRoot = AddEntry("RIA", Pos("N"), Morphophonemic, "ia");
+        try
+        {
+            var morpher = new Morpher(TraceManager, Language, 1);
+            Assert.That(Glosses(morpher.ParseWord("i")), Does.Contain("RIPTT"));
+            Assert.That(Glosses(morpher.ParseWord("ia")), Does.Contain("RIA"));
+        }
+        finally
+        {
+            RemoveEntry(ipttRoot);
+            RemoveEntry(iaRoot);
+        }
+    }
+
+    private static IEnumerable<TestCaseData> DeletionReapplicationCases()
+    {
+        yield return new TestCaseData(0, new[] { "TUKI" }).SetName("DeletionReapplicationsZero");
+        yield return new TestCaseData(1, new[] { "TUKI", "TUIIKI", "TUIIIKI" }).SetName("DeletionReapplicationsOne");
+        yield return new TestCaseData(2, new[] { "TUKI", "TUIIKI", "TUIIIKI", "TUIIIIKI" }).SetName(
+            "DeletionReapplicationsTwo"
+        );
+    }
+
+    [TestCaseSource(nameof(DeletionReapplicationCases))]
+    public void DeletionReapplicationsLimitHiatusDeletion(int deletionReapplications, string[] expected)
+    {
+        var highVowel = FeatureStruct
+            .New(Language.PhonologicalFeatureSystem)
+            .Symbol(HCFeatureSystem.Segment)
+            .Symbol("cons-")
+            .Symbol("high+")
+            .Value;
+        var rule = new RewriteRule
+        {
+            Name = "prHiatusI",
+            Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table1, "i")).Value,
+        };
+        rule.Subrules.Add(
+            new RewriteSubrule { LeftEnvironment = Pattern<Word, ShapeNode>.New().Annotation(highVowel).Value }
+        );
+        Morphophonemic.PhonologicalRules.Add(rule);
+
+        LexEntry tuki = AddEntry("TUKI", Pos("N"), Morphophonemic, "tuki");
+        LexEntry tuiiki = AddEntry("TUIIKI", Pos("N"), Morphophonemic, "tuiiki");
+        LexEntry tuiiiki = AddEntry("TUIIIKI", Pos("N"), Morphophonemic, "tuiiiki");
+        LexEntry tuiiiiki = AddEntry("TUIIIIKI", Pos("N"), Morphophonemic, "tuiiiiki");
+        LexEntry taiki = AddEntry("TAIKI", Pos("N"), Morphophonemic, "taiki");
+        try
+        {
+            var morpher = new Morpher(TraceManager, Language, 1) { DeletionReapplications = deletionReapplications };
+
+            Assert.That(Glosses(morpher.ParseWord("tuki")), Is.EquivalentTo(expected));
+            Assert.That(Glosses(morpher.ParseWord("tuiiki")), Is.Empty);
+            Assert.That(Glosses(morpher.ParseWord("taiki")), Is.EquivalentTo(new[] { "TAIKI" }));
+        }
+        finally
+        {
+            RemoveEntry(tuki);
+            RemoveEntry(tuiiki);
+            RemoveEntry(tuiiiki);
+            RemoveEntry(tuiiiiki);
+            RemoveEntry(taiki);
+        }
+    }
+
+    // RemoveRedundantDeletionUnapplications changes the outcome if a deletion rule
+    // can apply to adjacent segments.
+    [Test]
+    public void DeletionNextToOptionalNode_WithRunOfDeletedSegments()
+    {
+        FeatureStruct vowel = FeatureStruct
+            .New(Language.PhonologicalFeatureSystem)
+            .Symbol(HCFeatureSystem.Segment)
+            .Symbol("cons-")
+            .Value;
+
+        var r0 = new RewriteRule
+        {
+            Name = "r0",
+            Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "a")).Value,
+        };
+        r0.Subrules.Add(
+            new RewriteSubrule
+            {
+                LeftEnvironment = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "t")).Value,
+                RightEnvironment = Pattern<Word, ShapeNode>.New().Annotation(vowel).Value,
+            }
+        );
+        var r1 = new RewriteRule
+        {
+            Name = "r1",
+            ApplicationMode = RewriteApplicationMode.Simultaneous,
+            Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "p")).Value,
+        };
+        r1.Subrules.Add(
+            new RewriteSubrule
+            {
+                RightEnvironment = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "i")).Value,
+            }
+        );
+        Morphophonemic.PhonologicalRules.Add(r0);
+
+        LexEntry root = AddEntry("taai", Pos("N"), Morphophonemic, "taai");
+        try
+        {
+            var morpher = new Morpher(TraceManager, Language, 1);
+            IEnumerable<string> glosses = Glosses(morpher.ParseWord("ti"));
+            TestContext.Out.WriteLine("ANALYSES ti: " + string.Join(", ", glosses.OrderBy(g => g)));
+            Assert.That(glosses, Does.Not.Contain("taai"));
+
+            Morphophonemic.PhonologicalRules.Add(r1);
+            morpher = new Morpher(TraceManager, Language, 1, 0, removeRedundantDeletionUnapplications: true);
+            glosses = Glosses(morpher.ParseWord("ti"));
+            TestContext.Out.WriteLine("ANALYSES ti: " + string.Join(", ", glosses.OrderBy(g => g)));
+            Assert.That(glosses, Does.Not.Contain("taai"));
+
+            // Andy Black says that having a deletion rule apply to adjacent segments is very rare.
+            // Also, it is strange that adding a simultaneous rule that does not apply to the surface form
+            // can change the analysis of that surface form. So, we are not going to worry about this case and
+            // let the default for RemoveRedundantDeletionUnapplications be true even though it changes the behavior.
+            morpher = new Morpher(TraceManager, Language, 1, 0, removeRedundantDeletionUnapplications: false);
+            glosses = Glosses(morpher.ParseWord("ti"));
+            TestContext.Out.WriteLine("ANALYSES ti: " + string.Join(", ", glosses.OrderBy(g => g)));
+            Assert.That(glosses, Does.Contain("taai"));
+        }
+        finally
+        {
+            RemoveEntry(root);
+        }
+    }
+
+    [Test]
+    public void DeletionNextToOptionalNode_KeepsVariableBindingFromLeftContext()
+    {
+        FeatureStruct cons = FeatureStruct
+            .New(Language.PhonologicalFeatureSystem)
+            .Symbol(HCFeatureSystem.Segment)
+            .Symbol("cons+")
+            .Value;
+        FeatureStruct alphaCons = FeatureStruct
+            .New(Language.PhonologicalFeatureSystem)
+            .Symbol(HCFeatureSystem.Segment)
+            .Symbol("cons+")
+            .Feature("vd")
+            .EqualToVariable("a")
+            .Value;
+
+        var prD = new RewriteRule { Name = "prD", Lhs = Pattern<Word, ShapeNode>.New().Annotation(alphaCons).Value };
+        prD.Subrules.Add(
+            new RewriteSubrule
+            {
+                LeftEnvironment = Pattern<Word, ShapeNode>.New().Annotation(cons).Optional.Annotation(alphaCons).Value,
+                RightEnvironment = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "i")).Value,
+            }
+        );
+        var prE = new RewriteRule
+        {
+            Name = "prE",
+            Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "g")).Value,
+        };
+        prE.Subrules.Add(
+            new RewriteSubrule
+            {
+                RightEnvironment = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "i")).Value,
+            }
+        );
+        Morphophonemic.PhonologicalRules.Add(prD);
+        Morphophonemic.PhonologicalRules.Add(prE);
+
+        LexEntry tapti = AddEntry("tapti", Pos("N"), Morphophonemic, "tapti");
+        LexEntry tapgi = AddEntry("tapgi", Pos("N"), Morphophonemic, "tapgi");
+        try
+        {
+            var morpher = new Morpher(TraceManager, Language, 1);
+            IEnumerable<string> glosses = Glosses(morpher.ParseWord("tapi"));
+            TestContext.Out.WriteLine("ANALYSES tapi: " + string.Join(", ", glosses.OrderBy(g => g)));
+            Assert.That(glosses, Does.Contain("tapti").And.Contain("tapgi"));
+        }
+        finally
+        {
+            RemoveEntry(tapti);
+            RemoveEntry(tapgi);
+        }
+    }
+
+    private FeatureStruct Pos(string symbol) => FeatureStruct.New(Language.SyntacticFeatureSystem).Symbol(symbol).Value;
+
+    private static IEnumerable<string> Glosses(IEnumerable<Word> words) =>
+        words.Select(w => string.Join(" ", w.AllomorphsInMorphOrder.Select(a => a.Morpheme.Gloss))).ToList();
+
+    private void RemoveEntry(LexEntry entry)
+    {
+        Morphophonemic.Entries.Remove(entry);
+        Entries.Remove(entry.Gloss);
+    }
+
     [Test]
     public void DisjunctiveRules()
     {

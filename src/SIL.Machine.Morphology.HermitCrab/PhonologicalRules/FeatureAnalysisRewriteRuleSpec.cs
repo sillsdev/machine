@@ -79,6 +79,8 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
             foreach (FeatureStruct fs in rhsAntiFSs)
             {
                 ShapeNode node = match.GroupCaptures["target" + i].Range.GetStart(match.Matcher.Direction);
+                if (node == null)
+                    return false;
                 foreach (SymbolicFeature sf in fs.Features.OfType<SymbolicFeature>())
                 {
                     SymbolicFeatureValue sfv = fs.GetValue(sf);
