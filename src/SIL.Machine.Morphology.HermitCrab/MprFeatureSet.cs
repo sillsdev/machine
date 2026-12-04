@@ -71,23 +71,13 @@ namespace SIL.Machine.Morphology.HermitCrab
 
         public bool IsMatchExcluded(MprFeatureSet mprFeats, out MprFeatureGroup mismatchGroup)
         {
+            // Excluded means "none of these": any listed feature on the word excludes it, in any match type.
             foreach (IGrouping<MprFeatureGroup, MprFeature> group in this.GroupBy(mf => mf.Group))
             {
-                if (group.Key == null || group.Key.MatchType == MprFeatureGroupMatchType.All)
+                if (group.Any(mf => mprFeats.Contains(mf)))
                 {
-                    if (group.Any(mf => mprFeats.Contains(mf)))
-                    {
-                        mismatchGroup = group.Key;
-                        return false;
-                    }
-                }
-                else
-                {
-                    if (group.All(mf => mprFeats.Contains(mf)))
-                    {
-                        mismatchGroup = group.Key;
-                        return false;
-                    }
+                    mismatchGroup = group.Key;
+                    return false;
                 }
             }
 
