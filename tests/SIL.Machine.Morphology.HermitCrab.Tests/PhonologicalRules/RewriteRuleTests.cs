@@ -2048,13 +2048,8 @@ public class RewriteRuleTests : HermitCrabTestBase
         }
     }
 
-    // Smallest case: two rules, four segments (t, a, p, i), no variables, no right-to-left rule.
-    //   r0: a -> 0 / t _ V   (iterative, left to right)
-    //   r1: p -> 0 / _ i     (simultaneous)
-    // Root taai: r0 deletes both a's (t a a i -> t a i -> t i), r1 does not apply, so the surface is "ti".
-    // Analysing "ti" unapplies r1 first (t p? i). Without #655, r0 re-inserts a? on both sides of p?
-    // (t a? p? a? i), which spells t a a i. With #655 the gap after p? is dropped (its left context t fails when
-    // p? is mandatory), one a? remains, and taai is not found.
+    // RemoveRedundantDeletionUnapplications changes the outcome if a deletion rule
+    // can apply to adjacent segments.
     [Test]
     public void DeletionNextToOptionalNode_KeepsRunOfDeletedSegments()
     {
@@ -2099,12 +2094,15 @@ public class RewriteRuleTests : HermitCrabTestBase
             Assert.That(glosses, Does.Not.Contain("taai"));
 
             Morphophonemic.PhonologicalRules.Add(r1);
-            morpher = new Morpher(TraceManager, Language, 1, removeRedundantDeletionUnapplications: true);
+            morpher = new Morpher(TraceManager, Language, 1, 0, removeRedundantDeletionUnapplications: true);
             glosses = Glosses(morpher.ParseWord("ti"));
             TestContext.Out.WriteLine("ANALYSES ti: " + string.Join(", ", glosses.OrderBy(g => g)));
             Assert.That(glosses, Does.Not.Contain("taai"));
 
-            morpher = new Morpher(TraceManager, Language, 1, removeRedundantDeletionUnapplications: false);
+            // Andy Black says that having a deletion rule apply to adjacent segments is very rare.
+            // Also, it is strange that adding a simultaneous rule that does not apply to the surface form
+            // can change the analysis of that surface form.
+            morpher = new Morpher(TraceManager, Language, 1, 0, removeRedundantDeletionUnapplications: false);
             glosses = Glosses(morpher.ParseWord("ti"));
             TestContext.Out.WriteLine("ANALYSES ti: " + string.Join(", ", glosses.OrderBy(g => g)));
             Assert.That(glosses, Does.Contain("taai"));

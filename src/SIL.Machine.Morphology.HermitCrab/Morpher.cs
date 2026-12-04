@@ -32,10 +32,18 @@ namespace SIL.Machine.Morphology.HermitCrab
         private readonly IList<RootAllomorph> _lexicalPatterns = new List<RootAllomorph>();
 
         public Morpher(ITraceManager traceManager, Language lang, int maxDegreeOfParallelism = 0)
-            : this(traceManager, lang, maxDegreeOfParallelism, 0) { }
+            : this(traceManager, lang, maxDegreeOfParallelism, 0, true) { }
 
-        public Morpher(ITraceManager traceManager, Language lang, int maxDegreeOfParallelism, int maxAlternatives = 0,
-            bool removeRedundantDeletionUnapplications = true)
+        public Morpher(ITraceManager traceManager, Language lang, int maxDegreeOfParallelism, int maxAlternatives)
+            : this(traceManager, lang, maxDegreeOfParallelism, maxAlternatives, true) { }
+
+        public Morpher(
+            ITraceManager traceManager,
+            Language lang,
+            int maxDegreeOfParallelism,
+            int maxAlternatives,
+            bool removeRedundantDeletionUnapplications
+        )
         {
             MaxAlternatives = maxAlternatives;
             _lang = lang;
@@ -98,6 +106,7 @@ namespace SIL.Machine.Morphology.HermitCrab
 
         /// <summary>
         /// Should we remove redundant deletion applications?
+        /// Defaults to true in the constructor even though it changes the analyses returned in rare cases.
         /// </summary>
         public bool RemoveRedundantDeletionUnapplications { get; }
 
