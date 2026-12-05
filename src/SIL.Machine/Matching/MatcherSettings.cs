@@ -23,10 +23,12 @@ namespace SIL.Machine.Matching
         private bool _anchoredToEnd;
         private bool _allSubmatches;
         private MatchingMethod _matchingMethod;
+        private bool _repeatIterativeAnnotations;
 
         public MatcherSettings()
         {
             _filter = ann => true;
+            _repeatIterativeAnnotations = true;
         }
 
         private MatcherSettings(MatcherSettings<TOffset> other)
@@ -39,6 +41,7 @@ namespace SIL.Machine.Matching
             _anchoredToEnd = other._anchoredToEnd;
             _allSubmatches = other._allSubmatches;
             _matchingMethod = other._matchingMethod;
+            _repeatIterativeAnnotations = other._repeatIterativeAnnotations;
         }
 
         public Direction Direction
@@ -121,6 +124,20 @@ namespace SIL.Machine.Matching
             }
         }
 
+        /// <summary>
+        /// Whether an optional iterative input annotation may match more than one pattern node (default true);
+        /// when false it matches at most one, like any optional annotation.
+        /// </summary>
+        public bool RepeatIterativeAnnotations
+        {
+            get { return _repeatIterativeAnnotations; }
+            set
+            {
+                CheckFrozen();
+                _repeatIterativeAnnotations = value;
+            }
+        }
+
         public override bool ValueEquals(MatcherSettings<TOffset> other)
         {
             return other != null
@@ -131,7 +148,8 @@ namespace SIL.Machine.Matching
                 && _anchoredToStart == other._anchoredToStart
                 && _anchoredToEnd == other._anchoredToEnd
                 && _allSubmatches == other._allSubmatches
-                && _matchingMethod == other._matchingMethod;
+                && _matchingMethod == other._matchingMethod
+                && _repeatIterativeAnnotations == other._repeatIterativeAnnotations;
         }
 
         protected override int FreezeImpl()
@@ -145,6 +163,7 @@ namespace SIL.Machine.Matching
             code = code * 31 + _anchoredToEnd.GetHashCode();
             code = code * 31 + _allSubmatches.GetHashCode();
             code = code * 31 + _matchingMethod.GetHashCode();
+            code = code * 31 + _repeatIterativeAnnotations.GetHashCode();
             return code;
         }
 
