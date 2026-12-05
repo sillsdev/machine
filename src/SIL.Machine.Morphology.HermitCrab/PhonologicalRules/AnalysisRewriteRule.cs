@@ -39,8 +39,7 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
             };
 
             _rules = new List<Tuple<ReapplyType, PhonologicalPatternRule>>();
-            bool removeRedundantDeletionUnapplications =
-                _morpher.RemoveRedundantDeletionUnapplications && _rule.Subrules.Count == 1;
+            bool removeRedundantDeletionUnapplications = _morpher.RemoveRedundantDeletionUnapplications;
             foreach (RewriteSubrule sr in _rule.Subrules)
             {
                 IPhonologicalPatternRuleSpec ruleSpec = null;
@@ -80,7 +79,11 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
                         removeRedundantDeletionUnapplications
                     );
                     mode = RewriteApplicationMode.Simultaneous;
-                    reapplyType = ReapplyType.Deletion;
+                    // A one-segment deletion is unapplied with a star, so one pass puts back any number of copies.
+                    reapplyType =
+                        sr.Rhs.IsEmpty && _rule.Lhs.Children.Count == 1 && removeRedundantDeletionUnapplications
+                            ? ReapplyType.Normal
+                            : ReapplyType.Deletion;
                 }
                 else if (_rule.Lhs.Children.Count == 0)
                 {
