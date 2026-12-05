@@ -14,7 +14,8 @@ namespace SIL.Machine.Translation
             double sequenceConfidence,
             IEnumerable<TranslationSources> sources,
             WordAlignmentMatrix alignment,
-            IEnumerable<Phrase> phrases
+            IEnumerable<Phrase> phrases,
+            string error = null
         )
         {
             Translation = translation;
@@ -54,9 +55,11 @@ namespace SIL.Machine.Translation
             }
 
             Phrases = phrases.ToArray();
+            Error = error;
         }
 
         public string Translation { get; }
+        public string Error { get; }
         public IReadOnlyList<string> SourceTokens { get; }
         public IReadOnlyList<string> TargetTokens { get; }
         public IReadOnlyList<double> Confidences { get; }
