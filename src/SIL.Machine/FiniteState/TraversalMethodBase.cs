@@ -372,10 +372,37 @@ namespace SIL.Machine.FiniteState
                     inst.Priorities
                 );
 
+                // A trailing iterative optional annotation (a star at the end of the word) may repeat.
+                int curIndex = inst.AnnotationIndex;
+                ConcurrentBag<State<TData, TOffset>> iterationStates = inst.IterationStates;
+                inst.IterationStates = null;
+                TInst repeat = null;
+                if (
+                    !optional
+                    && _annotations[curIndex].Optional
+                    && _annotations[curIndex].Iterative
+                    && arc.Target != inst.State
+                    && (iterationStates == null || !iterationStates.Contains(arc.Target))
+                )
+                {
+                    repeat = CopyInstance(inst);
+                    repeat.State = arc.Target;
+                    repeat.AnnotationIndex = curIndex;
+                    repeat.VariableBindings = varBindings?.Clone();
+                    iterationStates =
+                        iterationStates == null
+                            ? new ConcurrentBag<State<TData, TOffset>>()
+                            : new ConcurrentBag<State<TData, TOffset>>(iterationStates);
+                    iterationStates.Add(arc.Target);
+                    repeat.IterationStates = iterationStates;
+                }
+
                 inst.State = arc.Target;
                 inst.AnnotationIndex = nextIndex;
                 inst.VariableBindings = varBindings;
                 yield return inst;
+                if (repeat != null)
+                    yield return repeat;
             }
         }
 
