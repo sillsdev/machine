@@ -281,6 +281,7 @@ namespace SIL.Machine.FiniteState
                 inst.IterationStates = null;
                 if (
                     !optional
+                    && _fst.RepeatIterativeAnnotations
                     && _annotations[inst.AnnotationIndex].Optional
                     && _annotations[inst.AnnotationIndex].Iterative
                     && arc.Target != inst.State
@@ -379,6 +380,7 @@ namespace SIL.Machine.FiniteState
                 TInst repeat = null;
                 if (
                     !optional
+                    && _fst.RepeatIterativeAnnotations
                     && _annotations[curIndex].Optional
                     && _annotations[curIndex].Iterative
                     && arc.Target != inst.State
