@@ -42,6 +42,7 @@ namespace SIL.Machine.Morphology.HermitCrab.MorphologicalRules
                             AnchoredToStart = true,
                             AnchoredToEnd = true,
                             AllSubmatches = true,
+                            RepeatIterativeAnnotations = false,
                         }
                     )
                 );

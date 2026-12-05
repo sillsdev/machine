@@ -3,6 +3,7 @@ using SIL.Machine.Annotations;
 using SIL.Machine.DataStructures;
 using SIL.Machine.FeatureModel;
 using SIL.Machine.Matching;
+using SIL.Machine.Morphology.HermitCrab.MorphologicalRules;
 
 namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules;
 
@@ -2100,6 +2101,61 @@ public class RewriteRuleTests : HermitCrabTestBase
 
         IEnumerable<string> glosses = ParseGlosses(word, ("RIPTT", "iptt"), ("RIA", "ia"));
         Assert.That(glosses, Is.EquivalentTo(new[] { "RIPTT" }));
+    }
+
+    // A morphological rule matches a star at most once, so a root and a suffix never share the deleted t's at one
+    // place: "pat-t" is not a reading of "pa", as it is not with a single optional t.
+    [Test]
+    public void DeletionStar_RootAndAffixDoNotShareStar()
+    {
+        var delT = new RewriteRule
+        {
+            Name = "delT",
+            Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "t")).Value,
+        };
+        delT.Subrules.Add(new RewriteSubrule());
+        Morphophonemic.PhonologicalRules.Add(delT);
+
+        var any = FeatureStruct.New().Symbol(HCFeatureSystem.Segment).Value;
+        var tSuffix = new AffixProcessRule
+        {
+            Id = "T",
+            Name = "t_suffix",
+            Gloss = "T",
+        };
+        tSuffix.Allomorphs.Add(
+            new AffixProcessAllomorph
+            {
+                Lhs =
+                {
+                    Pattern<Word, ShapeNode>.New("1").Annotation(any).OneOrMore.Value,
+                    Pattern<Word, ShapeNode>.New("2").Annotation(Character(Table3, "t")).Value,
+                },
+                Rhs = { new CopyFromInput("1"), new CopyFromInput("2"), new InsertSegments(Table3, "t") },
+            }
+        );
+        Morphophonemic.MorphologicalRules.Add(tSuffix);
+
+        string[] roots = { "RPA", "RPAT", "RPATT" };
+        var entries = new[]
+        {
+            AddEntry("RPA", Pos("N"), Morphophonemic, "pa"),
+            AddEntry("RPAT", Pos("N"), Morphophonemic, "pat"),
+            AddEntry("RPATT", Pos("N"), Morphophonemic, "patt"),
+        };
+        try
+        {
+            var morpher = new Morpher(TraceManager, Language, 1);
+            IEnumerable<string> glosses = Glosses(morpher.ParseWord("pa"))
+                .Where(g => roots.Contains(g.Split(' ')[0]))
+                .ToList();
+            Assert.That(glosses, Is.EquivalentTo(new[] { "RPA", "RPAT", "RPATT" }));
+        }
+        finally
+        {
+            foreach (LexEntry e in entries)
+                RemoveEntry(e);
+        }
     }
 
     // A one-segment deletion is analysed with a star, so the number of deleted copies at one place is unbounded

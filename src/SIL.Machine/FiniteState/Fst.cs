@@ -36,6 +36,7 @@ namespace SIL.Machine.FiniteState
         private bool _unification;
         private State<TData, TOffset> _startState;
         private bool _ignoreVariables;
+        private bool _repeatIterativeAnnotations;
 
         public Fst()
             : this(null, EqualityComparer<TOffset>.Default) { }
@@ -54,6 +55,7 @@ namespace SIL.Machine.FiniteState
             _initializers = new List<TagMapCommand>();
             _groups = new Dictionary<string, int>();
             _filter = ann => true;
+            _repeatIterativeAnnotations = true;
             _registersEqualityComparer = new RegistersEqualityComparer<TOffset>(offsetEqualityComparer);
             _offsetEqualityComparer = offsetEqualityComparer;
         }
@@ -232,6 +234,21 @@ namespace SIL.Machine.FiniteState
                 CheckFrozen();
 
                 _ignoreVariables = value;
+            }
+        }
+
+        /// <summary>
+        /// Whether an optional iterative input annotation may be consumed more than once (default true); when
+        /// false it is consumed at most once, like any optional annotation.
+        /// </summary>
+        public bool RepeatIterativeAnnotations
+        {
+            get { return _repeatIterativeAnnotations; }
+            set
+            {
+                CheckFrozen();
+
+                _repeatIterativeAnnotations = value;
             }
         }
 
