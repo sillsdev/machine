@@ -1738,8 +1738,9 @@ public class RewriteRuleTests : HermitCrabTestBase
             new RewriteSubrule { LeftEnvironment = Pattern<Word, ShapeNode>.New().Annotation(highVowel).Value }
         );
 
+        // A one-segment deletion is analysed with a star, so the second deleted i is found without reapplication.
         var morpher = new Morpher(TraceManager, Language);
-        AssertMorphsEqual(morpher.ParseWord("bubu"), "24", "25", "26", "19");
+        AssertMorphsEqual(morpher.ParseWord("bubu"), "24", "25", "26", "27", "19");
 
         morpher = new Morpher(TraceManager, Language) { DeletionReapplications = 1 };
         AssertMorphsEqual(morpher.ParseWord("bubu"), "24", "25", "26", "27", "19");
@@ -1894,10 +1895,10 @@ public class RewriteRuleTests : HermitCrabTestBase
         AssertMorphsEqual(morpher.ParseWord("aba"), "39", "40");
     }
 
-    [TestCase(true, true, "ba?u?i?b")]
-    [TestCase(true, false, "ba?u?i?b")]
-    [TestCase(false, true, "bi?u?a?b")]
-    [TestCase(false, false, "ba?u?a?i?a?u?a?b")]
+    [TestCase(true, true, "ba*u*i*b")]
+    [TestCase(true, false, "ba*u*i*b")]
+    [TestCase(false, true, "bi*u*a*b")]
+    [TestCase(false, false, "ba*u*a*i*a*u*a*b")]
     public void CascadedDeletionRules(bool left, bool right, string target)
     {
         FeatureStruct cons = FeatureStruct
@@ -1997,13 +1998,118 @@ public class RewriteRuleTests : HermitCrabTestBase
         }
     }
 
+    private FeatureStruct Consonant =>
+        FeatureStruct.New(Language.PhonologicalFeatureSystem).Symbol(HCFeatureSystem.Segment).Symbol("cons+").Value;
+
+    private FeatureStruct Vowel =>
+        FeatureStruct.New(Language.PhonologicalFeatureSystem).Symbol(HCFeatureSystem.Segment).Symbol("cons-").Value;
+
+    private IEnumerable<string> ParseGlosses(string word, params (string gloss, string form)[] roots)
+    {
+        var entries = roots.Select(r => AddEntry(r.gloss, Pos("N"), Morphophonemic, r.form)).ToList();
+        try
+        {
+            var morpher = new Morpher(TraceManager, Language, 1);
+            return Glosses(morpher.ParseWord(word)).Where(g => roots.Any(r => r.gloss == g)).ToList();
+        }
+        finally
+        {
+            foreach (LexEntry e in entries)
+                RemoveEntry(e);
+        }
+    }
+
+    // i -> 0 / n _ V deletes two i's in a row (the second once the first is gone); analysis must put both back
+    // without any other rule that happens to leave optional nodes at that place.
+    [Test]
+    public void DeletionStar_TwoDeletedSegmentsInOnePlace()
+    {
+        var prDelI = new RewriteRule
+        {
+            Name = "prDelI",
+            Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "i")).Value,
+        };
+        prDelI.Subrules.Add(
+            new RewriteSubrule
+            {
+                LeftEnvironment = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "n")).Value,
+                RightEnvironment = Pattern<Word, ShapeNode>.New().Annotation(Vowel).Value,
+            }
+        );
+        Morphophonemic.PhonologicalRules.Add(prDelI);
+
+        IEnumerable<string> glosses = ParseGlosses("kana", ("R6", "kaniia"), ("R7", "kania"), ("R8", "kanaa"));
+        Assert.That(glosses, Is.EquivalentTo(new[] { "R6", "R7" }));
+    }
+
+    // b -> 0 / C _ (simultaneous) deletes a run of b's; every root with a run of b's is a reading of "k".
+    [Test]
+    public void DeletionStar_SimultaneousRunOfSegments()
+    {
+        var prJ = new RewriteRule
+        {
+            Name = "prJ",
+            ApplicationMode = RewriteApplicationMode.Simultaneous,
+            Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "b")).Value,
+        };
+        prJ.Subrules.Add(
+            new RewriteSubrule { LeftEnvironment = Pattern<Word, ShapeNode>.New().Annotation(Consonant).Value }
+        );
+        Morphophonemic.PhonologicalRules.Add(prJ);
+
+        IEnumerable<string> glosses = ParseGlosses(
+            "k",
+            ("RK", "k"),
+            ("RKB", "kb"),
+            ("RKBB", "kbb"),
+            ("RKBBB", "kbbb"),
+            ("RKA", "ka")
+        );
+        Assert.That(glosses, Is.EquivalentTo(new[] { "RK", "RKB", "RKBB", "RKBBB" }));
+    }
+
+    // delT deletes t after i, and its second subrule deletes t anywhere. The two t's of iptt go back after the p,
+    // whether or not another rule (delP) leaves an optional p there.
+    [TestCase(true, "i")]
+    [TestCase(false, "ip")]
+    public void DeletionStar_TrailingStarAtEndOfWord(bool withDelP, string word)
+    {
+        var delT = new RewriteRule
+        {
+            Name = "delT",
+            Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "t")).Value,
+        };
+        delT.Subrules.Add(
+            new RewriteSubrule
+            {
+                LeftEnvironment = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "i")).Value,
+            }
+        );
+        delT.Subrules.Add(new RewriteSubrule());
+        Morphophonemic.PhonologicalRules.Add(delT);
+        if (withDelP)
+        {
+            var delP = new RewriteRule
+            {
+                Name = "delP",
+                Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "p")).Value,
+            };
+            delP.Subrules.Add(new RewriteSubrule());
+            Morphophonemic.PhonologicalRules.Add(delP);
+        }
+
+        IEnumerable<string> glosses = ParseGlosses(word, ("RIPTT", "iptt"), ("RIA", "ia"));
+        Assert.That(glosses, Is.EquivalentTo(new[] { "RIPTT" }));
+    }
+
+    // A one-segment deletion is analysed with a star, so the number of deleted copies at one place is unbounded
+    // and DeletionReapplications no longer limits it.
     private static IEnumerable<TestCaseData> DeletionReapplicationCases()
     {
-        yield return new TestCaseData(0, new[] { "TUKI" }).SetName("DeletionReapplicationsZero");
-        yield return new TestCaseData(1, new[] { "TUKI", "TUIIKI", "TUIIIKI" }).SetName("DeletionReapplicationsOne");
-        yield return new TestCaseData(2, new[] { "TUKI", "TUIIKI", "TUIIIKI", "TUIIIIKI" }).SetName(
-            "DeletionReapplicationsTwo"
-        );
+        string[] all = { "TUKI", "TUIIKI", "TUIIIKI", "TUIIIIKI" };
+        yield return new TestCaseData(0, all).SetName("DeletionReapplicationsZero");
+        yield return new TestCaseData(1, all).SetName("DeletionReapplicationsOne");
+        yield return new TestCaseData(2, all).SetName("DeletionReapplicationsTwo");
     }
 
     [TestCaseSource(nameof(DeletionReapplicationCases))]
@@ -2091,15 +2197,16 @@ public class RewriteRuleTests : HermitCrabTestBase
             var morpher = new Morpher(TraceManager, Language, 1);
             IEnumerable<string> glosses = Glosses(morpher.ParseWord("ti"));
             TestContext.Out.WriteLine("ANALYSES ti: " + string.Join(", ", glosses.OrderBy(g => g)));
-            Assert.That(glosses, Does.Not.Contain("taai"));
+            Assert.That(glosses, Does.Contain("taai"));
 
             Morphophonemic.PhonologicalRules.Add(r1);
             morpher = new Morpher(TraceManager, Language, 1, 0, removeRedundantDeletionUnapplications: true);
             glosses = Glosses(morpher.ParseWord("ti"));
             TestContext.Out.WriteLine("ANALYSES ti: " + string.Join(", ", glosses.OrderBy(g => g)));
-            Assert.That(glosses, Does.Not.Contain("taai"));
+            Assert.That(glosses, Does.Contain("taai"));
 
-            // Accepted: the default drops taai here; deletion of adjacent segments is rare according to Andy Black.
+            // With the star, the analysis does not depend on an unrelated rule: "taai" is a reading of "ti"
+            // with or without r1 and with or without removing redundant unapplications.
             morpher = new Morpher(TraceManager, Language, 1, 0, removeRedundantDeletionUnapplications: false);
             glosses = Glosses(morpher.ParseWord("ti"));
             TestContext.Out.WriteLine("ANALYSES ti: " + string.Join(", ", glosses.OrderBy(g => g)));
