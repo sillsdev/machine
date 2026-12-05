@@ -23,8 +23,7 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
         {
             _analysisRhs = lhs;
             _targetCount = subrule.Rhs.Children.Count;
-            _iterative =
-                subrule.Rhs.IsEmpty && lhs.Children.Count == 1 && removeRedundantDeletionUnapplications;
+            _iterative = subrule.Rhs.IsEmpty && lhs.Children.Count == 1 && removeRedundantDeletionUnapplications;
 
             if (subrule.Rhs.IsEmpty)
             {
