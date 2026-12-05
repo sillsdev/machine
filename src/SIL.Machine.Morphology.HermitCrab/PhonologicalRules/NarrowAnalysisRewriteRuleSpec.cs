@@ -8,6 +8,7 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
     {
         private readonly Pattern<Word, ShapeNode> _analysisRhs;
         private readonly int _targetCount;
+        private readonly bool _iterative;
 
         public NarrowAnalysisRewriteRuleSpec(
             MatcherSettings<ShapeNode> matcherSettings,
@@ -22,6 +23,7 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
         {
             _analysisRhs = lhs;
             _targetCount = subrule.Rhs.Children.Count;
+            _iterative = subrule.Rhs.IsEmpty && lhs.Children.Count == 1 && removeRedundantDeletionUnapplications;
 
             if (subrule.Rhs.IsEmpty)
             {
@@ -88,6 +90,8 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
                 {
                     // Add an optional node for fs.
                     curNode = targetMatch.Input.Shape.AddAfter(curNode, fs, true);
+                    // A one-segment deletion may have removed any number of copies at this place.
+                    curNode.Annotation.Iterative = _iterative;
                     zipper = false;
                 }
             }

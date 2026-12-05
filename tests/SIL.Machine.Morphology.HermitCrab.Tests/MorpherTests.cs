@@ -1237,7 +1237,10 @@ public class MorpherTests : HermitCrabTestBase
 
         var morpher = new Morpher(TraceManager, Language);
         var result = morpher.ParseWord("bu").ToArray();
-        Assert.That(result, Is.Empty);
+        // The sibling allomorph (bui) is not searched, but the grammar generates "bu" from buii, which is
+        // found because analysis puts back any number of deleted i's.
+        Assert.That(result, Has.Length.EqualTo(1));
+        Assert.That(result[0].RootAllomorph, Is.Not.SameAs(sibling));
     }
 
     [Test]
