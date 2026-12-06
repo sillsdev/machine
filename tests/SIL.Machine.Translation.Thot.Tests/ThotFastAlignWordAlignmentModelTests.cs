@@ -226,6 +226,67 @@ public class ThotFastAlignWordAlignmentModelTests
     }
 
     [Test]
+    public async Task EmitTrainingAlignments_SymmetrizedWithEmptySegments()
+    {
+        var source = new DictionaryTextCorpus(
+            new MemoryText(
+                "text1",
+                [
+                    new TextRow("text1", 1) { Segment = ["a", "b"] },
+                    new TextRow("text1", 2),
+                    new TextRow("text1", 3) { Segment = ["c"] },
+                ]
+            )
+        );
+        var target = new DictionaryTextCorpus(
+            new MemoryText(
+                "text1",
+                [
+                    new TextRow("text1", 1) { Segment = ["x", "y"] },
+                    new TextRow("text1", 2) { Segment = ["z"] },
+                    new TextRow("text1", 3),
+                ]
+            )
+        );
+        var corpus = new ParallelTextCorpus(source, target);
+        using var direct = new ThotFastAlignWordAlignmentModel();
+        using var model = new ThotSymmetrizedWordAlignmentModel(direct, new ThotFastAlignWordAlignmentModel());
+        model.EmitTrainingAlignments = true;
+        ITrainer trainer = model.CreateTrainer(corpus);
+        await trainer.TrainAsync();
+        await trainer.SaveAsync();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(model.TrainingAlignmentCount, Is.EqualTo(3));
+            foreach (int index in new[] { 1, 2 })
+                Assert.That(model.GetTrainingAlignment(index).ValueEquals(direct.GetTrainingAlignment(index)), Is.True);
+        }
+
+        model.Heuristic = SymmetrizationHeuristic.None;
+        Assert.That(model.GetTrainingAlignment(0).ValueEquals(direct.GetTrainingAlignment(0)), Is.True);
+    }
+
+    [TestCase(false, -1)]
+    [TestCase(false, 8)]
+    [TestCase(true, -1)]
+    [TestCase(true, 8)]
+    public async Task GetTrainingAlignment_OutOfRange(bool symmetrized, int index)
+    {
+        ParallelTextCorpus corpus = TestHelpers.CreateTestParallelCorpus();
+        using var model = new ThotSymmetrizedWordAlignmentModel(
+            new ThotFastAlignWordAlignmentModel(),
+            new ThotFastAlignWordAlignmentModel()
+        );
+        if (!symmetrized)
+            model.Heuristic = SymmetrizationHeuristic.None;
+        model.EmitTrainingAlignments = true;
+        ITrainer trainer = model.CreateTrainer(corpus);
+        await trainer.TrainAsync();
+        await trainer.SaveAsync();
+        Assert.Throws<ArgumentOutOfRangeException>(() => model.GetTrainingAlignment(index));
+    }
+
+    [Test]
     public async Task EmitTrainingAlignments_Disabled()
     {
         ParallelTextCorpus corpus = TestHelpers.CreateTestParallelCorpus();
