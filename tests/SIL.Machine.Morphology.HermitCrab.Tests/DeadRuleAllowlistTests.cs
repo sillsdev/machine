@@ -115,6 +115,28 @@ public sealed class DeadRuleAllowlistTests
         }
     }
 
+    [Test]
+    public void ChildLabelsAreTheFirstColumnWithoutCommentsOrBlankLines()
+    {
+        string path = WriteAllowlist("# header", "", "A > b\tA;C\tdescription", "  A > b > c\tA > b\tmore  ");
+        try
+        {
+            Assert.That(CoverageReport.LoadChildLabels(path), Is.EqualTo(new[] { "A > b", "A > b > c" }));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Test]
+    public void AMissingLabelsFileMeansNoChildLabels()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"labels-{Guid.NewGuid():N}.tsv");
+
+        Assert.That(CoverageReport.LoadChildLabels(path), Is.Empty);
+    }
+
     private static WordsYaml WordsBlockedBy(params string[] labels)
     {
         var words = new WordsYaml { Language = "L" };
