@@ -32,9 +32,18 @@ namespace SIL.Machine.Morphology.HermitCrab
         private readonly IList<RootAllomorph> _lexicalPatterns = new List<RootAllomorph>();
 
         public Morpher(ITraceManager traceManager, Language lang, int maxDegreeOfParallelism = 0)
-            : this(traceManager, lang, maxDegreeOfParallelism, 0) { }
+            : this(traceManager, lang, maxDegreeOfParallelism, 0, true) { }
 
         public Morpher(ITraceManager traceManager, Language lang, int maxDegreeOfParallelism, int maxAlternatives)
+            : this(traceManager, lang, maxDegreeOfParallelism, maxAlternatives, true) { }
+
+        public Morpher(
+            ITraceManager traceManager,
+            Language lang,
+            int maxDegreeOfParallelism,
+            int maxAlternatives,
+            bool removeRedundantDeletionUnapplications
+        )
         {
             MaxAlternatives = maxAlternatives;
             _lang = lang;
@@ -42,6 +51,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             // Must be set before CompileAnalysisRule: AnalysisStratumRule picks a sequential vs. parallel
             // cascade for Unordered-order analysis strata at construction time based on this value.
             MaxDegreeOfParallelism = maxDegreeOfParallelism;
+            RemoveRedundantDeletionUnapplications = removeRedundantDeletionUnapplications;
             _allomorphTries = new Dictionary<Stratum, RootAllomorphTrie>();
             var morphemes = new ObservableList<Morpheme>();
             foreach (Stratum stratum in _lang.Strata)
@@ -89,7 +99,16 @@ namespace SIL.Machine.Morphology.HermitCrab
             get { return _traceManager; }
         }
 
+        /// <summary>
+        /// Gets or sets the number of times deletions are reapplied.
+        /// </summary>
         public int DeletionReapplications { get; set; }
+
+        /// <summary>
+        /// Should we remove redundant deletion applications?
+        /// Defaults to true in the constructor even though it changes the analyses returned in rare cases.
+        /// </summary>
+        public bool RemoveRedundantDeletionUnapplications { get; }
 
         /// <summary>
         /// Whether affix template walks drop partials in which a required slot can no longer unapply because
@@ -686,7 +705,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                 return results;
             // Make a copy of prefix to avoid crosstalk and add newNode.
             prefix = new List<ShapeNode>(prefix) { newNode };
-            if (pattern[p].IsIterative())
+            if (pattern[p].Annotation.Iterative)
                 // Try using this item in the pattern again.
                 results.AddRange(MatchNodesWithPattern(nodes, pattern, n + 1, p, true, prefix));
             // Try the remainder of the nodes against the remainder of the pattern.
@@ -854,6 +873,18 @@ namespace SIL.Machine.Morphology.HermitCrab
 
             FeatureSymbol pos = result.SyntacticFeatureStruct.PartsOfSpeech().FirstOrDefault();
             return new WordAnalysis(morphemes, rootMorphemeIndex, pos?.ID);
+        }
+
+        internal IEnumerable<Word> ApplyAnalysis(string word)
+        {
+            // convert the word to its phonetic shape
+            Shape shape = _lang.SurfaceStratum.CharacterDefinitionTable.Segment(word);
+
+            var input = new Word(_lang.SurfaceStratum, shape);
+            input.Freeze();
+
+            // Unapply rules
+            return new ConcurrentQueue<Word>(_analysisRule.Apply(input));
         }
 
         public IReadOnlyObservableCollection<IMorpheme> Morphemes
