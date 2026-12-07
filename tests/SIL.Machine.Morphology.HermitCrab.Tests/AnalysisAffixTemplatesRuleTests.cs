@@ -607,7 +607,10 @@ public class AnalysisAffixTemplatesRuleTests : HermitCrabTestBase
     private static IEnumerable<string> Ends(Trace root, AffixTemplate[] templates) =>
         Nodes(root)
             .Where(n => n.Type == TraceType.TemplateAnalysisOutput)
-            .Select(n => $"{Array.IndexOf(templates, n.Source)} {n.Output != null} {n.FailureReason}");
+            .Select(n =>
+                $"{Array.IndexOf(templates, n.Source)} {n.OutputText} {n.FailureReason}"
+                + $" under {n.Parent.Type} {n.Parent.InputText}->{n.Parent.OutputText}"
+            );
 
     private Word Input(string text) => new(Morphophonemic, Table3.Segment(text));
 
