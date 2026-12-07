@@ -82,7 +82,7 @@ public class DuplicateRepresentationTests
     [Test]
     public void XmlLanguageLoader_DuplicateRepresentations_LoadsAndRecordsSkipped()
     {
-        string path = Path.Combine(Path.GetTempPath(), "DuplicateRepresentationTests.xml");
+        string path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         try
         {
             File.WriteAllText(path, DuplicatedXml());
@@ -101,9 +101,23 @@ public class DuplicateRepresentationTests
         }
     }
 
+    private static Language LoadWithHandler(string xml, Action<Exception, string>? errorHandler)
+    {
+        string path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        try
+        {
+            File.WriteAllText(path, xml);
+            return XmlLanguageLoader.Load(path, errorHandler);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private static Language LoadWarning(string xml, out IReadOnlyList<XmlLoadWarning> warnings)
     {
-        string path = Path.Combine(Path.GetTempPath(), "DuplicateRepresentationRefTests-" + Guid.NewGuid() + ".xml");
+        string path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         try
         {
             File.WriteAllText(path, xml);
@@ -392,7 +406,7 @@ public class DuplicateRepresentationTests
     [Test]
     public void XmlLanguageLoader_AffixAllomorphWithOneBrokenEnvironment_AlsoAppliesWithNoEnvironment()
     {
-        // HCLoader.GetValidEnvironments (1227-1248) yields a blank environment beside the valid ones when any is invalid.
+        // HCLoader.GetValidEnvironments yields a blank environment beside the valid ones when any is invalid.
         Language lang = LoadWarning(
             SmallGrammar(
                 "",
@@ -448,7 +462,7 @@ public class DuplicateRepresentationTests
     [Test]
     public void XmlLanguageLoader_UnsegmentableAllomorph_DropsOnlyThatAllomorph()
     {
-        // HCLoader.LoadLexEntry (773-776) catches InvalidShapeException and leaves that allomorph out.
+        // HCLoader.LoadLexEntry catches InvalidShapeException and leaves that allomorph out.
         Language lang = LoadWarning(
             SmallGrammar(
                 "",
@@ -477,7 +491,7 @@ public class DuplicateRepresentationTests
     [Test]
     public void XmlLanguageLoader_EntryWhoseOnlyAllomorphIsUnsegmentable_IsDropped()
     {
-        // HCLoader.AddEntry (730-737) adds an entry only when it has an allomorph.
+        // HCLoader.AddEntry adds an entry only when it has an allomorph.
         Language lang = LoadWarning(
             SmallGrammar(
                 "",
@@ -542,7 +556,9 @@ public class DuplicateRepresentationTests
             out IReadOnlyList<XmlLoadWarning> warnings
         );
 
-        Assert.That(warnings.Single(w => w.Kind == "AffixProcessAllomorph").Id, Is.EqualTo("ms_badshape"));
+        XmlLoadWarning warning = warnings.Single(w => w.Kind == "AffixProcessAllomorph");
+        Assert.That(warning.Id, Is.EqualTo("ms_badshape"));
+        Assert.That(warning.Reason, Does.Contain("phonetic shape \"q\" in it"));
         var rule = lang.Strata[0].MorphologicalRules.OfType<MorphologicalRules.AffixProcessRule>().Single();
         Assert.That(rule.Allomorphs.Count, Is.EqualTo(1));
     }
@@ -578,5 +594,71 @@ public class DuplicateRepresentationTests
             .MorphologicalRules.OfType<MorphologicalRules.RealizationalAffixProcessRule>()
             .Single();
         Assert.That(rule.Allomorphs.Count, Is.EqualTo(1));
+    }
+
+    private static string UnsegmentableGrammar()
+    {
+        return SmallGrammar(
+            "",
+            "",
+            extraEntries: """
+            <LexicalEntry id="entry2" partOfSpeech="pos1">
+              <Allomorphs>
+                <Allomorph id="allo2a"><PhoneticShape>tq</PhoneticShape></Allomorph>
+                <Allomorph id="allo2b"><PhoneticShape>d</PhoneticShape></Allomorph>
+              </Allomorphs>
+              <Gloss>two</Gloss>
+            </LexicalEntry>
+            """
+        );
+    }
+
+    [Test]
+    public void XmlLanguageLoader_UnsegmentableAllomorphWithNoErrorHandler_Throws()
+    {
+        Assert.Throws<InvalidShapeException>(() => LoadWithHandler(UnsegmentableGrammar(), null));
+    }
+
+    [Test]
+    public void XmlLanguageLoader_UnsegmentableAllomorphWithErrorHandler_ReportsToHandler()
+    {
+        var reported = new List<string>();
+        Language lang = LoadWithHandler(
+            UnsegmentableGrammar(),
+            (e, id) =>
+            {
+                Assert.That(e, Is.TypeOf<InvalidShapeException>());
+                reported.Add(id);
+            }
+        );
+
+        Assert.That(reported, Is.EqualTo(new[] { "entry2" }));
+        Assert.That(lang.Strata[0].Entries.Single(e => e.Gloss == "two").Allomorphs.Count, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void XmlLanguageLoader_AllBoundaryAllomorph_WarnsThatShapeIsOnlyBoundaries()
+    {
+        Language lang = LoadWarning(
+            SmallGrammar(
+                "",
+                "",
+                extraEntries: """
+                <LexicalEntry id="entry4" partOfSpeech="pos1">
+                  <Allomorphs>
+                    <Allomorph id="allo4a"><PhoneticShape>+</PhoneticShape></Allomorph>
+                    <Allomorph id="allo4b"><PhoneticShape>d</PhoneticShape></Allomorph>
+                  </Allomorphs>
+                  <Gloss>four</Gloss>
+                </LexicalEntry>
+                """
+            ),
+            out IReadOnlyList<XmlLoadWarning> warnings
+        );
+
+        XmlLoadWarning w = warnings.Single(x => x.Kind == "Allomorph");
+        Assert.That(w.Id, Is.EqualTo("allo4a"));
+        Assert.That(w.Reason, Does.Contain("only boundary markers"));
+        Assert.That(lang.Strata[0].Entries.Single(e => e.Gloss == "four").Allomorphs.Count, Is.EqualTo(1));
     }
 }
