@@ -38,21 +38,25 @@ public sealed class FieldWorksProducibleShapeTests
         List<Fixture> fixtures = DiscoverProducible();
         Assert.That(fixtures, Has.Count.GreaterThanOrEqualTo(25));
 
-        // A fixture with an open `affects: loader` upstream entry is allowed the shape it cites: HCLoader lacks it
-        // only until that FieldWorks change lands. Offline counts as open.
+        // An open `affects: loader` upstream entry allows a fixture its never-written shapes until that FieldWorks
+        // change lands; offline counts as open. Allowed shapes are printed so a new one is visible.
         var upstream = UpstreamResolver.CreateDefault();
-        string[] offences = fixtures
-            .Where(fixture =>
+        var offences = new List<string>();
+        foreach (Fixture fixture in fixtures)
+        {
+            List<string> found = FindUnproducibleShapes(fixture.GrammarPath).Select(o => $"{fixture.Id}: {o}").ToList();
+            if (found.Count == 0)
+                continue;
+            if (!upstream.AllowsNeverShape(fixture.Words.Upstream, out string note))
             {
-                if (!upstream.AllowsNeverShape(fixture.Words.Upstream, out string note))
-                    return true;
-                if (note.Length > 0)
-                    TestContext.Out.WriteLine($"{fixture.Id}: never-written shapes allowed: {note}");
-                return false;
-            })
-            .SelectMany(fixture => FindUnproducibleShapes(fixture.GrammarPath).Select(o => $"{fixture.Id}: {o}"))
-            .OrderBy(line => line, StringComparer.Ordinal)
-            .ToArray();
+                offences.AddRange(found);
+                continue;
+            }
+            string why = note.Length > 0 ? $" ({note})" : "";
+            foreach (string offence in found)
+                TestContext.Out.WriteLine($"allowed by an open loader entry{why}: {offence}");
+        }
+        offences.Sort(StringComparer.Ordinal);
 
         Assert.That(
             offences,
