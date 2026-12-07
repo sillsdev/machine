@@ -232,9 +232,16 @@ namespace SIL.Machine.Morphology.HermitCrab
             trace = input.CurrentTrace;
 
             // Unapply rules
-            var analyses = new ConcurrentQueue<Word>(_analysisRule.Apply(input));
-            // synthesis never reads the table, and every returned word shares it through its clones
-            input.MatchTable?.Clear();
+            ConcurrentQueue<Word> analyses;
+            try
+            {
+                analyses = new ConcurrentQueue<Word>(_analysisRule.Apply(input));
+            }
+            finally
+            {
+                // synthesis never reads the table, yet returned words and a failed parse's trace still reach it
+                input.MatchTable?.Clear();
+            }
 
 #if OUTPUT_ANALYSES
             var lines = new List<string>();

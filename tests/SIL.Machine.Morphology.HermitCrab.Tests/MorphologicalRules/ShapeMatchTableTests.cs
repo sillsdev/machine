@@ -85,6 +85,34 @@ public class ShapeMatchTableTests : HermitCrabTestBase
         Assert.That(results.Select(w => w.MatchTable.RowCount), Is.All.EqualTo(0), "but it holds no rows");
     }
 
+    private sealed class ThrowOnUnapplyTraceManager : TraceManager, ITraceManager
+    {
+        public Word? Input;
+
+        public new void AnalyzeWord(Language lang, Word input)
+        {
+            Input = input;
+            base.AnalyzeWord(lang, input);
+        }
+
+        public new void MorphologicalRuleUnapplied(
+            IMorphologicalRule rule,
+            int subruleIndex,
+            Word input,
+            Word output
+        ) => throw new InvalidOperationException("analysis failed");
+    }
+
+    [Test]
+    public void FailedAnalysis_DoesNotRetainTheTableRows()
+    {
+        var traceManager = new ThrowOnUnapplyTraceManager { IsTracing = true };
+        var morpher = new Morpher(traceManager, XmlLanguageLoader.Load(GrammarPath(4)), maxDegreeOfParallelism: 1);
+
+        Assert.Throws<InvalidOperationException>(() => morpher.ParseWord("katitm").ToArray());
+        Assert.That(traceManager.Input!.MatchTable.RowCount, Is.EqualTo(0));
+    }
+
     [TestCase(2)]
     [TestCase(4)]
     [TestCase(8)]
@@ -236,7 +264,7 @@ public class ShapeMatchTableTests : HermitCrabTestBase
 
         Assert.That(first.Shape.IsFrozen, Is.True);
         Assert.That(second.Shape.IsFrozen, Is.True);
-        Assert.That(second.Shape.ValueEquals(first.Shape), Is.True);
+        Assert.That(second.Shape, Is.SameAs(first.Shape), "the second match reads the stored shape");
         Assert.That(second, Is.Not.SameAs(first));
         Assert.That(second.Clone().Shape, Is.Not.SameAs(second.Shape), "a clone still owns a mutable copy");
     }
