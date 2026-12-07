@@ -100,8 +100,9 @@ namespace SIL.Machine.Morphology.HermitCrab
         }
 
         /// <summary>
-        /// Gets or sets the number of times deletions are reapplied. Above 1, a deletion of one segment is unapplied
-        /// once with a star (any number of copies at each place) and this limit applies only to longer deletions.
+        /// Gets or sets the number of times deletions are reapplied. Above 1, each pass of a one-segment deletion
+        /// puts back a star, which stands for any number of deleted copies at its place, so the number of copies
+        /// is not limited.
         /// </summary>
         public int DeletionReapplications { get; set; }
 

@@ -16,7 +16,6 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
         {
             Normal,
             Deletion,
-            SegmentDeletion,
             SelfOpaquing,
         }
 
@@ -82,10 +81,7 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
                         () => _morpher.UnapplyDeletionsWithStar
                     );
                     mode = RewriteApplicationMode.Simultaneous;
-                    reapplyType =
-                        sr.Rhs.IsEmpty && _rule.Lhs.Children.Count == 1
-                            ? ReapplyType.SegmentDeletion
-                            : ReapplyType.Deletion;
+                    reapplyType = ReapplyType.Deletion;
                 }
                 else if (_rule.Lhs.Children.Count == 0)
                 {
@@ -163,14 +159,6 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
                             if (sr.Item2.Apply(input).Any())
                                 srApplied = true;
                         }
-                        break;
-
-                    case ReapplyType.SegmentDeletion:
-                        // A star puts back any number of copies in one pass.
-                        if (!_morpher.UnapplyDeletionsWithStar)
-                            goto case ReapplyType.Deletion;
-                        if (sr.Item2.Apply(input).Any())
-                            srApplied = true;
                         break;
 
                     case ReapplyType.Deletion:
