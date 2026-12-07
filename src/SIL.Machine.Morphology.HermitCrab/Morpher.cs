@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using SIL.Extensions;
 using SIL.Machine.Annotations;
 using SIL.Machine.FeatureModel;
+using SIL.Machine.Matching;
 using SIL.Machine.Morphology.HermitCrab.MorphologicalRules;
 using SIL.Machine.Rules;
 using SIL.ObjectModel;
@@ -30,6 +31,8 @@ namespace SIL.Machine.Morphology.HermitCrab
         private readonly ITraceManager _traceManager;
         private readonly ReadOnlyObservableCollection<Morpheme> _morphemes;
         private readonly IList<RootAllomorph> _lexicalPatterns = new List<RootAllomorph>();
+        private static readonly AllomorphFunctionalEqualityComparer AllomorphComparer =
+            new AllomorphFunctionalEqualityComparer();
 
         public Morpher(ITraceManager traceManager, Language lang, int maxDegreeOfParallelism = 0)
             : this(traceManager, lang, maxDegreeOfParallelism, 0) { }
@@ -44,12 +47,25 @@ namespace SIL.Machine.Morphology.HermitCrab
             MaxDegreeOfParallelism = maxDegreeOfParallelism;
             _allomorphTries = new Dictionary<Stratum, RootAllomorphTrie>();
             var morphemes = new ObservableList<Morpheme>();
+            IDictionary<Allomorph, IList<Allomorph>> equivalentAllomorphs = new Dictionary<Allomorph, IList<Allomorph>>(
+                AllomorphComparer
+            );
+            IDictionary<Allomorph, IList<Allomorph>> duplicateAllomorphs = new Dictionary<Allomorph, IList<Allomorph>>(
+                AllomorphComparer
+            );
             foreach (Stratum stratum in _lang.Strata)
             {
                 var allomorphs = new HashSet<RootAllomorph>(stratum.Entries.SelectMany(entry => entry.Allomorphs));
                 var trie = new RootAllomorphTrie(ann => ann.Type() == HCFeatureSystem.Segment);
                 foreach (RootAllomorph allomorph in allomorphs)
                 {
+                    if (equivalentAllomorphs.TryGetValue(allomorph, out IList<Allomorph> equivalents))
+                    {
+                        equivalents.Add(allomorph);
+                        duplicateAllomorphs[equivalents[0]] = equivalents;
+                        continue;
+                    }
+                    equivalentAllomorphs[allomorph] = new List<Allomorph> { allomorph };
                     if (allomorph.IsPattern)
                         _lexicalPatterns.Add(allomorph);
                     else
