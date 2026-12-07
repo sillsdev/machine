@@ -132,7 +132,7 @@ public sealed class ConformanceFixtureGateTests
         }
     }
 
-    // Every construct a fixture claims must be a real line in the checklist, and every checklist line
+    // Every construct a fixture claims must be a line of constructs.txt or labels.tsv, and every checklist line
     // must be claimed. parity-check.py enforces the second half; nothing enforced the first.
     [Test]
     public void EveryExercisedConstructIsDeclaredInTheChecklist()
