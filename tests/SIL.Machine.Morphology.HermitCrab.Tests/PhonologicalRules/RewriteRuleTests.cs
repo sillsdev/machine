@@ -2099,10 +2099,7 @@ public class RewriteRuleTests : HermitCrabTestBase
             TestContext.Out.WriteLine("ANALYSES ti: " + string.Join(", ", glosses.OrderBy(g => g)));
             Assert.That(glosses, Does.Not.Contain("taai"));
 
-            // Andy Black says that having a deletion rule apply to adjacent segments is very rare.
-            // Also, it is strange that adding a simultaneous rule that does not apply to the surface form
-            // can change the analysis of that surface form. So, we are not going to worry about this case and
-            // let the default for RemoveRedundantDeletionUnapplications be true even though it changes the behavior.
+            // Accepted: the default drops taai here; deletion of adjacent segments is rare according to Andy Black.
             morpher = new Morpher(TraceManager, Language, 1, 0, removeRedundantDeletionUnapplications: false);
             glosses = Glosses(morpher.ParseWord("ti"));
             TestContext.Out.WriteLine("ANALYSES ti: " + string.Join(", ", glosses.OrderBy(g => g)));
