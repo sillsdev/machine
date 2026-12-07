@@ -25,7 +25,8 @@ public sealed record StatusException(
     public const string PendingUpstream = "pending-upstream";
 }
 
-/// <summary>Strict reader for the suite's <c>status.yaml</c>; unknown keys are hard errors, like <c>words.yaml</c>.</summary>
+/// <summary>Strict reader for the suite's <c>status.yaml</c>; unknown keys are hard errors, like
+/// <c>words.yaml</c>.</summary>
 public static class StatusYamlLoader
 {
     public const string FileName = "status.yaml";
@@ -44,7 +45,8 @@ public static class StatusYamlLoader
         "intended",
     };
 
-    /// <summary>The rows of <c>status.yaml</c> under <paramref name="suiteRoot"/>; empty when the file does not exist.</summary>
+    /// <summary>The rows of <c>status.yaml</c> under <paramref name="suiteRoot"/>; empty when the file does not
+    /// exist.</summary>
     public static List<StatusException> LoadIfPresent(string suiteRoot)
     {
         string path = Path.Combine(suiteRoot, FileName);

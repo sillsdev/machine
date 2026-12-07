@@ -20,10 +20,12 @@ public class WordsYaml
     /// <summary>Edge-cases only: this fixture's ground truth is a crash, not a signature.</summary>
     public bool ExpectCrash;
 
-    /// <summary>Free-text note on the FieldWorks round trip; the suite's scope is FieldWorks-producible only (ADR 0004).</summary>
+    /// <summary>Free-text note on the FieldWorks round trip; the suite holds only FieldWorks-producible
+    /// grammars.</summary>
     public string FieldworksProducibleNotes = "";
 
-    /// <summary>The whole-test-case <c>status.yaml</c> rows as upstream entries: issues or pull requests this test case's expectations depend on.</summary>
+    /// <summary>The whole-test-case <c>status.yaml</c> rows as upstream entries: issues or pull requests this
+    /// test case's expectations depend on.</summary>
     public List<UpstreamEntry> Upstream { get; } = new();
 
     /// <summary>The suite's <c>status.yaml</c> rows for this test case (whole-case and per-word); filled by
