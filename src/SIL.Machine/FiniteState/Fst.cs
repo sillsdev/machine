@@ -855,6 +855,7 @@ namespace SIL.Machine.FiniteState
                 Direction = _dir,
                 Filter = _filter,
                 UseUnification = _unification,
+                RepeatIterativeAnnotations = _repeatIterativeAnnotations,
             };
             foreach (KeyValuePair<string, int> kvp in _groups)
                 newFst._groups[kvp.Key] = kvp.Value;
@@ -1355,6 +1356,7 @@ namespace SIL.Machine.FiniteState
                 Direction = _dir,
                 Filter = _filter,
                 UseUnification = _unification,
+                RepeatIterativeAnnotations = _repeatIterativeAnnotations,
             };
             fst.StartState = startState.IsAccepting
                 ? fst.CreateAcceptingState(startState.AcceptInfos)
@@ -1465,6 +1467,7 @@ namespace SIL.Machine.FiniteState
                 Direction = _dir,
                 Filter = _filter,
                 UseUnification = _unification,
+                RepeatIterativeAnnotations = _repeatIterativeAnnotations,
             };
             foreach (KeyValuePair<string, int> kvp in _groups)
                 fst._groups[kvp.Key] = kvp.Value;
@@ -1509,6 +1512,7 @@ namespace SIL.Machine.FiniteState
                 Direction = _dir,
                 Filter = _filter,
                 UseUnification = _unification,
+                RepeatIterativeAnnotations = _repeatIterativeAnnotations,
             };
             foreach (KeyValuePair<string, int> kvp in _groups)
                 fst._groups[kvp.Key] = kvp.Value;
@@ -1795,6 +1799,7 @@ namespace SIL.Machine.FiniteState
                 Direction = _dir,
                 Filter = _filter,
                 UseUnification = _unification,
+                RepeatIterativeAnnotations = _repeatIterativeAnnotations,
             };
             newFst.StartState =
                 StartState.IsAccepting && other.StartState.IsAccepting
@@ -1913,6 +1918,7 @@ namespace SIL.Machine.FiniteState
                 Direction = _dir,
                 Filter = _filter,
                 UseUnification = _unification,
+                RepeatIterativeAnnotations = _repeatIterativeAnnotations,
             };
             newFst.StartState =
                 StartState.IsAccepting && other.StartState.IsAccepting
