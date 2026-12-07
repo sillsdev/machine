@@ -301,6 +301,21 @@ public class FstTests : PhoneticTestsBase
         );
     }
 
+    [Test]
+    public void DerivedFstsKeepRepeatIterativeAnnotations()
+    {
+        var fst = new Fst<AnnotatedStringData, int> { UseUnification = false, RepeatIterativeAnnotations = false };
+        fst.StartState = fst.CreateState();
+        fst.StartState.Arcs.Add(Characters['a'], fst.CreateAcceptingState());
+
+        Assert.That(fst.Determinize().RepeatIterativeAnnotations, Is.False);
+        Assert.That(fst.EpsilonRemoval().RepeatIterativeAnnotations, Is.False);
+        Assert.That(fst.GetInputAcceptor().RepeatIterativeAnnotations, Is.False);
+        Assert.That(fst.GetOutputAcceptor().RepeatIterativeAnnotations, Is.False);
+        Assert.That(fst.Intersect(fst).RepeatIterativeAnnotations, Is.False);
+        Assert.That(fst.Compose(fst).RepeatIterativeAnnotations, Is.False);
+    }
+
     [TestCase(true)]
     [TestCase(false)]
     public void ResultCompare(bool leftToRight)
