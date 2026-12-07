@@ -58,6 +58,23 @@ public static class CoverageReport
         return constructs;
     }
 
+    /// <summary>The child labels of the behaviour-label vocabulary: the first column of each <c>labels.tsv</c>
+    /// line; empty when the file does not exist.</summary>
+    public static List<string> LoadChildLabels(string path)
+    {
+        var labels = new List<string>();
+        if (!File.Exists(path))
+            return labels;
+        foreach (string rawLine in File.ReadAllLines(path))
+        {
+            string line = rawLine.Trim();
+            if (line.Length == 0 || line.StartsWith("#", StringComparison.Ordinal))
+                continue;
+            labels.Add(line.Split('\t')[0].Trim());
+        }
+        return labels;
+    }
+
     /// <summary>Reads <c>dead-rules-allowed.tsv</c>: one <c>fixture-id TAB rule-id TAB reason</c> row
     /// per rule a fixture declares on purpose without any word exercising it. The reason column is
     /// required so that no rule is allowed without saying why.</summary>
