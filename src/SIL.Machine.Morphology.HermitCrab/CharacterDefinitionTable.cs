@@ -37,21 +37,37 @@ namespace SIL.Machine.Morphology.HermitCrab
             get { return _skipped; }
         }
 
+        /// <summary>
+        /// Returns null, and records the offer in <see cref="SkippedDefinitions"/>, when a representation is already
+        /// defined.
+        /// </summary>
         public CharacterDefinition AddSegment(string strRep, FeatureStruct fs = null)
         {
             return AddSegment(strRep.ToEnumerable(), fs);
         }
 
+        /// <summary>
+        /// Returns null, and records the offer in <see cref="SkippedDefinitions"/>, when a representation is already
+        /// defined.
+        /// </summary>
         public CharacterDefinition AddBoundary(string strRep)
         {
             return AddBoundary(strRep.ToEnumerable());
         }
 
+        /// <summary>
+        /// Returns null, and records the offer in <see cref="SkippedDefinitions"/>, when a representation is already
+        /// defined.
+        /// </summary>
         public CharacterDefinition AddSegment(IEnumerable<string> strRep, FeatureStruct fs = null)
         {
             return Add(strRep, HCFeatureSystem.Segment, fs);
         }
 
+        /// <summary>
+        /// Returns null, and records the offer in <see cref="SkippedDefinitions"/>, when a representation is already
+        /// defined.
+        /// </summary>
         public CharacterDefinition AddBoundary(IEnumerable<string> strRep)
         {
             return Add(strRep, HCFeatureSystem.Boundary, null);
