@@ -2164,6 +2164,86 @@ public class RewriteRuleTests : HermitCrabTestBase
         }
     }
 
+    // i -> 0 / _ C i turns aitiki into atki. The first pass puts back the i before k; only then does the i
+    // before t have its environment, so a star still needs a second pass.
+    [TestCase(0, ExpectedResult = false)]
+    [TestCase(1, ExpectedResult = true)]
+    [TestCase(2, ExpectedResult = true)]
+    public bool DeletionStar_EnvironmentNeedsRestoredCopy(int deletionReapplications)
+    {
+        var delI = new RewriteRule
+        {
+            Name = "delI",
+            ApplicationMode = RewriteApplicationMode.Simultaneous,
+            Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "i")).Value,
+        };
+        delI.Subrules.Add(
+            new RewriteSubrule
+            {
+                RightEnvironment = Pattern<Word, ShapeNode>
+                    .New()
+                    .Annotation(Consonant)
+                    .Annotation(Character(Table3, "i"))
+                    .Value,
+            }
+        );
+        Morphophonemic.PhonologicalRules.Add(delI);
+        LexEntry root = AddEntry("RAITIKI", Pos("N"), Morphophonemic, "aitiki");
+        try
+        {
+            var morpher = new Morpher(TraceManager, Language, 1) { DeletionReapplications = deletionReapplications };
+            Assert.That(
+                morpher.GenerateWords(root, System.Array.Empty<Morpheme>(), new FeatureStruct()),
+                Is.EquivalentTo(new[] { "atki" })
+            );
+            return Glosses(morpher.ParseWord("atki")).Contains("RAITIKI");
+        }
+        finally
+        {
+            RemoveEntry(root);
+        }
+    }
+
+    // Suffix -tt with every t deleted. Two optional t's let the suffix take both; one star cannot, because a
+    // morphological rule matches a star at most once and a later pass adds no second star next to it.
+    [TestCase(1, ExpectedResult = true)]
+    [TestCase(2, ExpectedResult = false)]
+    public bool DeletionStar_AffixOfTwoDeletedSegments(int deletionReapplications)
+    {
+        var delT = new RewriteRule
+        {
+            Name = "delT",
+            Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "t")).Value,
+        };
+        delT.Subrules.Add(new RewriteSubrule());
+        Morphophonemic.PhonologicalRules.Add(delT);
+        var any = FeatureStruct.New().Symbol(HCFeatureSystem.Segment).Value;
+        var ttSuffix = new AffixProcessRule
+        {
+            Id = "TT",
+            Name = "tt_suffix",
+            Gloss = "TT",
+        };
+        ttSuffix.Allomorphs.Add(
+            new AffixProcessAllomorph
+            {
+                Lhs = { Pattern<Word, ShapeNode>.New("1").Annotation(any).OneOrMore.Value },
+                Rhs = { new CopyFromInput("1"), new InsertSegments(Table3, "tt") },
+            }
+        );
+        Morphophonemic.MorphologicalRules.Add(ttSuffix);
+        LexEntry root = AddEntry("RPA", Pos("N"), Morphophonemic, "pa");
+        try
+        {
+            var morpher = new Morpher(TraceManager, Language, 1) { DeletionReapplications = deletionReapplications };
+            return Glosses(morpher.ParseWord("pa")).Contains("RPA TT");
+        }
+        finally
+        {
+            RemoveEntry(root);
+        }
+    }
+
     // From 2 on, a one-segment deletion is unapplied with a star, so the number of deleted i's is unbounded.
     private static IEnumerable<TestCaseData> DeletionReapplicationCases()
     {

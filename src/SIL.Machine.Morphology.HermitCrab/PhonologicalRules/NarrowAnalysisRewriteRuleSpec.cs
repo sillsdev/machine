@@ -72,6 +72,14 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
             return capture.Success ? capture.Range.GetStart(targetMatch.Matcher.Direction) : null;
         }
 
+        private static bool IsStarFor(ShapeNode node, FeatureStruct fs)
+        {
+            return node != null
+                && node.Annotation.Optional
+                && node.Annotation.Iterative
+                && node.Annotation.FeatureStruct.ValueEquals(fs);
+        }
+
         private void Unapply(Match<Word, ShapeNode> targetMatch, Range<ShapeNode> range, VariableBindings varBindings)
         {
             bool star = _unapplyWithStar != null && _unapplyWithStar();
@@ -101,6 +109,11 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
                     targetNode.Annotation.FeatureStruct.Union(fs);
                     targetPos++;
                     targetNode = GetTargetNode(targetMatch, targetPos);
+                }
+                else if (star && (IsStarFor(curNode, fs) || IsStarFor(curNode.Next, fs)))
+                {
+                    // A later pass adds nothing next to an equal star, which already stands for any number of copies.
+                    zipper = false;
                 }
                 else
                 {
