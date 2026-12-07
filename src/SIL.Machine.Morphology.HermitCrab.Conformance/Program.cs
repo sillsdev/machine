@@ -308,10 +308,10 @@ internal class Program
 
     private const string OutOfScopeConstruct = "Tracing (TraceType)";
 
-    /// <summary>Recomputes coverage.csv and rules.csv without touching the fixtures root, then returns 1 if an in-scope construct has no coverage, a blocked_by label is not a
-    /// grammar rule id, a rule no word exercises is missing from <c>dead-rules-allowed.tsv</c>, or an allowed rule
-    /// is no longer dead; 0 otherwise. The suite owns both CSVs, so they are written only into
-    /// <paramref name="coverageOutput"/>, never into the fixtures root.</summary>
+    /// <summary>Recomputes coverage.csv and rules.csv, then returns 1 if an in-scope construct has no coverage, a
+    /// blocked_by label is not a grammar rule id, a rule no word exercises is missing from
+    /// <c>dead-rules-allowed.tsv</c>, or an allowed rule is no longer dead; 0 otherwise. The CSVs are written only
+    /// into <paramref name="coverageOutput"/>, never into the fixtures root.</summary>
     private static int RunCoverageReport(
         List<Fixture> fixtures,
         string fixturesRoot,
