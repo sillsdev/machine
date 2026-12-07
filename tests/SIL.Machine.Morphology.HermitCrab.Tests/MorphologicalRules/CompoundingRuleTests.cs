@@ -8,6 +8,41 @@ namespace SIL.Machine.Morphology.HermitCrab.MorphologicalRules;
 public class CompoundingRuleTests : HermitCrabTestBase
 {
     [Test]
+    public void ExcludedMprFeatures_AnyGroupTwoMembers_BlocksHeadWithEitherMember()
+    {
+        var any = FeatureStruct.New().Symbol(HCFeatureSystem.Segment).Value;
+        var group = new MprFeatureGroup { Name = "group", MatchType = MprFeatureGroupMatchType.Any };
+        var a = new MprFeature { Name = "A" };
+        var b = new MprFeature { Name = "B" };
+        group.MprFeatures.Add(a);
+        group.MprFeatures.Add(b);
+
+        var rule1 = new CompoundingRule { Name = "rule1" };
+        Allophonic.MorphologicalRules.Add(rule1);
+        var subrule = new CompoundingSubrule
+        {
+            HeadLhs = { Pattern<Word, ShapeNode>.New("head").Annotation(any).OneOrMore.Value },
+            NonHeadLhs = { Pattern<Word, ShapeNode>.New("nonHead").Annotation(any).OneOrMore.Value },
+            Rhs = { new CopyFromInput("head"), new InsertSegments(Table3, "+"), new CopyFromInput("nonHead") },
+        };
+        subrule.ExcludedMprFeatures.Add(a);
+        subrule.ExcludedMprFeatures.Add(b);
+        rule1.Subrules.Add(subrule);
+
+        var morpher = new Morpher(TraceManager, Language);
+        AssertMorphsEqual(morpher.ParseWord("pʰutdat"), "5 8", "5 9");
+
+        Entries["5"].MprFeatures.Add(a);
+        morpher = new Morpher(TraceManager, Language);
+        Assert.That(morpher.ParseWord("pʰutdat"), Is.Empty);
+
+        Entries["5"].MprFeatures.Remove(a);
+        Entries["5"].MprFeatures.Add(b);
+        morpher = new Morpher(TraceManager, Language);
+        Assert.That(morpher.ParseWord("pʰutdat"), Is.Empty);
+    }
+
+    [Test]
     public void SimpleRules()
     {
         var any = FeatureStruct.New().Symbol(HCFeatureSystem.Segment).Value;
