@@ -28,13 +28,13 @@ public static class FixtureMaterializer
         var adapterWords = run.Morpher.GuessRoots.HasValue
             ? run.Words
             : run.Words.Where(w => w.Parses.All(p => !p.Guess)).ToList();
-        if (run.Name != "default" && adapterWords.Count == 0)
+        if (adapterWords.Count == 0 && (run.Name != "default" || !fixture.Words.ExpectCrash))
         {
-            throw new NamedVariantHasNoAdapterVisibleWordsException(
+            throw new RunHasNoAdapterVisibleWordsException(
                 fixture.Id,
                 run.Name,
                 "no adapter-visible words remain after legacy guess filtering; set morpher.GuessRoots explicitly "
-                    + "if the variant is intended to include guessed-word rows"
+                    + "if the run is intended to include guessed-word rows"
             );
         }
 
@@ -122,5 +122,5 @@ public static class FixtureMaterializer
     }
 }
 
-internal sealed class NamedVariantHasNoAdapterVisibleWordsException(string fixtureId, string variantName, string reason)
-    : InvalidOperationException($"fixture '{fixtureId}' variant '{variantName}' {reason}.") { }
+internal sealed class RunHasNoAdapterVisibleWordsException(string fixtureId, string runName, string reason)
+    : InvalidOperationException($"fixture '{fixtureId}' run '{runName}' {reason}.") { }
