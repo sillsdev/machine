@@ -11,8 +11,8 @@ using System.Text.RegularExpressions;
 
 namespace SIL.Machine.Morphology.HermitCrab.Conformance;
 
-/// <summary>One <c>upstream:</c> entry of a words.yaml: an issue or pull request the fixture's expectations
-/// depend on.</summary>
+/// <summary>A whole-test-case <c>status.yaml</c> row as an upstream entry: an issue or pull request the test case's
+/// expectations depend on.</summary>
 public sealed record UpstreamEntry(string Ref, string Kind, string Head, string Affects, string Note)
 {
     public bool IsEngine => Affects == "engine";

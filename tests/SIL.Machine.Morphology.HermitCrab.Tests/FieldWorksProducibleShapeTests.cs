@@ -24,7 +24,7 @@ public sealed class FieldWorksProducibleShapeTests
     private static Dictionary<(string Kind, string Member), string> Table => LoadedTable.Value;
 
     // The 16 stress fixtures sit in the suite under stress/ and obey the same FieldWorks-producible rule.
-    private static List<Fixture> DiscoverProducible()
+    private static List<Fixture> DiscoverAllTestCases()
     {
         string root = ConformanceSuite.Root();
         var fixtures = Fixture.DiscoverAll(root);
@@ -33,9 +33,9 @@ public sealed class FieldWorksProducibleShapeTests
     }
 
     [Test]
-    public void FlaggedFixturesUseNoShapeHcLoaderCannotWrite()
+    public void NoTestCaseUsesAShapeHcLoaderCannotWrite()
     {
-        List<Fixture> fixtures = DiscoverProducible();
+        List<Fixture> fixtures = DiscoverAllTestCases();
         Assert.That(fixtures, Has.Count.GreaterThanOrEqualTo(25));
 
         // An open `affects: loader` upstream entry allows a fixture its never-written shapes until that FieldWorks
