@@ -8,7 +8,7 @@ using YamlDotNet.RepresentationModel;
 namespace SIL.Machine.Morphology.HermitCrab.Conformance;
 
 /// <summary>
-/// One row of the suite's <c>status.yaml</c>: a tracked departure from the reference (ADR 0007). A row without a
+/// One row of the suite's <c>status.yaml</c>: a tracked departure from the reference. A row without a
 /// <see cref="Word"/> concerns the whole test case, and its <see cref="Upstream"/> entry is what the runner and the
 /// FieldWorks-producible gate resolve. A row with a word records the intended answer the reference does not yet give.
 /// </summary>

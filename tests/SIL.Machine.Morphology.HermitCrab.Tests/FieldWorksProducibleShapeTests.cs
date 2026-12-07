@@ -8,7 +8,7 @@ namespace SIL.Machine.Morphology.HermitCrab;
 
 /// <summary>
 /// Every test case must not use a grammar shape HCLoader never
-/// writes (the suite carries only FieldWorks-producible grammars, ADR 0004). Most of the checks come from the
+/// writes (the suite carries only FieldWorks-producible grammars). Most of the checks come from the
 /// census table <c>conformance/fieldworks-writable-shapes.tsv</c>, which says per rule kind which DTD members
 /// HCLoader writes; <see cref="FieldWorksWritableShapes"/> reads it. The checks written here are the ones a
 /// table row cannot say: a <c>linear</c> stratum that holds rules or templates, and a partial stem entry
