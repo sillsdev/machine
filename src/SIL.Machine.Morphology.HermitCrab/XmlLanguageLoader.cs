@@ -47,7 +47,7 @@ namespace SIL.Machine.Morphology.HermitCrab
 
         public static Language Load(string configPath, Action<Exception, string> errorHandler)
         {
-            return Load(configPath, errorHandler, out _);
+            return Load(configPath, errorHandler, false, out _);
         }
 
         /// <summary>
@@ -65,7 +65,17 @@ namespace SIL.Machine.Morphology.HermitCrab
             out IReadOnlyList<XmlLoadWarning> warnings
         )
         {
-            var loader = new XmlLanguageLoader(configPath, errorHandler);
+            return Load(configPath, errorHandler, true, out warnings);
+        }
+
+        private static Language Load(
+            string configPath,
+            Action<Exception, string> errorHandler,
+            bool reportWarnings,
+            out IReadOnlyList<XmlLoadWarning> warnings
+        )
+        {
+            var loader = new XmlLanguageLoader(configPath, errorHandler, reportWarnings);
             Language language = loader.Load();
             warnings = loader._warnings;
             return language;
@@ -212,10 +222,14 @@ namespace SIL.Machine.Morphology.HermitCrab
         private readonly HashSet<string> _droppedNodeIds = new HashSet<string>();
         private int _dropCount;
 
-        private XmlLanguageLoader(string configPath, Action<Exception, string> errorHandler)
+        // A caller that does not take the warnings gets an unsegmentable shape as an error, so strict mode still stops.
+        private readonly bool _reportWarnings;
+
+        private XmlLanguageLoader(string configPath, Action<Exception, string> errorHandler, bool reportWarnings)
         {
             _configPath = configPath;
             _errorHandler = errorHandler;
+            _reportWarnings = reportWarnings;
 
             _tables = new Dictionary<string, CharacterDefinitionTable>();
             _charDefs = new Dictionary<string, CharacterDefinition>();
@@ -497,10 +511,12 @@ namespace SIL.Machine.Morphology.HermitCrab
                 try
                 {
                     RootAllomorph allomorph = LoadRootAllomorph(alloElem, table);
+                    if (allomorph == null)
+                        continue;
                     entry.Allomorphs.Add(allomorph);
                     _allomorphs[(string)alloElem.Attribute("id")] = allomorph;
                 }
-                catch (InvalidShapeException ise)
+                catch (InvalidShapeException ise) when (_reportWarnings)
                 {
                     WarnUnsegmentable("Allomorph", (string)alloElem.Attribute("id"), ise);
                 }
@@ -528,7 +544,16 @@ namespace SIL.Machine.Morphology.HermitCrab
             var shapeStr = (string)alloElem.Element("PhoneticShape");
             Segments segments = new Segments(table, shapeStr, true);
             if (segments.Shape.All(n => n.Type() == HCFeatureSystem.Boundary))
-                throw new InvalidShapeException(shapeStr, 0);
+            {
+                if (!_reportWarnings)
+                    throw new InvalidShapeException(shapeStr, 0);
+                Warn(
+                    "Allomorph",
+                    (string)alloElem.Attribute("id"),
+                    $"dropped because its shape \"{shapeStr}\" contains only boundary markers"
+                );
+                return null;
+            }
             var allomorph = new RootAllomorph(segments) { IsBound = (bool?)alloElem.Attribute("isBound") ?? false };
 
             allomorph.Environments.AddRange(
@@ -740,14 +765,14 @@ namespace SIL.Machine.Morphology.HermitCrab
             return null;
         }
 
-        // Mirrors FieldWorks HCLoader.LoadLexEntry / LoadAffixProcessAllomorphs, which catch InvalidShapeException,
-        // log it and leave that one allomorph out. The error handler is not told: HCLoader never rethrows it.
+        // Like FieldWorks HCLoader, which logs an InvalidShapeException and leaves that one allomorph out without
+        // calling an error handler.
         private void WarnUnsegmentable(string kind, string id, InvalidShapeException ise)
         {
             Warn(
                 kind,
                 id,
-                $"dropped because its shape \"{ise.String}\" cannot be segmented at position {ise.Position}"
+                $"dropped because phonetic shape \"{ise.String}\" in it cannot be segmented at position {ise.Position}"
             );
         }
 
@@ -1099,7 +1124,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                     affixProcessRule.Allomorphs.Add(allomorph);
                     _allomorphs[(string)subruleElem.Attribute("id")] = allomorph;
                 }
-                catch (InvalidShapeException ise)
+                catch (InvalidShapeException ise) when (_reportWarnings)
                 {
                     WarnUnsegmentable("AffixProcessAllomorph", (string)subruleElem.Attribute("id"), ise);
                 }
@@ -1175,7 +1200,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                     realRule.Allomorphs.Add(allomorph);
                     _allomorphs[(string)subruleElem.Attribute("id")] = allomorph;
                 }
-                catch (InvalidShapeException ise)
+                catch (InvalidShapeException ise) when (_reportWarnings)
                 {
                     WarnUnsegmentable("AffixProcessAllomorph", (string)subruleElem.Attribute("id"), ise);
                 }
@@ -1214,9 +1239,8 @@ namespace SIL.Machine.Morphology.HermitCrab
             );
             if (droppedRequired)
             {
-                // Mirrors HCLoader.GetValidEnvironments (FieldWorks): when any environment of an affix allomorph is
-                // invalid, a blank environment is yielded beside the valid ones, so the allomorph also applies anywhere.
-                // An allomorph that applies anywhere already contains whatever the valid environments allow.
+                // Like HCLoader.GetValidEnvironments, a dropped required environment leaves the allomorph applying
+                // anywhere, which already covers the valid environments.
                 Warn(
                     "AffixProcessAllomorph",
                     (string)msubruleElem.Attribute("id"),
