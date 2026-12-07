@@ -1,3 +1,4 @@
+using System;
 using SIL.Machine.Annotations;
 using SIL.Machine.FeatureModel;
 using SIL.Machine.Matching;
@@ -8,13 +9,26 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
     {
         private readonly Pattern<Word, ShapeNode> _analysisRhs;
         private readonly int _targetCount;
-        private readonly bool _iterative;
+        private readonly Func<bool> _unapplyWithStar;
 
         public NarrowAnalysisRewriteRuleSpec(
             MatcherSettings<ShapeNode> matcherSettings,
             Pattern<Word, ShapeNode> lhs,
             RewriteSubrule subrule,
             bool removeRedundantDeletionUnapplications
+        )
+            : this(matcherSettings, lhs, subrule, removeRedundantDeletionUnapplications, null) { }
+
+        /// <summary>
+        /// When <paramref name="unapplyWithStar"/> returns true for a one-segment deletion, each segment put back is
+        /// a star: it stands for any number of deleted copies at that place.
+        /// </summary>
+        public NarrowAnalysisRewriteRuleSpec(
+            MatcherSettings<ShapeNode> matcherSettings,
+            Pattern<Word, ShapeNode> lhs,
+            RewriteSubrule subrule,
+            bool removeRedundantDeletionUnapplications,
+            Func<bool> unapplyWithStar
         )
             : base(
                 subrule.Rhs.IsEmpty,
@@ -23,7 +37,8 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
         {
             _analysisRhs = lhs;
             _targetCount = subrule.Rhs.Children.Count;
-            _iterative = subrule.Rhs.IsEmpty && lhs.Children.Count == 1 && removeRedundantDeletionUnapplications;
+            if (subrule.Rhs.IsEmpty && lhs.Children.Count == 1)
+                _unapplyWithStar = unapplyWithStar;
 
             if (subrule.Rhs.IsEmpty)
             {
@@ -59,6 +74,7 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
 
         private void Unapply(Match<Word, ShapeNode> targetMatch, Range<ShapeNode> range, VariableBindings varBindings)
         {
+            bool star = _unapplyWithStar != null && _unapplyWithStar();
             ShapeNode curNode = IsTargetEmpty ? range.Start : range.End;
             ShapeNode targetNode = GetTargetNode(targetMatch, 0);
             int targetPos = 0;
@@ -90,8 +106,7 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
                 {
                     // Add an optional node for fs.
                     curNode = targetMatch.Input.Shape.AddAfter(curNode, fs, true);
-                    // A one-segment deletion may have removed any number of copies at this place.
-                    curNode.Annotation.Iterative = _iterative;
+                    curNode.Annotation.Iterative = star;
                     zipper = false;
                 }
             }

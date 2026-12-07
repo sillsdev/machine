@@ -16,6 +16,7 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
         {
             Normal,
             Deletion,
+            SegmentDeletion,
             SelfOpaquing,
         }
 
@@ -39,7 +40,8 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
             };
 
             _rules = new List<Tuple<ReapplyType, PhonologicalPatternRule>>();
-            bool removeRedundantDeletionUnapplications = _morpher.RemoveRedundantDeletionUnapplications;
+            bool removeRedundantDeletionUnapplications =
+                _morpher.RemoveRedundantDeletionUnapplications && _rule.Subrules.Count == 1;
             foreach (RewriteSubrule sr in _rule.Subrules)
             {
                 IPhonologicalPatternRuleSpec ruleSpec = null;
@@ -76,13 +78,13 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
                         settings,
                         _rule.Lhs,
                         sr,
-                        removeRedundantDeletionUnapplications
+                        removeRedundantDeletionUnapplications,
+                        () => _morpher.UnapplyDeletionsWithStar
                     );
                     mode = RewriteApplicationMode.Simultaneous;
-                    // A one-segment deletion is unapplied with a star, so one pass puts back any number of copies.
                     reapplyType =
-                        sr.Rhs.IsEmpty && _rule.Lhs.Children.Count == 1 && removeRedundantDeletionUnapplications
-                            ? ReapplyType.Normal
+                        sr.Rhs.IsEmpty && _rule.Lhs.Children.Count == 1
+                            ? ReapplyType.SegmentDeletion
                             : ReapplyType.Deletion;
                 }
                 else if (_rule.Lhs.Children.Count == 0)
@@ -161,6 +163,14 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
                             if (sr.Item2.Apply(input).Any())
                                 srApplied = true;
                         }
+                        break;
+
+                    case ReapplyType.SegmentDeletion:
+                        // A star puts back any number of copies in one pass.
+                        if (!_morpher.UnapplyDeletionsWithStar)
+                            goto case ReapplyType.Deletion;
+                        if (sr.Item2.Apply(input).Any())
+                            srApplied = true;
                         break;
 
                     case ReapplyType.Deletion:
