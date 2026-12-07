@@ -448,7 +448,7 @@ public static class Runner
                     {
                         materialized.Add(FixtureMaterializer.Materialize(fixture, run));
                     }
-                    catch (NamedVariantHasNoAdapterVisibleWordsException ex)
+                    catch (RunHasNoAdapterVisibleWordsException ex)
                     {
                         report.Results.Add(
                             new FixtureResult

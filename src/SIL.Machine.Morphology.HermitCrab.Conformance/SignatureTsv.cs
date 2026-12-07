@@ -66,10 +66,27 @@ public static class SignatureTsv
     public static List<string> SplitComparableSignature(string signature) =>
         SplitSignature(signature).Select(CanonicalizeBracketClasses).OrderBy(s => s, StringComparer.Ordinal).ToList();
 
-    /// <summary>One signature entry with the members of every bracketed class sorted.</summary>
+    /// <summary>One signature entry with the members of every bracketed class sorted. A member is one character
+    /// or one parenthesized group, as HermitCrab wraps every representation longer than one character.</summary>
     public static string CanonicalizeBracketClasses(string entry) =>
         BracketClass.Replace(
             entry,
-            m => "[" + m.Groups[1].Value + new string(m.Groups[2].Value.OrderBy(c => c).ToArray()) + "]"
+            m =>
+                "["
+                + m.Groups[1].Value
+                + string.Concat(ClassMembers(m.Groups[2].Value).OrderBy(s => s, StringComparer.Ordinal))
+                + "]"
         );
+
+    private static IEnumerable<string> ClassMembers(string body)
+    {
+        int i = 0;
+        while (i < body.Length)
+        {
+            int close = body[i] == '(' ? body.IndexOf(')', i + 1) : -1;
+            int end = close >= 0 ? close + 1 : i + 1;
+            yield return body[i..end];
+            i = end;
+        }
+    }
 }

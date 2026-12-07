@@ -64,6 +64,14 @@ public sealed class ConformanceHarnessTests
         Assert.That(diff.AllPassed, Is.False);
     }
 
+    [TestCase("|b[(ts)a]t", "|b[a(ts)]t", true)]
+    [TestCase("|b[(ts)a]t", "|b[(as)t]t", false)]
+    [TestCase("|b[(á)e]t", "|b[a(é)]t", false)]
+    public void Diff_MultiCharacterClassMembersCompareWhole(string expected, string actual, bool passes)
+    {
+        Assert.That(Diff.Compare(OneRow(expected), OneRow(actual)).AllPassed, Is.EqualTo(passes));
+    }
+
     [Test]
     public void Diff_NegatedClassMembersInDifferentOrder_PassesButNegationStillMatters()
     {
@@ -204,6 +212,19 @@ public sealed class ConformanceHarnessTests
         FixtureResult crashResult = report.Results.Single(result => result.FixtureId == crash.Id);
         Assert.That(crashResult.Outcome, Is.EqualTo(FixtureOutcome.Failed), crashResult.Reason);
         Assert.That(crashResult.Reason, Does.Contain(ordinary.Id));
+    }
+
+    [Test]
+    public void FixtureMaterializer_DefaultRunWithOnlyGuessedWords_Throws()
+    {
+        var words = new WordsYaml();
+        var word = new WordEntry { Word = "bat" };
+        word.Parses.Add(new ParseEntry { Signature = "BAT|bat", Guess = true });
+        words.Words.Add(word);
+        var fixture = new Fixture("edge-cases/guessed", Path.GetTempPath(), words);
+
+        var ex = Assert.Catch<InvalidOperationException>(() => FixtureMaterializer.Materialize(fixture))!;
+        Assert.That(ex.Message, Does.Contain("run 'default'"));
     }
 
     [Test]
