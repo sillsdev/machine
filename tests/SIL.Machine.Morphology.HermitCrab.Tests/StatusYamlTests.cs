@@ -102,6 +102,45 @@ public sealed class StatusYamlTests
     }
 
     [Test]
+    public void AWordRowIsAnExceptionButNotAnUpstreamEntry()
+    {
+        string root = MiniSuite(Row("    word: k\n    intended: R0\n"));
+        try
+        {
+            Fixture fixture = Fixture.DiscoverAll(root).Single();
+            Assert.That(fixture.Words.Exceptions.Single().Word, Is.EqualTo("k"));
+            Assert.That(fixture.Words.Upstream, Is.Empty);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Test]
+    public void DuplicateRowsAndAnIssueWithAHeadAreErrors()
+    {
+        string duplicate = Row() + Row().Replace("version: 1\nexceptions:\n", "");
+        string root = MiniSuite(duplicate);
+        try
+        {
+            Assert.That(
+                () => StatusYamlLoader.LoadIfPresent(root),
+                Throws.TypeOf<WordsYamlException>().With.Message.Contain("duplicate exception")
+            );
+            File.WriteAllText(Path.Combine(root, "status.yaml"), Row().Replace("ref_type: pr", "ref_type: issue"));
+            Assert.That(
+                () => StatusYamlLoader.LoadIfPresent(root),
+                Throws.TypeOf<WordsYamlException>().With.Message.Contain("only a pr has a 'head'")
+            );
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Test]
     public void UnknownKeysAndBadKindsAreErrors()
     {
         string root = MiniSuite(Row("    surprise: 1\n"));

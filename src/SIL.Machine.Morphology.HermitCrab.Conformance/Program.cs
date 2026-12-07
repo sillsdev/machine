@@ -86,7 +86,7 @@ internal class Program
         }
         catch (WordsYamlException ex)
         {
-            Console.Error.WriteLine($"words.yaml error: {ex.Message}");
+            Console.Error.WriteLine($"fixture error: {ex.Message}");
             return 2;
         }
         Console.WriteLine($"discovered {fixtures.Count} fixture(s) under '{fixturesRoot}'");
@@ -228,7 +228,7 @@ internal class Program
             return 2;
         }
 
-        // Validate every fixture before generating, so a rejected one is named.
+        // Validate every grammar before checking the manifest's invariants, so a rejected one is named.
         foreach (ManifestFixture fixture in corpus.Fixtures)
         {
             IReadOnlyList<string> messages;
