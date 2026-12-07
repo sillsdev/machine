@@ -11,7 +11,8 @@ using System.Text.RegularExpressions;
 
 namespace SIL.Machine.Morphology.HermitCrab.Conformance;
 
-/// <summary>One <c>upstream:</c> entry of a words.yaml: an issue or pull request the fixture's expectations depend on.</summary>
+/// <summary>One <c>upstream:</c> entry of a words.yaml: an issue or pull request the fixture's expectations
+/// depend on.</summary>
 public sealed record UpstreamEntry(string Ref, string Kind, string Head, string Affects, string Note)
 {
     public bool IsEngine => Affects == "engine";
@@ -41,13 +42,13 @@ public enum UpstreamState
 public sealed record ProcessResult(int ExitCode, string Output, string Error);
 
 /// <summary>
-/// Resolves a fixture's <c>upstream</c> entries (the suite's PROTOCOL.md section 12; the suite's
-/// <c>scripts/upstream.py</c> is the reference, and this mirrors it). Git ancestry decides first and needs no
-/// network; <c>gh</c> is asked only when git cannot decide; Jira is asked only when JIRA_URL and a token are in the
-/// environment. Any failure of a tool or the network yields <see cref="UpstreamState.Pending"/> with a reason, never
-/// an exception, so a run is never failed by being offline.
+/// Resolves a fixture's <c>upstream</c> entries. Git ancestry decides first and needs no network; <c>gh</c> is
+/// asked only when git cannot decide; Jira is asked only when JIRA_URL and a token are in the environment. Any
+/// failure of a tool or the network yields <see cref="UpstreamState.Pending"/> with a reason, never an exception, so
+/// a run is never failed by being offline.
 /// </summary>
-/// <param name="checkout">The machine checkout the runner was built from, or null when unknown (git cannot decide).</param>
+/// <param name="checkout">The machine checkout the runner was built from, or null when unknown (git cannot
+/// decide).</param>
 /// <param name="run">Runs argv (no shell) and returns its result; may throw when the tool is missing.</param>
 /// <param name="getEnv">Environment lookup.</param>
 /// <param name="jiraGet">GET a Jira URL with an Authorization header value, returning the body.</param>
@@ -77,9 +78,8 @@ public sealed class UpstreamResolver(
         string? checkout = Environment.GetEnvironmentVariable(CheckoutEnvironmentVariable);
         if (string.IsNullOrWhiteSpace(checkout))
         {
-            // Set HC_MACHINE_CHECKOUT when the runner is copied elsewhere: discovery can find a different tree, in which
-            // case a head it lacks resolves to pending (skip), never satisfied. HEAD may also differ from the compiled
-            // binary after a stale build.
+            // Set HC_MACHINE_CHECKOUT when the runner is copied elsewhere: discovery may find another tree, and a
+            // head it lacks resolves to pending (skip), never satisfied. HEAD may also not match a stale build.
             for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
             {
                 string dotGit = Path.Combine(dir.FullName, ".git");
@@ -203,7 +203,8 @@ public sealed class UpstreamResolver(
             ? value.GetString()
             : null;
 
-    /// <summary>True or false when the checkout's HEAD does or does not contain <paramref name="sha"/>; null when git cannot say.</summary>
+    /// <summary>True or false when the checkout's HEAD does or does not contain <paramref name="sha"/>; null when
+    /// git cannot say.</summary>
     private bool? Contains(string sha)
     {
         if (checkout == null)

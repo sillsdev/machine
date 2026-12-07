@@ -36,7 +36,8 @@ public sealed class UpstreamResolverTests
         ProcessStartInfo info = ChildProcessEnvironment.CreateStartInfo("git");
         info.RedirectStandardOutput = true;
         info.WorkingDirectory = _repo;
-        foreach (string arg in new[] { "-c", "user.name=t", "-c", "user.email=t@t" }.Concat(args))
+        string[] identity = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"];
+        foreach (string arg in identity.Concat(args))
             info.ArgumentList.Add(arg);
         using Process process = Process.Start(info)!;
         string output = process.StandardOutput.ReadToEnd().Trim();
