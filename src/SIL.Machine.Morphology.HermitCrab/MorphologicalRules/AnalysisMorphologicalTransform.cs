@@ -58,9 +58,10 @@ namespace SIL.Machine.Morphology.HermitCrab.MorphologicalRules
         /// Synthesis writes every copy of a part from the same input, and anything that later changes one
         /// copy is unapplied before this rule, so copies proven to disagree segment by segment cannot lead
         /// to a valid analysis. An optional segment (an unapplied deletion) stands for any number of segments
-        /// it unifies with, because <see cref="Morpher.DeletionReapplications"/> can restore fewer segments
-        /// than were deleted, so copies disagree only if no such choice lines them up. A part the rule
-        /// modifies, or a copy with an optional node that is not a segment, is never reported as disagreeing.
+        /// it unifies with, because it may be a star, and without one <see cref="Morpher.DeletionReapplications"/>
+        /// can restore fewer segments than were deleted, so copies disagree only if no such choice lines them up.
+        /// A part the rule modifies, or a copy with an optional node that is not a segment, is never reported
+        /// as disagreeing.
         /// </summary>
         internal bool HasDisagreeingCopies(Match<Word, ShapeNode> match)
         {

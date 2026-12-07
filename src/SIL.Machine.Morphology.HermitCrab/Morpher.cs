@@ -100,9 +100,12 @@ namespace SIL.Machine.Morphology.HermitCrab
         }
 
         /// <summary>
-        /// Gets or sets the number of times deletions are reapplied.
+        /// Gets or sets the number of times deletions are reapplied. Above 1, a deletion of one segment is unapplied
+        /// once with a star (any number of copies at each place) and this limit applies only to longer deletions.
         /// </summary>
         public int DeletionReapplications { get; set; }
+
+        internal bool UnapplyDeletionsWithStar => DeletionReapplications > 1;
 
         /// <summary>
         /// Should we remove redundant deletion applications?
