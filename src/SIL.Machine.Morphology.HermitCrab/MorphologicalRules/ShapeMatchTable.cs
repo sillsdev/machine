@@ -10,9 +10,10 @@ namespace SIL.Machine.Morphology.HermitCrab.MorphologicalRules
     /// <summary>
     /// What each affix or realizational rule allomorph gives on each shape one <see cref="Morpher.ParseWord(string)"/>
     /// reaches. Matching an allomorph's pattern reads the input's <see cref="Shape"/> and nothing else, so the
-    /// output shapes are a function of (rule, allomorph, shape) and are computed once per parse, by whichever thread reaches a key first; every caller still
-    /// runs its own per-path gates and builds its own output words. An empty row records "no match". Compounding
-    /// rules are not stored here: their match also reads the non-head root.
+    /// output shapes are a function of (rule, allomorph, shape) and are computed once per parse, by whichever
+    /// thread reaches a key first; every caller still runs its own per-path gates and builds its own output words.
+    /// An empty row records "no match". Compounding rules are not stored here: their match also reads the
+    /// non-head root.
     /// </summary>
     internal sealed class ShapeMatchTable
     {
@@ -82,12 +83,12 @@ namespace SIL.Machine.Morphology.HermitCrab.MorphologicalRules
             return shapes.Select(shape => input.CloneWithShape(shape)).ToList();
         }
 
+        public int RowCount => _rows.Count;
+
         /// <summary>
         /// Drops every stored row. Words clone the table's reference, so a parse clears it once its analysis is done
         /// to keep the returned words from holding the rows.
         /// </summary>
-        public int RowCount => _rows.Count;
-
         public void Clear() => _rows.Clear();
 
         private static List<Word> Compute(
