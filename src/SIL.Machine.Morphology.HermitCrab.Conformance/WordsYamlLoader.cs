@@ -33,7 +33,6 @@ public static class WordsYamlLoader
         "variants",
     };
 
-    // The keys of one generated_no_parse rule (the suite's PROTOCOL.md section 13).
     private static readonly HashSet<string> GeneratedNoParseKeys = new(StringComparer.Ordinal)
     {
         "alphabet",
@@ -190,7 +189,13 @@ public static class WordsYamlLoader
             doc.Words.Add(ParseWord(wordNode, path));
 
         if (map.TryGetValue("generated_no_parse", out YamlNode generatedNode))
+        {
+            // A variant must repeat the default word list, and the suite does not say whether that list includes the
+            // generated words, so the combination is refused rather than guessed.
+            if (map.ContainsKey("variants"))
+                throw new WordsYamlException(path, "front matter: generated_no_parse cannot be combined with variants");
             ExpandGeneratedNoParse(generatedNode, doc, path);
+        }
 
         if (map.TryGetValue("variants", out YamlNode variantsNode))
             ParseVariants(variantsNode, doc, path);
@@ -209,9 +214,9 @@ public static class WordsYamlLoader
     }
 
     /// <summary>
-    /// Appends the no-parse words a <c>generated_no_parse</c> rule list expands to, exactly as the suite's
-    /// <c>scripts/suite.py expand</c> does (PROTOCOL.md section 13): rules in file order, lengths ascending, the
-    /// alphabet's order within a length with its first entry varying slowest. A word already listed, or produced
+    /// Appends the no-parse words a <c>generated_no_parse</c> rule list expands to, the same multiset the suite's
+    /// own expansion produces: rules in file order, lengths ascending, the alphabet's order within a length with
+    /// its first entry varying slowest. A word already listed, or produced
     /// by an earlier rule, is skipped. Every generated word is an <c>expect_fail</c> word carrying the rule's note.
     /// </summary>
     private static void ExpandGeneratedNoParse(YamlNode node, WordsYaml doc, string path)

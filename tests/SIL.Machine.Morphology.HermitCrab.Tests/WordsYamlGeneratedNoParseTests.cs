@@ -82,6 +82,16 @@ public sealed class WordsYamlGeneratedNoParseTests
         "generated_no_parse:\n  - alphabet: [a, b]\n    min_length: 4000000\n    max_length: 4000001\n    note: n\n",
         "100000"
     )]
+    [TestCase("generated_no_parse: []\n", "non-empty sequence")]
+    [TestCase("generated_no_parse: x\n", "non-empty sequence")]
+    [TestCase("generated_no_parse:\n  - x\n", "must be a mapping")]
+    [TestCase("generated_no_parse:\n  - max_length: 2\n    note: n\n", "alphabet")]
+    [TestCase("generated_no_parse:\n  - alphabet: []\n    max_length: 2\n    note: n\n", "alphabet")]
+    [TestCase(
+        "generated_no_parse:\n  - alphabet: [a]\n    max_length: 1\n    note: n\n"
+            + "variants:\n  - name: v\n    morpher: {}\n    words: []\n",
+        "cannot be combined with variants"
+    )]
     public void ABadRuleIsRefused(string frontMatter, string expected)
     {
         var ex = Assert.Throws<WordsYamlException>(() => Load(frontMatter));
