@@ -10,6 +10,7 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
         private readonly Pattern<Word, ShapeNode> _analysisRhs;
         private readonly int _targetCount;
         private readonly Func<bool> _unapplyWithStar;
+        private readonly int _starsPerPlace;
 
         public NarrowAnalysisRewriteRuleSpec(
             MatcherSettings<ShapeNode> matcherSettings,
@@ -17,18 +18,20 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
             RewriteSubrule subrule,
             bool removeRedundantDeletionUnapplications
         )
-            : this(matcherSettings, lhs, subrule, removeRedundantDeletionUnapplications, null) { }
+            : this(matcherSettings, lhs, subrule, removeRedundantDeletionUnapplications, null, 1) { }
 
         /// <summary>
         /// When <paramref name="unapplyWithStar"/> returns true for a one-segment deletion, each segment put back is
-        /// a star: it stands for any number of deleted copies at that place.
+        /// a star: it stands for any number of deleted copies at that place. A place gets at most
+        /// <paramref name="starsPerPlace"/> equal stars; a morphological rule matches each star at most once.
         /// </summary>
         public NarrowAnalysisRewriteRuleSpec(
             MatcherSettings<ShapeNode> matcherSettings,
             Pattern<Word, ShapeNode> lhs,
             RewriteSubrule subrule,
             bool removeRedundantDeletionUnapplications,
-            Func<bool> unapplyWithStar
+            Func<bool> unapplyWithStar,
+            int starsPerPlace
         )
             : base(
                 subrule.Rhs.IsEmpty,
@@ -39,6 +42,7 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
             _targetCount = subrule.Rhs.Children.Count;
             if (subrule.Rhs.IsEmpty && lhs.Children.Count == 1)
                 _unapplyWithStar = unapplyWithStar;
+            _starsPerPlace = starsPerPlace;
 
             if (subrule.Rhs.IsEmpty)
             {
@@ -80,6 +84,16 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
                 && node.Annotation.FeatureStruct.ValueEquals(fs);
         }
 
+        private static int StarsAround(ShapeNode curNode, FeatureStruct fs)
+        {
+            int count = 0;
+            for (ShapeNode node = curNode; IsStarFor(node, fs); node = node.Prev)
+                count++;
+            for (ShapeNode node = curNode.Next; IsStarFor(node, fs); node = node.Next)
+                count++;
+            return count;
+        }
+
         private void Unapply(Match<Word, ShapeNode> targetMatch, Range<ShapeNode> range, VariableBindings varBindings)
         {
             bool star = _unapplyWithStar != null && _unapplyWithStar();
@@ -110,9 +124,9 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
                     targetPos++;
                     targetNode = GetTargetNode(targetMatch, targetPos);
                 }
-                else if (star && (IsStarFor(curNode, fs) || IsStarFor(curNode.Next, fs)))
+                else if (star && StarsAround(curNode, fs) >= _starsPerPlace)
                 {
-                    // A later pass adds nothing next to an equal star, which already stands for any number of copies.
+                    // Equal stars already stand for any number of copies, and for as many as affixes may claim here.
                     zipper = false;
                 }
                 else
