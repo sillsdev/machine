@@ -125,8 +125,9 @@ namespace SIL.Machine.Matching
         }
 
         /// <summary>
-        /// Whether an optional iterative input annotation may match more than one pattern node (default true);
-        /// when false it matches at most one, like any optional annotation.
+        /// Whether an optional iterative input annotation may match more than one pattern node (default true),
+        /// whether or not it is the last annotation; each group that matches it captures it. When false it matches
+        /// at most one, like any optional annotation.
         /// </summary>
         public bool RepeatIterativeAnnotations
         {

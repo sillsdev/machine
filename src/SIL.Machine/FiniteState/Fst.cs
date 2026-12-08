@@ -238,8 +238,9 @@ namespace SIL.Machine.FiniteState
         }
 
         /// <summary>
-        /// Whether an optional iterative input annotation may be consumed more than once (default true); when
-        /// false it is consumed at most once, like any optional annotation.
+        /// Whether an optional iterative input annotation may be consumed more than once (default true), whether or
+        /// not it is the last annotation; each group that consumes it captures it. When false it is consumed at most
+        /// once, like any optional annotation.
         /// </summary>
         public bool RepeatIterativeAnnotations
         {

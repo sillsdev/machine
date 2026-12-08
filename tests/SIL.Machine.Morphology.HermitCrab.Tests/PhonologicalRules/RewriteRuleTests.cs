@@ -2133,6 +2133,79 @@ public class RewriteRuleTests : HermitCrabTestBase
         Assert.That(glosses, Is.EquivalentTo(new[] { "RIPTT" }));
     }
 
+    // CC -> dd then d -> 0 makes "pa" from pa, pad and patt, so both targets of the voicing must take the one d star.
+    // patd and pat surface as "pat".
+    [TestCase(Direction.LeftToRight)]
+    [TestCase(Direction.RightToLeft)]
+    public void DeletionStar_FeatureChangeWithTwoTargetsOnOneStar(Direction direction)
+    {
+        FeatureStruct voiceless = FeatureStruct
+            .New(Language.PhonologicalFeatureSystem)
+            .Symbol(HCFeatureSystem.Segment)
+            .Symbol("cons+")
+            .Symbol("vd-")
+            .Value;
+        FeatureStruct voiced = FeatureStruct
+            .New(Language.PhonologicalFeatureSystem)
+            .Symbol(HCFeatureSystem.Segment)
+            .Symbol("vd+")
+            .Value;
+        var voicing = new RewriteRule
+        {
+            Name = "voicing",
+            Direction = direction,
+            Lhs = Pattern<Word, ShapeNode>.New().Annotation(voiceless).Annotation(voiceless).Value,
+        };
+        voicing.Subrules.Add(
+            new RewriteSubrule { Rhs = Pattern<Word, ShapeNode>.New().Annotation(voiced).Annotation(voiced).Value }
+        );
+        Morphophonemic.PhonologicalRules.Add(voicing);
+        AddDeleteDRule();
+
+        IEnumerable<string> glosses = ParseGlosses(
+            "pa",
+            ("RPA", "pa"),
+            ("RPAD", "pad"),
+            ("RPATT", "patt"),
+            ("RPATD", "patd"),
+            ("RPAT", "pat")
+        );
+        Assert.That(glosses, Is.EquivalentTo(new[] { "RPA", "RPAD", "RPATT" }));
+    }
+
+    // Swapping two consonants then d -> 0 makes "pa" from padd; both switch groups take the one d star.
+    [Test]
+    public void DeletionStar_MetathesisOfTwoGroupsOnOneStar()
+    {
+        var swap = new MetathesisRule
+        {
+            Name = "swap",
+            Pattern = Pattern<Word, ShapeNode>
+                .New()
+                .Group("1", group => group.Annotation(Consonant))
+                .Group("2", group => group.Annotation(Consonant))
+                .Value,
+            LeftSwitchName = "2",
+            RightSwitchName = "1",
+        };
+        Morphophonemic.PhonologicalRules.Add(swap);
+        AddDeleteDRule();
+
+        IEnumerable<string> glosses = ParseGlosses("pa", ("RPADD", "padd"), ("RPAT", "pat"));
+        Assert.That(glosses, Is.EquivalentTo(new[] { "RPADD" }));
+    }
+
+    private void AddDeleteDRule()
+    {
+        var delD = new RewriteRule
+        {
+            Name = "delD",
+            Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "d")).Value,
+        };
+        delD.Subrules.Add(new RewriteSubrule());
+        Morphophonemic.PhonologicalRules.Add(delD);
+    }
+
     // A suffix inserts t, so a place gets two t stars: the suffix takes one and the root keeps the other for any
     // number of t's, so pat-t and patt-t are readings of "pa".
     [Test]
