@@ -1974,7 +1974,7 @@ public class RewriteRuleTests : HermitCrabTestBase
     }
 
     // A suffix inserting a, u and i lets each rule leave two stars per place, so the gap between the b's gets
-    // (2 + 1)^3 - 1 = 26 stars, against 7 with one star per place and 1,024 optional segments without stars.
+    // (2 + 1)^3 - 1 = 26 stars, against 7 with one star and 1,024 optional segments with none.
     [Test]
     public void CascadedDeletionRules_TwoStarsPerPlace()
     {
@@ -2228,8 +2228,8 @@ public class RewriteRuleTests : HermitCrabTestBase
         }
     }
 
-    // Every t is deleted. Master stacks up to three optional t's at 1; from 2 on, a place holds at most two t stars
-    // because a suffix inserts t, so affixes can take two deleted t's there and a suffix -ttt is lost.
+    // Every t is deleted. At 1 a place stacks up to three optional t's; from 2 on it holds at most two t stars, so
+    // affixes can take two deleted t's there and a suffix -ttt is lost.
     [TestCase("tt", 1, ExpectedResult = true)]
     [TestCase("tt", 2, ExpectedResult = true)]
     [TestCase("tt", 3, ExpectedResult = true)]
