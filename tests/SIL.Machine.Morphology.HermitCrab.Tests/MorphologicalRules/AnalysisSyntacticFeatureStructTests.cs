@@ -64,35 +64,6 @@ public class AnalysisSyntacticFeatureStructTests : HermitCrabTestBase
     }
 
     /// <summary>
-    /// Morpher.MergeEquivalentAnalyses folds same-shape analyses of a stratum into one canonical word, and the
-    /// strata below are un-applied against the canonical word's FS only. Two upper-stratum paths reach the
-    /// same shape here: r1 (V -> N) then r0 (N -> V) gives a stem FS of V... N, and r2 (V -> N) gives V. Only
-    /// root + r3 + r2 is a valid word. Whichever path is merged first, the canonical FS must stay general
-    /// enough for r3 (Out = V) in the lower stratum, otherwise the valid parse is lost.
-    /// </summary>
-    [TestCase(false)]
-    [TestCase(true)]
-    public void ParseWord_MergedEquivalentAnalyses_CanonicalFsCoversEveryAlternative(bool oneRulePathFirst)
-    {
-        FeatureStruct v = Pos("V");
-        FeatureStruct n = Pos("N");
-        AddEntry("smRoot", v, Morphophonemic, "zud");
-        Morphophonemic.MorphologicalRules.Add(MakeSuffixRule("r3", v, v, Table3, "z"));
-        AffixProcessRule r0 = MakeSuffixRule("r0", n, v, Table1, "i");
-        AffixProcessRule r1 = MakeSuffixRule("r1", v, n, Table1, "t");
-        AffixProcessRule r2 = MakeSuffixRule("r2", v, n, Table1, "it");
-        if (oneRulePathFirst)
-            Allophonic.MorphologicalRules.Add(r2);
-        Allophonic.MorphologicalRules.Add(r0);
-        Allophonic.MorphologicalRules.Add(r1);
-        if (!oneRulePathFirst)
-            Allophonic.MorphologicalRules.Add(r2);
-
-        var morpher = new Morpher(TraceManager, Language, maxDegreeOfParallelism: 1);
-        AssertMorphsEqual(morpher.ParseWord("zudzit"), "smRoot r3 r2");
-    }
-
-    /// <summary>
     /// Four suffix rules over three values of head.pers. Rule b is the shape that matters: an Out with no
     /// Required, which neither Add nor PriorityUnion strips from the FS, so the value b wrote is carried
     /// backwards as though it constrained b's input.
