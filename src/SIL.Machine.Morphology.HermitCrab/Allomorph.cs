@@ -155,24 +155,6 @@ namespace SIL.Machine.Morphology.HermitCrab
             return true;
         }
 
-        internal bool CheckAnalysisEnvironments(Morpher morpher, Word word)
-        {
-            // If there is more than one character definition table, then word.Original is not safe.
-            if (
-                Environments.Count > 0
-                && morpher.Language.CharacterDefinitionTables.Count() < 2
-                && Environments.All(e => !e.IsAnalysisWordValid(word.Original))
-            )
-            {
-                if (morpher.TraceManager.IsTracing)
-                {
-                    morpher.TraceManager.Failed(morpher.Language, word, FailureReason.Environments, this, Environments);
-                }
-                return false;
-            }
-            return true;
-        }
-
         protected virtual bool CheckAllomorphConstraints(Morpher morpher, Allomorph allomorph, Word word)
         {
             return CheckCoOccurrenceRules(morpher, allomorph, word);

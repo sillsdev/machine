@@ -146,8 +146,6 @@ namespace SIL.Machine.Morphology.HermitCrab.MorphologicalRules
 
         private bool IsAnalysisWordValid(Word word, AffixProcessAllomorph allomorph)
         {
-            if (!allomorph.CheckAnalysisEnvironments(_morpher, word))
-                return false;
             if (!allomorph.CheckCoOccurrenceRules(_morpher, allomorph, word, true, allomorph))
                 return false;
             if (!word.CheckAnalysisCoOccurrenceRules(_morpher, allomorph))
