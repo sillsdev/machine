@@ -245,7 +245,7 @@ public static class Runner
         Morpher morpher;
         try
         {
-            Language language = XmlLanguageLoader.Load(fixture.GrammarPath);
+            Language language = XmlLanguageLoader.Load(fixture.GrammarPath, out _);
             morpher = ConformanceMorpherFactory.CreateTracing(language, run.Morpher);
         }
         catch (Exception ex)
