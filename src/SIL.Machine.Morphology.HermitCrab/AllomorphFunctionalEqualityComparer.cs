@@ -125,19 +125,6 @@ namespace SIL.Machine.Morphology.HermitCrab
             return CombineHashCodes(hashCode, rule.IsCliticRule.GetHashCode());
         }
 
-        private static bool StrataEqual(Stratum x, Stratum y)
-        {
-            return ReferenceEquals(x, y)
-                || (
-                    x != null
-                    && y != null
-                    && StringComparer.Ordinal.Equals(x.Name, y.Name)
-                    && x.Depth == y.Depth
-                    && x.MorphologicalRuleOrder == y.MorphologicalRuleOrder
-                    && StringComparer.Ordinal.Equals(x.CharacterDefinitionTable.Name, y.CharacterDefinitionTable.Name)
-                );
-        }
-
         private static int StratumHashCode(Stratum stratum)
         {
             if (stratum == null)
@@ -399,7 +386,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                 !StringComparer.Ordinal.Equals(x.Category, y.Category)
                 || x.IsPartial != y.IsPartial
                 || x.MorphemeType != y.MorphemeType
-                || !StrataEqual(x.Stratum, y.Stratum)
+                || x.Stratum != y.Stratum
                 || !PropertiesEqual(x.Properties, y.Properties)
                 || !MorphemeCoOccurrenceRulesEqual(x.MorphemeCoOccurrenceRules, y.MorphemeCoOccurrenceRules)
             )

@@ -247,38 +247,50 @@ public class FunctionalEqualityComparerTests : HermitCrabTestBase
             AffixProcessRule right = new();
             switch (propertyName)
             {
-                case "Name":
-                    right.Name = "different";
-                    break;
-                case "IsTemplateRule":
-                    right.IsTemplateRule = true;
+                case "Blockable":
+                    right.Blockable = false;
                     break;
                 case "IsCliticRule":
                     right.IsCliticRule = true;
                     break;
+                case "IsPartial":
+                    right.IsPartial = true;
+                    break;
+                case "IsTemplateRule":
+                    right.IsTemplateRule = true;
+                    break;
                 case "MaxApplicationCount":
                     right.MaxApplicationCount = 2;
                     break;
-                case "RequiredSyntacticFeatureStruct":
-                    right.RequiredSyntacticFeatureStruct = NewSyntacticFeatureStruct("N");
+                case "MorphemeCoOccurrenceRules":
+                    right.MorphemeCoOccurrenceRules.Add(
+                        new MorphemeCoOccurrenceRule(
+                            ConstraintType.Require,
+                            new[] { new LexEntry { Id = "different" } },
+                            MorphCoOccurrenceAdjacency.Anywhere
+                        )
+                    );
                     break;
-                case "OutSyntacticFeatureStruct":
-                    right.OutSyntacticFeatureStruct = NewSyntacticFeatureStruct("N");
-                    break;
-                case "RequiredStemName":
-                    right.RequiredStemName = NewStemName();
+                case "Name":
+                    right.Name = "different";
                     break;
                 case "ObligatorySyntacticFeatures":
                     right.ObligatorySyntacticFeatures.Add(Language.SyntacticFeatureSystem.GetFeature("foo"));
                     break;
-                case "Blockable":
-                    right.Blockable = false;
+                case "OutSyntacticFeatureStruct":
+                    right.OutSyntacticFeatureStruct = NewSyntacticFeatureStruct("N");
+                    break;
+                case "Properties":
+                    right.Properties["property"] = "value";
+                    break;
+                case "RequiredStemName":
+                    right.RequiredStemName = NewStemName();
+                    break;
+                case "RequiredSyntacticFeatureStruct":
+                    right.RequiredSyntacticFeatureStruct = NewSyntacticFeatureStruct("N");
                     break;
                 case "Stratum":
                     right.Stratum = new Stratum(new CharacterDefinitionTable()) { Name = "different" };
-                    break;
-                case "IsPartial":
-                    right.IsPartial = true;
                     break;
                 default:
                     Assert.Fail($"No morpheme variant is defined for {propertyName}.");
@@ -292,14 +304,38 @@ public class FunctionalEqualityComparerTests : HermitCrabTestBase
         RealizationalAffixProcessRule rightRealizational = new();
         switch (propertyName)
         {
-            case "RequiredSyntacticFeatureStruct":
-                rightRealizational.RequiredSyntacticFeatureStruct = NewSyntacticFeatureStruct("N");
+            case "Blockable":
+                rightRealizational.Blockable = false;
+                break;
+            case "IsCliticRule":
+                rightRealizational.IsCliticRule = true;
+                break;
+            case "IsPartial":
+                rightRealizational.IsPartial = true;
+                break;
+            case "IsTemplateRule":
+                rightRealizational.IsTemplateRule = true;
+                break;
+            case "MorphemeCoOccurrenceRules":
+                rightRealizational.MorphemeCoOccurrenceRules.Add(
+                    new MorphemeCoOccurrenceRule(
+                        ConstraintType.Require,
+                        new[] { new LexEntry { Id = "different" } },
+                        MorphCoOccurrenceAdjacency.Anywhere
+                    )
+                );
+                break;
+            case "Properties":
+                rightRealizational.Properties["property"] = "value";
                 break;
             case "RealizationalFeatureStruct":
                 rightRealizational.RealizationalFeatureStruct = NewSyntacticFeatureStruct("N");
                 break;
-            case "Blockable":
-                rightRealizational.Blockable = false;
+            case "RequiredSyntacticFeatureStruct":
+                rightRealizational.RequiredSyntacticFeatureStruct = NewSyntacticFeatureStruct("N");
+                break;
+            case "Stratum":
+                rightRealizational.Stratum = new Stratum(new CharacterDefinitionTable()) { Name = "different" };
                 break;
             default:
                 Assert.Fail($"No morpheme variant is defined for {propertyName}.");
