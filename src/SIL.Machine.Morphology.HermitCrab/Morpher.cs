@@ -150,11 +150,7 @@ namespace SIL.Machine.Morphology.HermitCrab
         /// </summary>
         public int MaxAlternatives { get; }
 
-        /// <summary>
-        /// Merge analyses with equivalent state for every analysis-side rule.
-        /// Merged analyses will be expanded if lexical lookup succeeds.
-        /// </summary>
-        [Obsolete]
+        [Obsolete("Has no effect; analyses are no longer merged.")]
         public bool MergeEquivalentAnalyses { get; set; }
 
         /// <summary>
@@ -557,8 +553,12 @@ namespace SIL.Machine.Morphology.HermitCrab
                 alloSearcher = _allomorphTries[stratum];
                 return alloSearcher.Search(shape).Distinct();
             }
-            if (!searchCache.ContainsKey(stratum))
-                searchCache[stratum] = new ConcurrentDictionary<Shape, IEnumerable<RootAllomorph>>();
+            searchCache.GetOrAdd(
+                stratum,
+                _ => new ConcurrentDictionary<Shape, IEnumerable<RootAllomorph>>(
+                    FreezableEqualityComparer<Shape>.Default
+                )
+            );
             ConcurrentDictionary<Shape, IEnumerable<RootAllomorph>> shapeCache = searchCache[stratum];
             IEnumerable<RootAllomorph> allomorphs;
             if (shapeCache.TryGetValue(shape, out allomorphs))
@@ -566,7 +566,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                 return allomorphs;
             }
             alloSearcher = _allomorphTries[stratum];
-            allomorphs = alloSearcher.Search(shape).Distinct();
+            allomorphs = alloSearcher.Search(shape).Distinct().ToArray();
             shapeCache[shape] = allomorphs;
             return allomorphs;
         }
