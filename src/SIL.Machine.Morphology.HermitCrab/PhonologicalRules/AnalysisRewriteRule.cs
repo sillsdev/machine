@@ -78,7 +78,8 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
                         _rule.Lhs,
                         sr,
                         removeRedundantDeletionUnapplications,
-                        () => _morpher.UnapplyDeletionsWithStar
+                        () => _morpher.UnapplyDeletionsWithStar,
+                        _morpher.GetDeletionStarsPerPlace(_rule)
                     );
                     mode = RewriteApplicationMode.Simultaneous;
                     reapplyType = ReapplyType.Deletion;
