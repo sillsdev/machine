@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using SIL.Machine.Annotations;
 using SIL.Machine.FeatureModel;
 using SIL.Machine.Matching;
@@ -31,7 +30,6 @@ namespace SIL.Machine.Morphology.HermitCrab
 
             if (
                 x.Guessed != y.Guessed
-                || !MorphemeEquals(x.Morpheme, y.Morpheme)
                 || !new HashSet<AllomorphEnvironment>(x.Environments).SetEquals(y.Environments)
                 || !PropertiesEqual(x.Properties, y.Properties)
                 || !AllomorphCoOccurrenceRulesEqual(x.AllomorphCoOccurrenceRules, y.AllomorphCoOccurrenceRules)
@@ -75,7 +73,6 @@ namespace SIL.Machine.Morphology.HermitCrab
 
             int hashCode = allomorph.GetType().GetHashCode();
             hashCode = CombineHashCodes(hashCode, allomorph.Guessed.GetHashCode());
-            hashCode = CombineHashCodes(hashCode, MorphemeHashCode(allomorph.Morpheme));
             hashCode = CombineHashCodes(
                 hashCode,
                 UnorderedHashCode(allomorph.Environments, item => item.GetHashCode())
@@ -120,8 +117,7 @@ namespace SIL.Machine.Morphology.HermitCrab
 
         private static int MorphemicRuleHashCode(MorphemicMorphologicalRule rule)
         {
-            int hashCode = StringHashCode(rule.Name);
-            hashCode = CombineHashCodes(hashCode, rule.IsTemplateRule.GetHashCode());
+            int hashCode = rule.IsTemplateRule.GetHashCode();
             return CombineHashCodes(hashCode, rule.IsCliticRule.GetHashCode());
         }
 
