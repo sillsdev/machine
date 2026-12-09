@@ -156,11 +156,15 @@ public class AnalysisAffixTemplatesRuleTests : HermitCrabTestBase
         );
     }
 
-    [TestCase(0)]
-    [TestCase(1)]
-    [TestCase(2)]
-    [TestCase(3)]
-    public void TracedSharedWalkEndsEachTemplateAsPerTemplateWalkDoes(int variant)
+    [TestCase(0, false)]
+    [TestCase(1, false)]
+    [TestCase(2, false)]
+    [TestCase(3, false)]
+    [TestCase(0, true)]
+    [TestCase(1, true)]
+    [TestCase(2, true)]
+    [TestCase(3, true)]
+    public void TracedSharedWalkEndsEachTemplateAsPerTemplateWalkDoes(int variant, bool lookahead)
     {
         var d = Suffix("d", "d");
         var dd = Suffix("dd", "dd");
@@ -185,7 +189,7 @@ public class AnalysisAffixTemplatesRuleTests : HermitCrabTestBase
         var traceManager = new TraceManager();
         var morpher = new Morpher(traceManager, Language, maxDegreeOfParallelism: 1)
         {
-            RequiredSlotLookahead = RequiredSlotLookaheadMode.Off,
+            RequiredSlotLookahead = lookahead ? RequiredSlotLookaheadMode.On : RequiredSlotLookaheadMode.Off,
             RuleSelector = rule => variant != 3 || !ReferenceEquals(rule, templates[1]),
         };
         IRule<Word, ShapeNode>[] rules = templates.Select(t => t.CompileAnalysisRule(morpher)).ToArray();

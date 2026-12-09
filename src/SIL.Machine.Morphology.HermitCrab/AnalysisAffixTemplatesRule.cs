@@ -58,12 +58,7 @@ namespace SIL.Machine.Morphology.HermitCrab
         {
             // Use the original walk with no shared tail for parallel slots, under an alternative limit, or if slot
             // optionality changed after trie build.
-            if (
-                !_hasSharedSlots
-                || _morpher.MaxDegreeOfParallelism != 1
-                || MaxAlternatives > 0
-                || !SlotsUnchanged()
-            )
+            if (!_hasSharedSlots || _morpher.MaxDegreeOfParallelism != 1 || MaxAlternatives > 0 || !SlotsUnchanged())
                 return base.Apply(input);
 
             // A trace shows the whole battery as one group: a begin with no template, then each template's own ends.
