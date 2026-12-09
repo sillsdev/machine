@@ -1,4 +1,5 @@
-﻿using NUnit.Framework;
+﻿using System.Collections.Concurrent;
+using NUnit.Framework;
 using SIL.Machine.Annotations;
 using SIL.Machine.FeatureModel;
 using SIL.Machine.Matching;
@@ -1170,6 +1171,33 @@ public class MorpherTests : HermitCrabTestBase
                 "a configured cap must win over a call site's own uncapped default"
             );
         });
+    }
+
+    [Test]
+    public void SearchRootAllomorphs_CacheHitReturnsCachedAllomorphs()
+    {
+        LexEntry entry = AddEntry("cached", FeatureStruct.New().Value, Morphophonemic, "pup");
+        var morpher = new Morpher(TraceManager, Language);
+        var searchCache =
+            new ConcurrentDictionary<Stratum, ConcurrentDictionary<Shape, IEnumerable<RootAllomorph>>>();
+        Shape firstShape = Table3.Segment("pup");
+        firstShape.Freeze();
+        Shape secondShape = Table3.Segment("pup");
+        secondShape.Freeze();
+
+        IEnumerable<RootAllomorph> first = morpher.SearchRootAllomorphs(
+            Morphophonemic,
+            firstShape,
+            searchCache
+        );
+        IEnumerable<RootAllomorph> cached = morpher.SearchRootAllomorphs(
+            Morphophonemic,
+            secondShape,
+            searchCache
+        );
+
+        Assert.That(cached, Is.SameAs(first));
+        Assert.That(cached, Is.EquivalentTo(new[] { entry.PrimaryAllomorph }));
     }
 
     [Test]

@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using NUnit.Framework.Internal;
 using SIL.Machine.Annotations;
 using SIL.Machine.FeatureModel;
 using SIL.Machine.Matching;
@@ -61,6 +62,28 @@ public class AnalysisSyntacticFeatureStructTests : HermitCrabTestBase
 
         var morpher = new Morpher(TraceManager, Language, maxDegreeOfParallelism: 1);
         AssertMorphsEqual(morpher.ParseWord("zimuia"), "flipRoot n2v v2n third");
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ParseWord_TwoUpperStratumRulePathsReachSameShape(bool oneRulePathFirst)
+    {
+        FeatureStruct v = Pos("V");
+        FeatureStruct n = Pos("N");
+        AddEntry("smRoot", v, Morphophonemic, "zud");
+        Morphophonemic.MorphologicalRules.Add(MakeSuffixRule("r3", v, v, Table3, "z"));
+        AffixProcessRule r0 = MakeSuffixRule("r0", n, v, Table1, "i");
+        AffixProcessRule r1 = MakeSuffixRule("r1", v, n, Table1, "t");
+        AffixProcessRule r2 = MakeSuffixRule("r2", v, n, Table1, "it");
+        if (oneRulePathFirst)
+            Allophonic.MorphologicalRules.Add(r2);
+        Allophonic.MorphologicalRules.Add(r0);
+        Allophonic.MorphologicalRules.Add(r1);
+        if (!oneRulePathFirst)
+            Allophonic.MorphologicalRules.Add(r2);
+
+        var morpher = new Morpher(TraceManager, Language, maxDegreeOfParallelism: 1);
+        AssertMorphsEqual(morpher.ParseWord("zudzit"), "smRoot r3 r2");
     }
 
     /// <summary>

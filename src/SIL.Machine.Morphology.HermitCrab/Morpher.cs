@@ -150,7 +150,7 @@ namespace SIL.Machine.Morphology.HermitCrab
         /// </summary>
         public int MaxAlternatives { get; }
 
-        [Obsolete("Has no effect; analyses are no longer merged.")]
+        // No longer used.
         public bool MergeEquivalentAnalyses { get; set; }
 
         /// <summary>
@@ -259,13 +259,10 @@ namespace SIL.Machine.Morphology.HermitCrab
                     var lexicalGuesses = LexicalGuess(analysisWord).Distinct();
                     foreach (Word synthesisWord in lexicalGuesses)
                     {
-                        foreach (Word alternative in synthesisWord.ExpandAlternatives())
+                        foreach (Word validWord in _synthesisRule.Apply(synthesisWord).Where(IsWordValid))
                         {
-                            foreach (Word validWord in _synthesisRule.Apply(alternative).Where(IsWordValid))
-                            {
-                                if (IsMatch(word, validWord))
-                                    matches.Add(validWord);
-                            }
+                            if (IsMatch(word, validWord))
+                                matches.Add(validWord);
                         }
                     }
                 }
@@ -567,7 +564,8 @@ namespace SIL.Machine.Morphology.HermitCrab
             }
             alloSearcher = _allomorphTries[stratum];
             allomorphs = alloSearcher.Search(shape).Distinct().ToArray();
-            shapeCache[shape] = allomorphs;
+            if (shapeCache.Count() < 10000) // Arbitrary limit to avoid unbounded memory growth.
+                shapeCache[shape] = allomorphs;
             return allomorphs;
         }
 
