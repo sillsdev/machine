@@ -10,7 +10,9 @@ namespace SIL.Machine.Morphology.HermitCrab.Conformance;
 /// <summary>
 /// One row of the suite's <c>status.yaml</c>: a tracked departure from the reference. A row without a
 /// <see cref="Word"/> concerns the whole test case, and its <see cref="Upstream"/> entry is what the runner and the
-/// FieldWorks-producible gate resolve. A row with a word records the intended answer the reference does not yet give.
+/// FieldWorks-producible gate resolve. A row with a word records the intended answer the reference does not yet give;
+/// its <see cref="Variant"/>, when set, names the settings variant of <c>words.yaml</c> whose run of the word the row
+/// grades instead of the default run.
 /// </summary>
 public sealed record StatusException(
     string Case,
@@ -18,7 +20,8 @@ public sealed record StatusException(
     string Kind,
     UpstreamEntry Upstream,
     string Reason,
-    string Intended
+    string Intended,
+    string Variant = ""
 )
 {
     public const string ReferenceDefect = "reference-defect";
@@ -43,6 +46,8 @@ public static class StatusYamlLoader
         "affects",
         "reason",
         "intended",
+        "variant",
+        "shapes",
     };
 
     /// <summary>The rows of <c>status.yaml</c> under <paramref name="suiteRoot"/>; empty when the file does not
@@ -76,11 +81,11 @@ public static class StatusYamlLoader
                 if (rowNode is not YamlMappingNode rowMap)
                     throw new WordsYamlException(path, "each exception must be a mapping");
                 StatusException row = ParseRow(Keys(rowMap, RowKeys, path, "exceptions[]"), path);
-                if (!seen.Add((row.Case, row.Word + "\0" + row.Upstream.Ref)))
+                if (!seen.Add((row.Case, row.Word + "\0" + row.Variant + "\0" + row.Upstream.Ref)))
                 {
                     throw new WordsYamlException(
                         path,
-                        $"duplicate exception for {row.Case} {row.Word} {row.Upstream.Ref}"
+                        $"duplicate exception for {row.Case} {row.Word} {row.Variant} {row.Upstream.Ref}"
                     );
                 }
                 result.Add(row);
@@ -105,6 +110,10 @@ public static class StatusYamlLoader
         string head = row.ContainsKey("head") ? Scalar(row, "head", path, Context) : "";
         string reason = Scalar(row, "reason", path, Context);
         string intended = row.ContainsKey("intended") ? Scalar(row, "intended", path, Context) : "";
+        string variant = row.ContainsKey("variant") ? Scalar(row, "variant", path, Context) : "";
+        List<string> shapes = row.TryGetValue("shapes", out YamlNode shapesNode)
+            ? Shapes(shapesNode, path, testCase)
+            : new List<string>();
 
         if (kind is not (StatusException.ReferenceDefect or StatusException.PendingUpstream))
         {
@@ -140,15 +149,44 @@ public static class StatusYamlLoader
         }
         if (word.Length == 0 && intended.Length != 0)
             throw new WordsYamlException(path, $"{testCase}: 'intended' belongs to a word exception");
+        if (variant.Length != 0 && word.Length == 0)
+            throw new WordsYamlException(path, $"{testCase}: 'variant' belongs to a word exception");
+        if (shapes.Count != 0 && (affects != "loader" || word.Length != 0))
+        {
+            throw new WordsYamlException(
+                path,
+                $"{testCase}: 'shapes' belongs to a whole-test-case row with affects 'loader'"
+            );
+        }
 
         return new StatusException(
             testCase,
             word,
             kind,
-            new UpstreamEntry(reference, refType, head, affects, reason),
+            new UpstreamEntry(reference, refType, head, affects, reason, shapes),
             reason,
-            intended
+            intended,
+            variant
         );
+    }
+
+    /// <summary>The <c>shapes</c> list of a loader row: census keys, each <c>&lt;kind&gt;/&lt;member&gt;</c> as the
+    /// suite's <c>fieldworks-writable-shapes.tsv</c> names them. A non-empty list of distinct non-empty
+    /// scalars.</summary>
+    private static List<string> Shapes(YamlNode node, string path, string testCase)
+    {
+        if (node is not YamlSequenceNode sequence || sequence.Children.Count == 0)
+            throw new WordsYamlException(path, $"{testCase}: 'shapes' must be a non-empty sequence");
+        var shapes = new List<string>();
+        foreach (YamlNode item in sequence.Children)
+        {
+            if (item is not YamlScalarNode { Value: { Length: > 0 } value })
+                throw new WordsYamlException(path, $"{testCase}: each of 'shapes' must be a non-empty scalar");
+            if (shapes.Contains(value))
+                throw new WordsYamlException(path, $"{testCase}: 'shapes' lists '{value}' twice");
+            shapes.Add(value);
+        }
+        return shapes;
     }
 
     private static Dictionary<string, YamlNode> Keys(

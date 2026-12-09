@@ -68,6 +68,13 @@ public class Fixture(string id, string directory, WordsYaml words)
                     $"'{row.Case}' has no word '{row.Word}'"
                 );
             }
+            if (row.Variant.Length != 0 && !target.Words.Variants.Exists(v => v.Name == row.Variant))
+            {
+                throw new WordsYamlException(
+                    Path.Combine(root, StatusYamlLoader.FileName),
+                    $"'{row.Case}' has no variant '{row.Variant}'"
+                );
+            }
             target.Words.Exceptions.Add(row);
             if (row.Word.Length == 0)
             {
