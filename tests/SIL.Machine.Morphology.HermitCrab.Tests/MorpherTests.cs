@@ -1178,26 +1178,19 @@ public class MorpherTests : HermitCrabTestBase
     {
         LexEntry entry = AddEntry("cached", FeatureStruct.New().Value, Morphophonemic, "pup");
         var morpher = new Morpher(TraceManager, Language);
-        var searchCache =
-            new ConcurrentDictionary<Stratum, ConcurrentDictionary<Shape, IEnumerable<RootAllomorph>>>();
+        var searchCache = new ConcurrentDictionary<Stratum, ConcurrentDictionary<Shape, IEnumerable<RootAllomorph>>>();
         Shape firstShape = Table3.Segment("pup");
         firstShape.Freeze();
         Shape secondShape = Table3.Segment("pup");
         secondShape.Freeze();
 
-        IEnumerable<RootAllomorph> first = morpher.SearchRootAllomorphs(
-            Morphophonemic,
-            firstShape,
-            searchCache
-        );
-        IEnumerable<RootAllomorph> cached = morpher.SearchRootAllomorphs(
-            Morphophonemic,
-            secondShape,
-            searchCache
-        );
+        IEnumerable<RootAllomorph> first = morpher.SearchRootAllomorphs(Morphophonemic, firstShape, searchCache);
+        IEnumerable<RootAllomorph> cached = morpher.SearchRootAllomorphs(Morphophonemic, secondShape, searchCache);
 
         Assert.That(cached, Is.SameAs(first));
         Assert.That(cached, Is.EquivalentTo(new[] { entry.PrimaryAllomorph }));
+
+        Morphophonemic.Entries.Remove(entry);
     }
 
     [Test]
@@ -1213,6 +1206,8 @@ public class MorpherTests : HermitCrabTestBase
 
         Assert.That(results, Has.Length.EqualTo(1));
         Assert.That(results[0].RootAllomorph, Is.SameAs(sibling));
+
+        Morphophonemic.Entries.Remove(entry);
     }
 
     [Test]
