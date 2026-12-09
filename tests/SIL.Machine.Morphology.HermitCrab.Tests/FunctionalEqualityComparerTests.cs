@@ -17,8 +17,8 @@ public class FunctionalEqualityComparerTests : HermitCrabTestBase
     [Test]
     public void AllomorphComparer_ChangesEqualityAndHashCodeForComparedProperties()
     {
-        AssertAllomorphProperties(typeof(RootAllomorph), ["Id", "Index", "Morpheme"]);
-        AssertAllomorphProperties(typeof(AffixProcessAllomorph), ["Id", "Index", "Morpheme"]);
+        AssertAllomorphProperties(typeof(RootAllomorph), ["Id", "Index"]);
+        AssertAllomorphProperties(typeof(AffixProcessAllomorph), ["Id", "Index"]);
     }
 
     [Test]

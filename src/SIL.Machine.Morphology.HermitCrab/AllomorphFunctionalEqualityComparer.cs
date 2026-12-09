@@ -30,6 +30,7 @@ namespace SIL.Machine.Morphology.HermitCrab
 
             if (
                 x.Guessed != y.Guessed
+                || !MorphemeEquals(x.Morpheme, y.Morpheme)
                 || !new HashSet<AllomorphEnvironment>(x.Environments).SetEquals(y.Environments)
                 || !PropertiesEqual(x.Properties, y.Properties)
                 || !AllomorphCoOccurrenceRulesEqual(x.AllomorphCoOccurrenceRules, y.AllomorphCoOccurrenceRules)
@@ -72,6 +73,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                 return 0;
 
             int hashCode = allomorph.GetType().GetHashCode();
+            hashCode = CombineHashCodes(hashCode, MorphemeHashCode(allomorph.Morpheme));
             hashCode = CombineHashCodes(hashCode, allomorph.Guessed.GetHashCode());
             hashCode = CombineHashCodes(
                 hashCode,
