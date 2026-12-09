@@ -271,6 +271,51 @@ public class FstTests : PhoneticTestsBase
         );
     }
 
+    // The FST needs two a's and the input has one starred a, as its middle or its last annotation.
+    [TestCase("ab", true, ExpectedResult = true)]
+    [TestCase("ab", false, ExpectedResult = false)]
+    [TestCase("a", true, ExpectedResult = true)]
+    [TestCase("a", false, ExpectedResult = false)]
+    public bool Transduce_RepeatIterativeAnnotations(string input, bool repeat)
+    {
+        var fst = new Fst<AnnotatedStringData, int> { UseUnification = false, RepeatIterativeAnnotations = repeat };
+        fst.StartState = fst.CreateState();
+        State<AnnotatedStringData, int> state = fst
+            .StartState.Arcs.Add(Characters['a'], fst.CreateState())
+            .Arcs.Add(Characters['a'], input.Length == 1 ? fst.CreateAcceptingState() : fst.CreateState());
+        if (input.Length > 1)
+            state.Arcs.Add(Characters['b'], fst.CreateAcceptingState());
+
+        AnnotatedStringData data = CreateStringData(input);
+        data.Annotations.First.Optional = true;
+        data.Annotations.First.Iterative = true;
+
+        return fst.Transduce(
+            data,
+            data.Annotations.First,
+            null,
+            true,
+            true,
+            true,
+            out FstResult<AnnotatedStringData, int> _
+        );
+    }
+
+    [Test]
+    public void DerivedFstsKeepRepeatIterativeAnnotations()
+    {
+        var fst = new Fst<AnnotatedStringData, int> { UseUnification = false, RepeatIterativeAnnotations = false };
+        fst.StartState = fst.CreateState();
+        fst.StartState.Arcs.Add(Characters['a'], fst.CreateAcceptingState());
+
+        Assert.That(fst.Determinize().RepeatIterativeAnnotations, Is.False);
+        Assert.That(fst.EpsilonRemoval().RepeatIterativeAnnotations, Is.False);
+        Assert.That(fst.GetInputAcceptor().RepeatIterativeAnnotations, Is.False);
+        Assert.That(fst.GetOutputAcceptor().RepeatIterativeAnnotations, Is.False);
+        Assert.That(fst.Intersect(fst).RepeatIterativeAnnotations, Is.False);
+        Assert.That(fst.Compose(fst).RepeatIterativeAnnotations, Is.False);
+    }
+
     [TestCase(true)]
     [TestCase(false)]
     public void ResultCompare(bool leftToRight)

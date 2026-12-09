@@ -1236,8 +1236,13 @@ public class MorpherTests : HermitCrabTestBase
         Morphophonemic.Entries.Add(entry);
 
         var morpher = new Morpher(TraceManager, Language);
+        Assert.That(morpher.ParseWord("bu"), Is.Empty);
+
+        // The sibling (bui) is still not searched; a star puts back both deleted i's of buii.
+        morpher = new Morpher(TraceManager, Language) { DeletionReapplications = 2 };
         var result = morpher.ParseWord("bu").ToArray();
-        Assert.That(result, Is.Empty);
+        Assert.That(result, Has.Length.EqualTo(1));
+        Assert.That(result[0].RootAllomorph, Is.Not.SameAs(sibling));
     }
 
     [Test]

@@ -7,7 +7,9 @@ using System.Threading.Tasks;
 using SIL.Extensions;
 using SIL.Machine.Annotations;
 using SIL.Machine.FeatureModel;
+using SIL.Machine.Matching;
 using SIL.Machine.Morphology.HermitCrab.MorphologicalRules;
+using SIL.Machine.Morphology.HermitCrab.PhonologicalRules;
 using SIL.Machine.Rules;
 using SIL.ObjectModel;
 #if OUTPUT_ANALYSES
@@ -30,6 +32,7 @@ namespace SIL.Machine.Morphology.HermitCrab
         private readonly ITraceManager _traceManager;
         private readonly ReadOnlyObservableCollection<Morpheme> _morphemes;
         private readonly IList<RootAllomorph> _lexicalPatterns = new List<RootAllomorph>();
+        private readonly DeletionStarBound _deletionStarBound;
 
         public Morpher(ITraceManager traceManager, Language lang, int maxDegreeOfParallelism = 0)
             : this(traceManager, lang, maxDegreeOfParallelism, 0, true) { }
@@ -71,6 +74,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                 morphemes.AddRange(stratum.MorphologicalRules.OfType<AffixProcessRule>());
                 morphemes.AddRange(stratum.AffixTemplates.SelectMany(t => t.Slots).SelectMany(s => s.Rules).Distinct());
             }
+            _deletionStarBound = new DeletionStarBound(lang);
             _analysisRule = lang.CompileAnalysisRule(this);
             _synthesisRule = lang.CompileSynthesisRule(this);
             MaxStemCount = 2;
@@ -100,9 +104,21 @@ namespace SIL.Machine.Morphology.HermitCrab
         }
 
         /// <summary>
-        /// Gets or sets the number of times deletions are reapplied.
+        /// Gets or sets the number of times deletions are reapplied. Above 1, each pass of a one-segment deletion
+        /// puts back a star, which stands for any number of deleted copies at its place, so the number of copies
+        /// a root can take is not limited. Affixes can take at most two deleted copies at one place, and only one
+        /// when no segment an affix inserts could become the deleted segment.
         /// </summary>
         public int DeletionReapplications { get; set; }
+
+        internal bool UnapplyDeletionsWithStar => DeletionReapplications > 1;
+
+        internal int GetDeletionStarsPerPlace(RewriteRule rule)
+        {
+            if (rule.Lhs.Children.Count != 1 || !(rule.Lhs.Children.First is Constraint<Word, ShapeNode> target))
+                return DeletionStarBound.AffixCopies;
+            return _deletionStarBound.GetStarsPerPlace(target.FeatureStruct);
+        }
 
         /// <summary>
         /// Should we remove redundant deletion applications?
