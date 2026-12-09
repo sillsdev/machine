@@ -243,27 +243,30 @@ public static class Runner
         // Only a failure of the engine itself is an EngineCrashException, so expect_crash cannot excuse a
         // harness failure such as the rule index rejecting a grammar.
         Morpher morpher;
+        Language language;
+        // Untraced, so MergeEquivalentAnalyses applies as in FieldWorks batch parsing; tracing skips the merge.
+        // A second, tracing morpher below only attributes rules.
         try
         {
-            Language language = XmlLanguageLoader.Load(fixture.GrammarPath, out _);
-            morpher = ConformanceMorpherFactory.CreateTracing(language, run.Morpher);
+            language = XmlLanguageLoader.Load(fixture.GrammarPath, out _);
+            morpher = ConformanceMorpherFactory.Create(language, run.Morpher);
         }
         catch (Exception ex)
         {
             throw new EngineCrashException($"engine failed to load '{fixture.GrammarPath}': {ex.Message}", ex);
         }
         GrammarRuleIndex ruleIndex = GrammarRuleIndex.Load(fixture.GrammarPath);
+        Morpher tracingMorpher = null;
 
         foreach (WordEntry word in run.Words)
         {
             cancellationToken.ThrowIfCancellationRequested();
             bool guessRoot = run.Morpher.GuessRootsFor(word);
             List<Word> results;
-            object trace = null;
             bool wasSkipped = false;
             try
             {
-                results = morpher.ParseWord(word.Word, out trace, guessRoot).ToList();
+                results = ParseVerdict(morpher, word.Word, guessRoot);
             }
             catch (InvalidShapeException)
             {
@@ -337,7 +340,43 @@ public static class Runner
                 continue;
             }
 
-            HashSet<string> wordLevelRuleIds = TraceRuleAttributor.WordLevelRuleIds(trace, ruleIndex);
+            // Word-level rule ids need the trace, so re-parse with tracing now that the verdict is fixed, unless
+            // the grammar has no rule kind the trace supplies. Signatures still come from the untraced results.
+            HashSet<string> wordLevelRuleIds = new(StringComparer.Ordinal);
+            if (results.Count > 0 && ruleIndex.HasTraceAttributedRules)
+            {
+                tracingMorpher ??= ConformanceMorpherFactory.CreateTracing(language, run.Morpher);
+                List<Word> tracedResults;
+                object trace;
+                try
+                {
+                    tracedResults = tracingMorpher.ParseWord(word.Word, out trace, guessRoot).ToList();
+                }
+                catch (Exception ex)
+                {
+                    throw new EngineCrashException(
+                        $"engine failed to parse '{word.Word}' while tracing: {ex.Message}",
+                        ex
+                    );
+                }
+                string difference = DistinctSignatureDifference(results, tracedResults);
+                if (difference.Length > 0)
+                {
+                    wordResults.Add(
+                        new WordResult
+                        {
+                            Word = word.Word,
+                            Passed = false,
+                            Detail =
+                                "the traced re-parse used for rule attribution returned different distinct "
+                                + $"signatures from the untraced verdict ({difference}), so its rules do not "
+                                + "describe the verdict's parses",
+                        }
+                    );
+                    continue;
+                }
+                wordLevelRuleIds = TraceRuleAttributor.WordLevelRuleIds(trace, ruleIndex);
+            }
 
             List<string> ruleDetails = CompareRuleTraceMultisets(
                 word.Parses.Select(parse => (parse.Signature, (IEnumerable<string>)parse.Rules)),
@@ -359,6 +398,37 @@ public static class Runner
                 }
             );
         }
+    }
+
+    /// <summary>Parses one word with the verdict morpher, which must not trace.</summary>
+    /// <exception cref="InvalidShapeException">The word cannot be segmented.</exception>
+    internal static List<Word> ParseVerdict(Morpher untraced, string word, bool guessRoot)
+    {
+        if (untraced.TraceManager.IsTracing)
+            throw new InvalidOperationException("The verdict parse must run untraced so equivalent analyses merge.");
+        return untraced.ParseWord(word, out _, guessRoot).ToList();
+    }
+
+    /// <summary>Names the distinct signatures found in only one of the two result lists, or an empty string when
+    /// their distinct sets agree. Multiplicity is not compared: merging equivalent analyses changes it.</summary>
+    private static string DistinctSignatureDifference(IReadOnlyList<Word> verdict, IReadOnlyList<Word> traced)
+    {
+        static HashSet<string> Distinct(IEnumerable<Word> words) =>
+            SignatureTsv
+                .SplitComparableSignature(SignatureFormat.BuildSignature(words))
+                .ToHashSet(StringComparer.Ordinal);
+
+        HashSet<string> verdictSet = Distinct(verdict);
+        HashSet<string> tracedSet = Distinct(traced);
+        IEnumerable<string> verdictOnly = verdictSet
+            .Except(tracedSet)
+            .OrderBy(s => s, StringComparer.Ordinal)
+            .Select(s => $"untraced only {s}");
+        IEnumerable<string> tracedOnly = tracedSet
+            .Except(verdictSet)
+            .OrderBy(s => s, StringComparer.Ordinal)
+            .Select(s => $"traced only {s}");
+        return string.Join("; ", verdictOnly.Concat(tracedOnly));
     }
 
     internal static List<string> CompareRuleTraceMultisets(
