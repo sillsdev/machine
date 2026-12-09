@@ -9,6 +9,28 @@ namespace SIL.Machine.Corpora;
 public class UsfmVersificationAnalyzerTests
 {
     [Test]
+    public void AnalyzeUsfmVersification_ReadFailureReportsLocation()
+    {
+        var analyzer = new ThrowingOpenAnalyzer();
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            analyzer.AnalyzeUsfmVersification(new Dictionary<string, HashSet<int>?> { { "MAT", null } })
+        );
+        Assert.That(ex.Message, Does.Contain("parsing the usfm for '41MATTest.SFM`"));
+        Assert.That(ex.Message, Does.Contain("in project 'Test'"));
+    }
+
+    private class ThrowingOpenFileHandler(IDictionary<string, string> files) : MemoryParatextProjectFileHandler(files)
+    {
+        public override Stream? Open(string fileName) => throw new IOException("read failed");
+    }
+
+    private class ThrowingOpenAnalyzer()
+        : UsfmVersificationAnalyzerBase(
+            new ThrowingOpenFileHandler(new Dictionary<string, string> { { "41MATTest.SFM", "" } }),
+            new DefaultParatextProjectSettings()
+        );
+
+    [Test]
     public void GetUsfmVersificationErrors_NoErrors()
     {
         var env = new TestEnvironment(
