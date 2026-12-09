@@ -99,7 +99,7 @@ internal static class FieldWorksWritableShapes
 
         CheckStemNameRegions(doc, offences);
         CheckEnvironmentShapes(doc, offences);
-        CheckSubruleHeadFeatureShapes(doc, offences);
+        CheckSubruleHeadFeatureShapes(doc, slotRuleIds, cliticRuleIds, offences);
         CheckExocompoundCaps(doc, offences);
         CheckMprFeatureGroups(doc, slotRuleIds, offences);
         return offences;
@@ -257,7 +257,12 @@ internal static class FieldWorksWritableShapes
 
     // HCLoader sets a subrule's head features only on a lone affix form, not a circumfix (1100-1127) or an affix
     // process (ModifyFromInput, 1143, 1458-1466).
-    private static void CheckSubruleHeadFeatureShapes(XDocument doc, List<string> offences)
+    private static void CheckSubruleHeadFeatureShapes(
+        XDocument doc,
+        HashSet<string> slotRuleIds,
+        HashSet<string> cliticRuleIds,
+        List<string> offences
+    )
     {
         foreach (XElement subrule in doc.Descendants("MorphologicalSubrule"))
         {
@@ -268,6 +273,7 @@ internal static class FieldWorksWritableShapes
                 .Select(e => e.Name.LocalName)
                 .ToArray();
             string id = (string?)subrule.Attribute("id") ?? "?";
+            bool clitic = AffixRuleKindOf(subrule, slotRuleIds, cliticRuleIds) == "clitic-rule";
             if (output.SequenceEqual(["InsertSegments", "CopyFromInput", "InsertSegments"]))
             {
                 offences.Add(
@@ -280,6 +286,80 @@ internal static class FieldWorksWritableShapes
                     $"subrule {id} is an affix process with RequiredHeadFeatures; HCLoader writes it only on a lone affix form"
                 );
             }
+            else if (clitic)
+            {
+                // Already an offence by the census ("never"); the shape of its input adds nothing.
+            }
+            else if (output.SequenceEqual(["InsertSegments", "CopyFromInput"]))
+            {
+                AddPlainShapeOffence(subrule, id, "prefix", prefix: true, offences);
+            }
+            else if (output.SequenceEqual(["CopyFromInput", "InsertSegments"]))
+            {
+                AddPlainShapeOffence(subrule, id, "suffix", prefix: false, offences);
+            }
+        }
+    }
+
+    // A plain prefix or suffix is either a lone affix form or an affix process, and the XML does not say which. A lone
+    // form writes one input sequence: `.+` (1636, 1649), a context then `.*` for a prefix, or `.*` then a context for a
+    // suffix (1631-1655). An affix process writes a bare variable as `.*` (1388-1392), one sequence per input part, and a
+    // context alone as that context. Only the inputs a lone form writes and a process does not pass; a bare context is
+    // ambiguous (a lone form with word boundaries at both ends writes it too) and fails.
+    private static void AddPlainShapeOffence(
+        XElement subrule,
+        string id,
+        string kind,
+        bool prefix,
+        List<string> offences
+    )
+    {
+        const string Tail = "HCLoader writes RequiredHeadFeatures only on a lone affix form";
+        XElement[] parts = subrule.Element("MorphologicalInput")?.Elements("PhoneticSequence").ToArray() ?? [];
+        if (parts.Length != 1)
+        {
+            offences.Add(
+                $"subrule {id} is a plain {kind} whose input has {parts.Length} parts, so it is an affix process; {Tail}"
+            );
+            return;
+        }
+
+        // s is a quantified run of any segment, with at least 0 or 1 and no upper bound; c is anything else.
+        string shape = string.Concat(
+            parts[0]
+                .Elements()
+                .Select(e =>
+                    e.Name.LocalName == "OptionalSegmentSequence" && (string?)e.Attribute("max") == "-1"
+                        ? (string?)e.Attribute("min") switch
+                        {
+                            "0" => "s",
+                            "1" => "p",
+                            _ => "c",
+                        }
+                        : "c"
+                )
+        );
+        if (shape == "s")
+        {
+            offences.Add(
+                $"subrule {id} is a plain {kind} whose input is a bare variable, which an affix process writes; {Tail}"
+            );
+        }
+        else if (shape == "p" || System.Text.RegularExpressions.Regex.IsMatch(shape, prefix ? "^c+s$" : "^sc+$"))
+        {
+            // Only a lone form writes it.
+        }
+        else if (!shape.Contains('s') && !shape.Contains('p'))
+        {
+            offences.Add(
+                $"subrule {id} is a plain {kind} whose input has no `.+` or `.*`, so it may be an affix process; {Tail}"
+            );
+        }
+        else
+        {
+            offences.Add(
+                $"subrule {id} is a plain {kind} whose input is not the shape a lone {kind} writes, so it may be an affix process; {Tail}"
+            );
         }
     }
 
