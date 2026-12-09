@@ -19,7 +19,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             foreach (ShapeNode node in _segments.Shape.GetNodes(_segments.Shape.Range))
             {
                 if (
-                    node.IsIterative()
+                    node.Annotation.Iterative
                     || (node.Annotation.Optional && node.Annotation.Type() != HCFeatureSystem.Boundary)
                 )
                 {

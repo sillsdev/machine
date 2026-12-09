@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using SIL.Machine.Annotations;
@@ -273,6 +274,24 @@ namespace SIL.Machine.FiniteState
             {
                 var anns = new List<int>();
                 bool cloneOutputs = false;
+
+                int iterationIndex = -1;
+                // Only use IterationStates when iterating.
+                ConcurrentBag<State<TData, TOffset>> iterationStates = inst.IterationStates;
+                inst.IterationStates = null;
+                if (
+                    !optional
+                    && _annotations[inst.AnnotationIndex].Optional
+                    && _annotations[inst.AnnotationIndex].Iterative
+                    && arc.Target != inst.State
+                    && (iterationStates == null || !iterationStates.Contains(arc.Target))
+                )
+                {
+                    // Advance the arc but not the index.
+                    anns.Add(inst.AnnotationIndex);
+                    iterationIndex = inst.AnnotationIndex;
+                }
+
                 for (
                     int i = nextIndex;
                     i < _annotations.Count && _annotations[i].Range.GetStart(_fst.Direction).Equals(nextOffset);
@@ -319,7 +338,17 @@ namespace SIL.Machine.FiniteState
                     TInst ni = first ? inst : CopyInstance(inst);
                     ni.AnnotationIndex = curIndex;
                     if (varBindings != null)
-                        inst.VariableBindings = cloneOutputs ? varBindings.Clone() : varBindings;
+                        ni.VariableBindings = cloneOutputs ? varBindings.Clone() : varBindings;
+                    if (curIndex == iterationIndex)
+                    {
+                        // Use IterationStates to avoid infinite loops in deterministic FSTs.
+                        iterationStates =
+                            iterationStates == null
+                                ? new ConcurrentBag<State<TData, TOffset>>()
+                                : new ConcurrentBag<State<TData, TOffset>>(iterationStates);
+                        iterationStates.Add(ni.State);
+                        ni.IterationStates = iterationStates;
+                    }
                     yield return ni;
                     cloneOutputs = true;
                     first = false;

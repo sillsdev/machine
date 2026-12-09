@@ -39,6 +39,8 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
             };
 
             _rules = new List<Tuple<ReapplyType, PhonologicalPatternRule>>();
+            bool removeRedundantDeletionUnapplications =
+                _morpher.RemoveRedundantDeletionUnapplications && _rule.Subrules.Count == 1;
             foreach (RewriteSubrule sr in _rule.Subrules)
             {
                 IPhonologicalPatternRuleSpec ruleSpec = null;
@@ -71,7 +73,12 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
                 }
                 else if (_rule.Lhs.Children.Count > sr.Rhs.Children.Count)
                 {
-                    ruleSpec = new NarrowAnalysisRewriteRuleSpec(settings, _rule.Lhs, sr);
+                    ruleSpec = new NarrowAnalysisRewriteRuleSpec(
+                        settings,
+                        _rule.Lhs,
+                        sr,
+                        removeRedundantDeletionUnapplications
+                    );
                     mode = RewriteApplicationMode.Simultaneous;
                     reapplyType = ReapplyType.Deletion;
                 }
@@ -84,7 +91,12 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
                 else
                 {
                     // NarrowAnalysisRewriteRuleSpec works for expansion, too.
-                    ruleSpec = new NarrowAnalysisRewriteRuleSpec(settings, _rule.Lhs, sr);
+                    ruleSpec = new NarrowAnalysisRewriteRuleSpec(
+                        settings,
+                        _rule.Lhs,
+                        sr,
+                        removeRedundantDeletionUnapplications
+                    );
                     mode = RewriteApplicationMode.Simultaneous;
                     reapplyType = ReapplyType.Deletion;
                 }
@@ -165,11 +177,16 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
 
                     case ReapplyType.SelfOpaquing:
                         {
-                            Word data = sr.Item2.Apply(input).SingleOrDefault();
+                            Word data = input;
                             while (data != null)
                             {
-                                srApplied = true;
+                                Shape previousShape = data.Shape.Clone();
                                 data = sr.Item2.Apply(data).SingleOrDefault();
+                                if (data == null)
+                                    break;
+                                srApplied = true;
+                                if (previousShape.ValueEquals(data.Shape))
+                                    break;
                             }
                         }
                         break;

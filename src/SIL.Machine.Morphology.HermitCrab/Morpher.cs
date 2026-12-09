@@ -32,12 +32,26 @@ namespace SIL.Machine.Morphology.HermitCrab
         private readonly IList<RootAllomorph> _lexicalPatterns = new List<RootAllomorph>();
 
         public Morpher(ITraceManager traceManager, Language lang, int maxDegreeOfParallelism = 0)
+            : this(traceManager, lang, maxDegreeOfParallelism, 0, true) { }
+
+        public Morpher(ITraceManager traceManager, Language lang, int maxDegreeOfParallelism, int maxAlternatives)
+            : this(traceManager, lang, maxDegreeOfParallelism, maxAlternatives, true) { }
+
+        public Morpher(
+            ITraceManager traceManager,
+            Language lang,
+            int maxDegreeOfParallelism,
+            int maxAlternatives,
+            bool removeRedundantDeletionUnapplications
+        )
         {
+            MaxAlternatives = maxAlternatives;
             _lang = lang;
             _traceManager = traceManager;
             // Must be set before CompileAnalysisRule: AnalysisStratumRule picks a sequential vs. parallel
             // cascade for Unordered-order analysis strata at construction time based on this value.
             MaxDegreeOfParallelism = maxDegreeOfParallelism;
+            RemoveRedundantDeletionUnapplications = removeRedundantDeletionUnapplications;
             _allomorphTries = new Dictionary<Stratum, RootAllomorphTrie>();
             var morphemes = new ObservableList<Morpheme>();
             foreach (Stratum stratum in _lang.Strata)
@@ -60,7 +74,6 @@ namespace SIL.Machine.Morphology.HermitCrab
             _analysisRule = lang.CompileAnalysisRule(this);
             _synthesisRule = lang.CompileSynthesisRule(this);
             MaxStemCount = 2;
-            MaxAlternatives = 0;
             MergeEquivalentAnalyses = true;
             PruneDisagreeingCopies = true;
             LexEntrySelector = entry => true;
@@ -86,7 +99,16 @@ namespace SIL.Machine.Morphology.HermitCrab
             get { return _traceManager; }
         }
 
+        /// <summary>
+        /// Gets or sets the number of times deletions are reapplied.
+        /// </summary>
         public int DeletionReapplications { get; set; }
+
+        /// <summary>
+        /// Should we remove redundant deletion applications?
+        /// Defaults to true in the constructor even though it changes the analyses returned in rare cases.
+        /// </summary>
+        public bool RemoveRedundantDeletionUnapplications { get; }
 
         /// <summary>
         /// Whether affix template walks drop partials in which a required slot can no longer unapply because
@@ -125,8 +147,9 @@ namespace SIL.Machine.Morphology.HermitCrab
         /// <summary>
         /// MaxAlternatives limits the number of alternatives considered.
         /// If the limit is exceeded, then MaxAlternativesExceededException is thrown.
+        /// Set this value with the constructor.
         /// </summary>
-        public int MaxAlternatives { get; set; }
+        public int MaxAlternatives { get; }
 
         /// <summary>
         /// Merge analyses with equivalent state for every analysis-side rule.
@@ -160,6 +183,7 @@ namespace SIL.Machine.Morphology.HermitCrab
         /// (a value of 1 compiles the sequential cascade for unordered strata). It must remain a performance
         /// knob only: nothing that changes which analyses a parse returns, or whether
         /// <see cref="MaxAlternatives"/> is exceeded, may depend on it.
+        /// <see cref="ParseWords"/> throws unless this value is 1.
         /// </summary>
         public int MaxDegreeOfParallelism { get; }
 
@@ -255,6 +279,72 @@ namespace SIL.Machine.Morphology.HermitCrab
                 return matches;
             }
             return syntheses;
+        }
+
+        /// <summary>
+        /// Eagerly parses surface forms in input order, capturing each parse's exception and trace in its result.
+        /// Requires a Morpher constructed with maxDegreeOfParallelism: 1. Tracing runs the batch serially.
+        /// Keep the Language, settings, and tracing fixed until completion; selectors and custom rules must
+        /// support concurrent calls when maxWordConcurrency is greater than 1 and tracing is disabled.
+        /// Do not overlap traced calls sharing a trace manager. Failed parses have empty analyses.
+        /// Progress receives the input index and surface form, with a null result at the start and the
+        /// completed result at the finish. It runs on parsing threads (the calling thread for serial batches),
+        /// possibly concurrently, and must be fast and thread-safe. Progress exceptions are not caught: they end the
+        /// batch and propagate to the caller (wrapped in an AggregateException when words run concurrently).
+        /// Batch argument validation and input enumeration errors propagate to the caller.
+        /// </summary>
+        public IReadOnlyList<WordParseResult> ParseWords(
+            IEnumerable<string> words,
+            int maxWordConcurrency = 4,
+            bool guessRoot = false,
+            Action<int, string, WordParseResult> progress = null
+        )
+        {
+            if (words == null)
+                throw new ArgumentNullException(nameof(words));
+            if (maxWordConcurrency < 1)
+                throw new ArgumentOutOfRangeException(nameof(maxWordConcurrency));
+            if (MaxDegreeOfParallelism != 1)
+            {
+                throw new InvalidOperationException(
+                    "ParseWords requires a Morpher constructed with maxDegreeOfParallelism: 1."
+                );
+            }
+
+            string[] inputs = words.ToArray();
+            var results = new WordParseResult[inputs.Length];
+            void Parse(int index)
+            {
+                object trace = null;
+                progress?.Invoke(index, inputs[index], null);
+                try
+                {
+                    var analyses = ParseWord(inputs[index], out trace, guessRoot).ToList().AsReadOnly();
+                    results[index] = new WordParseResult(inputs[index], analyses, trace, null);
+                }
+                catch (Exception error)
+                {
+                    results[index] = new WordParseResult(inputs[index], Array.Empty<Word>(), trace, error);
+                }
+                progress?.Invoke(index, inputs[index], results[index]);
+            }
+
+            if (_traceManager.IsTracing || maxWordConcurrency == 1)
+            {
+                for (int i = 0; i < inputs.Length; i++)
+                    Parse(i);
+            }
+            else
+            {
+                Parallel.For(
+                    0,
+                    inputs.Length,
+                    new ParallelOptions { MaxDegreeOfParallelism = maxWordConcurrency },
+                    Parse
+                );
+            }
+
+            return Array.AsReadOnly(results);
         }
 
         /// <summary>
@@ -617,7 +707,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                 return results;
             // Make a copy of prefix to avoid crosstalk and add newNode.
             prefix = new List<ShapeNode>(prefix) { newNode };
-            if (pattern[p].IsIterative())
+            if (pattern[p].Annotation.Iterative)
                 // Try using this item in the pattern again.
                 results.AddRange(MatchNodesWithPattern(nodes, pattern, n + 1, p, true, prefix));
             // Try the remainder of the nodes against the remainder of the pattern.
@@ -788,6 +878,7 @@ namespace SIL.Machine.Morphology.HermitCrab
         }
 
         internal IEnumerable<Word> ApplyAnalysisAndLookup(string word)
+        internal IEnumerable<Word> ApplyAnalysis(string word)
         {
             // convert the word to its phonetic shape
             Shape shape = _lang.SurfaceStratum.CharacterDefinitionTable.Segment(word);
@@ -803,6 +894,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                     yield return lexicalWord;
                 }
             }
+            return new ConcurrentQueue<Word>(_analysisRule.Apply(input));
         }
 
         public IReadOnlyObservableCollection<IMorpheme> Morphemes
