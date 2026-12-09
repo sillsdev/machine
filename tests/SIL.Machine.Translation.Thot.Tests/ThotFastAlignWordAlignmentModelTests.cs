@@ -273,17 +273,27 @@ public class ThotFastAlignWordAlignmentModelTests
     public async Task GetTrainingAlignment_OutOfRange(bool symmetrized, int index)
     {
         ParallelTextCorpus corpus = TestHelpers.CreateTestParallelCorpus();
-        using var model = new ThotSymmetrizedWordAlignmentModel(
-            new ThotFastAlignWordAlignmentModel(),
-            new ThotFastAlignWordAlignmentModel()
-        );
-        if (!symmetrized)
-            model.Heuristic = SymmetrizationHeuristic.None;
-        model.EmitTrainingAlignments = true;
-        ITrainer trainer = model.CreateTrainer(corpus);
-        await trainer.TrainAsync();
-        await trainer.SaveAsync();
-        Assert.Throws<ArgumentOutOfRangeException>(() => model.GetTrainingAlignment(index));
+        if (symmetrized)
+        {
+            using var model = new ThotSymmetrizedWordAlignmentModel(
+                new ThotFastAlignWordAlignmentModel(),
+                new ThotFastAlignWordAlignmentModel()
+            );
+            model.EmitTrainingAlignments = true;
+            ITrainer trainer = model.CreateTrainer(corpus);
+            await trainer.TrainAsync();
+            await trainer.SaveAsync();
+            Assert.Throws<ArgumentOutOfRangeException>(() => model.GetTrainingAlignment(index));
+        }
+        else
+        {
+            using var model = new ThotFastAlignWordAlignmentModel();
+            model.EmitTrainingAlignments = true;
+            ITrainer trainer = model.CreateTrainer(corpus);
+            await trainer.TrainAsync();
+            await trainer.SaveAsync();
+            Assert.Throws<ArgumentOutOfRangeException>(() => model.GetTrainingAlignment(index));
+        }
     }
 
     [Test]
