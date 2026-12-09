@@ -12,6 +12,12 @@ namespace SIL.Machine.Morphology.HermitCrab;
 /// </summary>
 internal static class FieldWorksWritableShapes
 {
+    /// <summary>One shape HCLoader never writes: <see cref="Key"/> names it for a <c>shapes:</c> list in the
+    /// suite's <c>status.yaml</c>. The key is the census row the shape refines, <c>&lt;kind&gt;/&lt;member&gt;</c>
+    /// as <c>fieldworks-writable-shapes.tsv</c> names it, or <c>check/&lt;name&gt;</c> for a check no row
+    /// refines.</summary>
+    internal sealed record Offence(string Key, string Text);
+
     private static readonly string[] EnumAttributes =
     [
         "isActive",
@@ -61,9 +67,9 @@ internal static class FieldWorksWritableShapes
         Dictionary<(string Kind, string Member), string> table
     ) => table.Select(pair => (pair.Key.Kind, pair.Key.Member, pair.Value));
 
-    public static List<string> Check(XDocument doc, Dictionary<(string Kind, string Member), string> table)
+    public static List<Offence> Check(XDocument doc, Dictionary<(string Kind, string Member), string> table)
     {
-        var offences = new List<string>();
+        var offences = new List<Offence>();
         var slotRuleIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (XElement slot in doc.Descendants("Slot"))
             slotRuleIds.UnionWith(Split((string?)slot.Attribute("morphologicalRules")));
@@ -79,7 +85,9 @@ internal static class FieldWorksWritableShapes
                 continue;
             if (kind == "realizational-rule")
             {
-                offences.Add($"{kind} {Label(element)} is never written by HCLoader (HCLoader.cs 1027)");
+                offences.Add(
+                    new Offence($"{kind}/*", $"{kind} {Label(element)} is never written by HCLoader (HCLoader.cs 1027)")
+                );
                 continue;
             }
 
@@ -87,19 +95,41 @@ internal static class FieldWorksWritableShapes
             {
                 if (!table.TryGetValue((kind, specific), out string? verdict))
                     table.TryGetValue((kind, generic), out verdict);
+                string member = table.ContainsKey((kind, specific)) ? specific : generic;
                 if (verdict is null)
-                    offences.Add($"{kind} {Label(element)} uses {specific}, which the census table does not list");
+                {
+                    offences.Add(
+                        new Offence(
+                            $"{kind}/{specific}",
+                            $"{kind} {Label(element)} uses {specific}, which the census table does not list"
+                        )
+                    );
+                }
                 else if (verdict == "never")
-                    offences.Add($"{kind} {Label(element)} uses {specific}, which HCLoader never writes");
+                {
+                    offences.Add(
+                        new Offence(
+                            $"{kind}/{member}",
+                            $"{kind} {Label(element)} uses {specific}, which HCLoader never writes"
+                        )
+                    );
+                }
             }
         }
 
         if (doc.Descendants("FootFeatures").Any())
-            offences.Add("the language defines FootFeatures, which HCLoader never writes");
+        {
+            offences.Add(
+                new Offence(
+                    "check/language-foot-features",
+                    "the language defines FootFeatures, which HCLoader never writes"
+                )
+            );
+        }
 
         CheckStemNameRegions(doc, offences);
-        CheckEnvironmentShapes(doc, offences);
-        CheckSubruleHeadFeatureShapes(doc, offences);
+        CheckEnvironmentShapes(doc, slotRuleIds, cliticRuleIds, offences);
+        CheckSubruleHeadFeatureShapes(doc, slotRuleIds, cliticRuleIds, offences);
         CheckExocompoundCaps(doc, offences);
         CheckMprFeatureGroups(doc, slotRuleIds, offences);
         return offences;
@@ -201,19 +231,31 @@ internal static class FieldWorksWritableShapes
 
     // HCLoader keeps a stem name only when it has a non-empty region (HCLoader.cs 223), so an empty region is a
     // grammar FieldWorks cannot write: it would leave no stem name at all.
-    private static void CheckStemNameRegions(XDocument doc, List<string> offences)
+    private static void CheckStemNameRegions(XDocument doc, List<Offence> offences)
     {
         foreach (XElement region in doc.Descendants("Region"))
         {
             XElement? head = region.Element("AssignedHeadFeatures");
             if (head is null || !head.Elements("FeatureValue").Any())
-                offences.Add($"stem name {Label(region)} has an empty region, which HCLoader skips (HCLoader.cs 223)");
+            {
+                offences.Add(
+                    new Offence(
+                        "stem-region/AssignedHeadFeatures",
+                        $"stem name {Label(region)} has an empty region, which HCLoader skips (HCLoader.cs 223)"
+                    )
+                );
+            }
         }
     }
 
     // HCLoader writes an environment on a lone prefix (left), a lone suffix (right) and a circumfix (both).
     // An infix, a reduplication and an affix process add none (HCLoader.cs 1371, 1576-1654).
-    private static void CheckEnvironmentShapes(XDocument doc, List<string> offences)
+    private static void CheckEnvironmentShapes(
+        XDocument doc,
+        HashSet<string> slotRuleIds,
+        HashSet<string> cliticRuleIds,
+        List<Offence> offences
+    )
     {
         foreach (XElement subrule in doc.Descendants("MorphologicalSubrule"))
         {
@@ -221,6 +263,7 @@ internal static class FieldWorksWritableShapes
             if (required is null)
                 continue;
 
+            string key = $"{KindOf(subrule, slotRuleIds, cliticRuleIds)}/RequiredEnvironments";
             string[] output = (subrule.Element("MorphologicalOutput")?.Elements() ?? [])
                 .Select(e => e.Name.LocalName)
                 .ToArray();
@@ -232,7 +275,10 @@ internal static class FieldWorksWritableShapes
                 if (right)
                 {
                     offences.Add(
-                        $"subrule {id} is a lone prefix with a right environment; HCLoader writes only a left one"
+                        new Offence(
+                            key,
+                            $"subrule {id} is a lone prefix with a right environment; HCLoader writes only a left one"
+                        )
                     );
                 }
             }
@@ -241,15 +287,21 @@ internal static class FieldWorksWritableShapes
                 if (left)
                 {
                     offences.Add(
-                        $"subrule {id} is a lone suffix with a left environment; HCLoader writes only a right one"
+                        new Offence(
+                            key,
+                            $"subrule {id} is a lone suffix with a left environment; HCLoader writes only a right one"
+                        )
                     );
                 }
             }
             else if (!output.SequenceEqual(["InsertSegments", "CopyFromInput", "InsertSegments"]))
             {
                 offences.Add(
-                    $"subrule {id} has a RequiredEnvironments on an output of {string.Join(", ", output)}; "
-                        + "HCLoader writes an environment only for a lone prefix, a lone suffix or a circumfix"
+                    new Offence(
+                        key,
+                        $"subrule {id} has a RequiredEnvironments on an output of {string.Join(", ", output)}; "
+                            + "HCLoader writes an environment only for a lone prefix, a lone suffix or a circumfix"
+                    )
                 );
             }
         }
@@ -257,13 +309,19 @@ internal static class FieldWorksWritableShapes
 
     // HCLoader sets a subrule's head features only on a lone affix form, not a circumfix (1100-1127) or an affix
     // process (ModifyFromInput, 1143, 1458-1466).
-    private static void CheckSubruleHeadFeatureShapes(XDocument doc, List<string> offences)
+    private static void CheckSubruleHeadFeatureShapes(
+        XDocument doc,
+        HashSet<string> slotRuleIds,
+        HashSet<string> cliticRuleIds,
+        List<Offence> offences
+    )
     {
         foreach (XElement subrule in doc.Descendants("MorphologicalSubrule"))
         {
             if (subrule.Element("RequiredHeadFeatures") is null)
                 continue;
 
+            string key = $"{KindOf(subrule, slotRuleIds, cliticRuleIds)}/RequiredHeadFeatures";
             string[] output = (subrule.Element("MorphologicalOutput")?.Elements() ?? [])
                 .Select(e => e.Name.LocalName)
                 .ToArray();
@@ -271,13 +329,19 @@ internal static class FieldWorksWritableShapes
             if (output.SequenceEqual(["InsertSegments", "CopyFromInput", "InsertSegments"]))
             {
                 offences.Add(
-                    $"subrule {id} is a circumfix with RequiredHeadFeatures; HCLoader writes it only on a lone affix form"
+                    new Offence(
+                        key,
+                        $"subrule {id} is a circumfix with RequiredHeadFeatures; HCLoader writes it only on a lone affix form"
+                    )
                 );
             }
             else if (output.Contains("ModifyFromInput"))
             {
                 offences.Add(
-                    $"subrule {id} is an affix process with RequiredHeadFeatures; HCLoader writes it only on a lone affix form"
+                    new Offence(
+                        key,
+                        $"subrule {id} is an affix process with RequiredHeadFeatures; HCLoader writes it only on a lone affix form"
+                    )
                 );
             }
         }
@@ -285,7 +349,7 @@ internal static class FieldWorksWritableShapes
 
     // An exocompound becomes two mirror rules with the same name and no cap (HCLoader.cs 1971-2050).
     // Only an endocompound reads the cap, from the parser parameters (1943-1945).
-    private static void CheckExocompoundCaps(XDocument doc, List<string> offences)
+    private static void CheckExocompoundCaps(XDocument doc, List<Offence> offences)
     {
         XElement[] compounds = doc.Descendants("CompoundingRule").ToArray();
         foreach (XElement rule in compounds)
@@ -296,8 +360,11 @@ internal static class FieldWorksWritableShapes
             if (compounds.Any(other => !ReferenceEquals(other, rule) && IsMirror(rule, other)))
             {
                 offences.Add(
-                    $"compounding rule {Label(rule)} is half of an exocompound, which HCLoader never gives a cap; "
-                        + $"it has multipleApplication=\"{cap}\""
+                    new Offence(
+                        $"compounding-rule/@multipleApplication={cap}",
+                        $"compounding rule {Label(rule)} is half of an exocompound, which HCLoader never gives a cap; "
+                            + $"it has multipleApplication=\"{cap}\""
+                    )
                 );
             }
         }
@@ -312,8 +379,9 @@ internal static class FieldWorksWritableShapes
 
     // HCLoader puts each MPR feature in inflClasses, exceptionFeatures or lexEntryInflTypes (181-205).
     // A slot rule excludes only inflection types (1766); an entry has one inflection class (745-751).
-    private static void CheckMprFeatureGroups(XDocument doc, HashSet<string> slotRuleIds, List<string> offences)
+    private static void CheckMprFeatureGroups(XDocument doc, HashSet<string> slotRuleIds, List<Offence> found)
     {
+        var offences = new NamedCheck(found, "check/mpr-feature-groups");
         XElement? features = doc.Descendants("MorphologicalPhonologicalRuleFeatures").FirstOrDefault();
         if (features is null)
             return;
@@ -425,6 +493,12 @@ internal static class FieldWorksWritableShapes
                 }
             }
         }
+    }
+
+    /// <summary>Adds each text as an offence of one named check.</summary>
+    private sealed class NamedCheck(List<Offence> offences, string key)
+    {
+        public void Add(string text) => offences.Add(new Offence(key, text));
     }
 
     private static string[] Split(string? ids) =>
