@@ -184,6 +184,28 @@ public static class CoverageReport
                 }
             }
 
+            // Words in a variants: run exercise rules too (a rule only a variant word reaches is not dead),
+            // but add no coverage rows: the construct matrix counts the default run only.
+            foreach (WordRun variant in fixture.Words.Variants)
+            {
+                foreach (WordEntry word in variant.Words)
+                {
+                    if (word.ExpectFail || word.ExpectSkip)
+                    {
+                        foreach (string ruleId in word.BlockedBy)
+                            AddExercise(ruleId, "!" + word.Word);
+                    }
+                    else
+                    {
+                        foreach (ParseEntry parse in word.Parses)
+                        {
+                            foreach (string ruleId in parse.Rules)
+                                AddExercise(ruleId, word.Word);
+                        }
+                    }
+                }
+            }
+
             foreach (
                 string ruleId in ruleIndex
                     .AllRuleIds.Distinct(StringComparer.Ordinal)
