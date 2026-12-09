@@ -66,4 +66,23 @@ public sealed class ConformanceMorpherFactoryTests
             );
         });
     }
+
+    [TestCase("<PhonologicalRule id=\"p1\"><Name>p1</Name></PhonologicalRule>", true)]
+    [TestCase("<MetathesisRule id=\"m1\"><Name>m1</Name></MetathesisRule>", true)]
+    [TestCase("<RealizationalRule id=\"r1\"><Name>r1</Name></RealizationalRule>", true)]
+    [TestCase("<MorphologicalRule id=\"a1\"><MorphemeId>a1</MorphemeId></MorphologicalRule>", false)]
+    [TestCase("<CompoundingRule id=\"c1\"><Name>c1</Name></CompoundingRule>", false)]
+    public void RuleIndexSaysWhetherATraceSuppliesAnyRuleId(string rule, bool expected)
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"rules-{Guid.NewGuid():N}.xml");
+        File.WriteAllText(path, $"<HermitCrabInput>{rule}</HermitCrabInput>");
+        try
+        {
+            Assert.That(GrammarRuleIndex.Load(path).HasTraceAttributedRules, Is.EqualTo(expected));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 }

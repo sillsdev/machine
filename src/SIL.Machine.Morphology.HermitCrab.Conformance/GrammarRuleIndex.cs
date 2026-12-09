@@ -42,6 +42,10 @@ public class GrammarRuleIndex
 
     public HashSet<string> CoOccurrencePseudoIds { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>True when the grammar declares a phonological, metathesis or realizational rule, the only kinds
+    /// <see cref="TraceRuleAttributor.WordLevelRuleIds"/> reads from a trace.</summary>
+    public bool HasTraceAttributedRules { get; private set; }
+
     public static GrammarRuleIndex Load(string grammarPath)
     {
         var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore };
@@ -56,6 +60,8 @@ public class GrammarRuleIndex
                 case "MorphologicalRule":
                 case "RealizationalRule":
                 {
+                    if (el.Name.LocalName == "RealizationalRule")
+                        index.HasTraceAttributedRules = true;
                     string id = (string)el.Attribute("id");
                     string morphemeId = (string)el.Element("MorphemeId");
                     if (id == null)
@@ -81,6 +87,8 @@ public class GrammarRuleIndex
                     string name = (string)el.Element("Name");
                     if (id == null)
                         continue;
+                    if (el.Name.LocalName != "CompoundingRule")
+                        index.HasTraceAttributedRules = true;
                     index.AllRuleIds.Add(id);
                     if (name != null)
                         AddUnique(index._ruleIdByRuleName, name, id, grammarPath, "Name");

@@ -340,10 +340,10 @@ public static class Runner
                 continue;
             }
 
-            // Rule attribution needs the trace, so re-parse with tracing now that the verdict is fixed. The trace
-            // supplies only the word-level rule ids; the signatures below still come from the untraced results.
+            // Word-level rule ids need the trace, so re-parse with tracing now that the verdict is fixed, unless
+            // the grammar has no rule kind the trace supplies. Signatures still come from the untraced results.
             HashSet<string> wordLevelRuleIds = new(StringComparer.Ordinal);
-            if (results.Count > 0)
+            if (results.Count > 0 && ruleIndex.HasTraceAttributedRules)
             {
                 tracingMorpher ??= ConformanceMorpherFactory.CreateTracing(language, run.Morpher);
                 List<Word> tracedResults;
