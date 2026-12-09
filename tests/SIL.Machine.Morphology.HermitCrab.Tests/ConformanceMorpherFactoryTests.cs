@@ -35,4 +35,35 @@ public sealed class ConformanceMorpherFactoryTests
             Assert.That(morpher.TraceManager.IsTracing, Is.True);
         });
     }
+
+    [Test]
+    public void VerdictParseRefusesATracingMorpher()
+    {
+        Fixture fixture = Fixture.DiscoverAll(ConformanceSuite.Root()).First();
+        Language language = XmlLanguageLoader.Load(fixture.GrammarPath);
+        Morpher tracing = ConformanceMorpherFactory.CreateTracing(language, fixture.Words.Morpher);
+
+        Assert.That(
+            () => Runner.ParseVerdict(tracing, fixture.Words.Words[0].Word, guessRoot: false),
+            Throws.InvalidOperationException
+        );
+    }
+
+    [Test]
+    public void VerdictParseRunsOnAMorpherThatMergesEquivalentAnalyses()
+    {
+        Fixture fixture = Fixture.DiscoverAll(ConformanceSuite.Root()).First();
+        Language language = XmlLanguageLoader.Load(fixture.GrammarPath);
+        Morpher untraced = ConformanceMorpherFactory.Create(language, fixture.Words.Morpher);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(untraced.TraceManager.IsTracing, Is.False);
+            Assert.That(untraced.MergeEquivalentAnalyses, Is.True);
+            Assert.That(
+                () => Runner.ParseVerdict(untraced, fixture.Words.Words[0].Word, guessRoot: false),
+                Throws.Nothing
+            );
+        });
+    }
 }
