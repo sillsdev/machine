@@ -878,7 +878,6 @@ namespace SIL.Machine.Morphology.HermitCrab
         }
 
         internal IEnumerable<Word> ApplyAnalysisAndLookup(string word)
-        internal IEnumerable<Word> ApplyAnalysis(string word)
         {
             // convert the word to its phonetic shape
             Shape shape = _lang.SurfaceStratum.CharacterDefinitionTable.Segment(word);
@@ -894,6 +893,16 @@ namespace SIL.Machine.Morphology.HermitCrab
                     yield return lexicalWord;
                 }
             }
+        }
+
+        internal IEnumerable<Word> ApplyAnalysis(string word)
+        {
+            // convert the word to its phonetic shape
+            Shape shape = _lang.SurfaceStratum.CharacterDefinitionTable.Segment(word);
+
+            var input = new Word(_lang.SurfaceStratum, shape);
+            input.Freeze();
+
             return new ConcurrentQueue<Word>(_analysisRule.Apply(input));
         }
 
