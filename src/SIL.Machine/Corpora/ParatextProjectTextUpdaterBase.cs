@@ -41,27 +41,27 @@ namespace SIL.Machine.Corpora
             if (!Exists(fileName))
                 return null;
 
-            string usfm;
-            using (var reader = new StreamReader(Open(fileName)))
-            {
-                usfm = reader.ReadToEnd();
-            }
-
-            var handler = new UpdateUsfmParserHandler(
-                rows,
-                fullName is null ? null : $"- {fullName}",
-                textBehavior,
-                paragraphBehavior,
-                embedBehavior,
-                styleBehavior,
-                preserveParagraphStyles,
-                updateBlockHandlers,
-                remarks,
-                errorHandler,
-                compareSegments
-            );
             try
             {
+                string usfm;
+                using (var reader = new StreamReader(Open(fileName)))
+                {
+                    usfm = reader.ReadToEnd();
+                }
+
+                var handler = new UpdateUsfmParserHandler(
+                    rows,
+                    fullName is null ? null : $"- {fullName}",
+                    textBehavior,
+                    paragraphBehavior,
+                    embedBehavior,
+                    styleBehavior,
+                    preserveParagraphStyles,
+                    updateBlockHandlers,
+                    remarks,
+                    errorHandler,
+                    compareSegments
+                );
                 var tokenizer = new UsfmTokenizer(_settings.Stylesheet);
                 IReadOnlyList<UsfmToken> tokens = tokenizer.Tokenize(usfm);
                 tokens = FilterTokensByChapter(tokens, chapters);

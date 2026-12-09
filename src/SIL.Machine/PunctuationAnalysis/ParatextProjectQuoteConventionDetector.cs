@@ -43,14 +43,14 @@ namespace SIL.Machine.PunctuationAnalysis
                 if (!_paratextProjectFileHandler.Exists(fileName))
                     continue;
 
-                string usfm;
-                using (var reader = new StreamReader(_paratextProjectFileHandler.Open(fileName)))
-                {
-                    usfm = reader.ReadToEnd();
-                }
-
                 try
                 {
+                    string usfm;
+                    using (var reader = new StreamReader(_paratextProjectFileHandler.Open(fileName)))
+                    {
+                        usfm = reader.ReadToEnd();
+                    }
+
                     UsfmParser.Parse(usfm, handler, _settings.Stylesheet, _settings.Versification);
                 }
                 catch (Exception ex)

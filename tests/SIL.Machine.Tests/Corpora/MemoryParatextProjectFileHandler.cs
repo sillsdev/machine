@@ -16,7 +16,7 @@ public class MemoryParatextProjectFileHandler(IDictionary<string, string>? files
 
     public string? Find(string extension) => Files.Keys.FirstOrDefault(item => item.EndsWith(extension));
 
-    public Stream? Open(string fileName)
+    public virtual Stream? Open(string fileName)
     {
         if (!Files.TryGetValue(fileName, out string? contents))
             return null;
