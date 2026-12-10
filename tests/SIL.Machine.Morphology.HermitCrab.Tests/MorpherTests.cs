@@ -1180,7 +1180,8 @@ public class MorpherTests : HermitCrabTestBase
         try
         {
             var morpher = new Morpher(TraceManager, Language);
-            var searchCache = new ConcurrentDictionary<Stratum, ConcurrentDictionary<Shape, IEnumerable<RootAllomorph>>>();
+            var searchCache =
+                new ConcurrentDictionary<Stratum, ConcurrentDictionary<Shape, IEnumerable<RootAllomorph>>>();
             Shape firstShape = Table3.Segment("pup");
             firstShape.Freeze();
             Shape secondShape = Table3.Segment("pup");
