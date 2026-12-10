@@ -225,11 +225,9 @@ public sealed class UpstreamResolverTests
         Directory.CreateDirectory(target);
         foreach (string file in Directory.GetFiles(source))
             File.Copy(file, Path.Combine(target, Path.GetFileName(file)));
-        string wordsPath = Path.Combine(target, "words.yaml");
         File.WriteAllText(
-            wordsPath,
-            $"upstream:\n  - ref: sillsdev/machine#615\n    kind: pr\n    head: {Head}\n    affects: engine\n    note: x\n"
-                + File.ReadAllText(wordsPath)
+            Path.Combine(root, "status.yaml"),
+            $"version: 1\nexceptions:\n  - case: edge-cases/tagged\n    kind: pending-upstream\n    ref: sillsdev/machine#615\n    ref_type: pr\n    head: {Head}\n    affects: engine\n    reason: x\n"
         );
         try
         {
@@ -256,20 +254,48 @@ public sealed class UpstreamResolverTests
     public void NeverShapeGate_AllowsOnlyAnOpenLoaderEntryForFieldWorks()
     {
         var loader = new UpstreamEntry("sillsdev/FieldWorks#1263", "pr", Head, "loader", "n");
-        Assert.That(Resolver(FakeGh("""{"state":"OPEN"}""")).AllowsNeverShape([loader], out string note), Is.True);
+        Assert.That(
+            Resolver(FakeGh("""{"state":"OPEN"}""")).AllowsNeverShape([loader], Shape, out string note),
+            Is.True
+        );
         Assert.That(note, Is.Empty);
-        Assert.That(Resolver(FakeGh("""{"state":"CLOSED"}""")).AllowsNeverShape([loader], out _), Is.False);
-        Assert.That(Resolver(FakeGh("""{"state":"MERGED"}""")).AllowsNeverShape([loader], out _), Is.False);
+        Assert.That(Resolver(FakeGh("""{"state":"CLOSED"}""")).AllowsNeverShape([loader], Shape, out _), Is.False);
+        Assert.That(Resolver(FakeGh("""{"state":"MERGED"}""")).AllowsNeverShape([loader], Shape, out _), Is.False);
 
         Assert.That(
-            new UpstreamResolver(null, FakeGh(code: 1, error: "offline")).AllowsNeverShape([loader], out note),
+            new UpstreamResolver(null, FakeGh(code: 1, error: "offline")).AllowsNeverShape([loader], Shape, out note),
             Is.True
         );
         Assert.That(note, Does.Contain("not confirmed open"));
 
-        Assert.That(Resolver(FakeGh("""{"state":"OPEN"}""")).AllowsNeverShape([Pr()], out _), Is.False);
-        Assert.That(Resolver(FakeGh("""{"state":"OPEN"}""")).AllowsNeverShape([], out _), Is.False);
+        Assert.That(Resolver(FakeGh("""{"state":"OPEN"}""")).AllowsNeverShape([Pr()], Shape, out _), Is.False);
+        Assert.That(Resolver(FakeGh("""{"state":"OPEN"}""")).AllowsNeverShape([], Shape, out _), Is.False);
         var jira = new UpstreamEntry("jira:LT-1", "issue", "", "loader", "n");
-        Assert.That(new UpstreamResolver(null, getEnv: _ => null).AllowsNeverShape([jira], out _), Is.True);
+        Assert.That(new UpstreamResolver(null, getEnv: _ => null).AllowsNeverShape([jira], Shape, out _), Is.True);
     }
+
+    [Test]
+    public void NeverShapeGate_AnEntryWithShapesCoversOnlyThose()
+    {
+        UpstreamResolver open = Resolver(FakeGh("""{"state":"OPEN"}"""));
+        var everything = new UpstreamEntry("jira:LT-1", "issue", "", "loader", "n");
+        var covering = new UpstreamEntry(
+            "jira:LT-2",
+            "issue",
+            "",
+            "loader",
+            "n",
+            [Shape, "slot-rule/subrule/RequiredEnvironments"]
+        );
+        var other = new UpstreamEntry("jira:LT-3", "issue", "", "loader", "n", ["clitic-rule/@blockable=false"]);
+
+        Assert.That(open.AllowsNeverShape([everything], "any/shape", out _), Is.True, "no shapes: covers every shape");
+        Assert.That(open.AllowsNeverShape([covering], Shape, out _), Is.True);
+        Assert.That(open.AllowsNeverShape([covering], "slot-rule/subrule/RequiredEnvironments", out _), Is.True);
+        Assert.That(open.AllowsNeverShape([covering], "stratum/@morphologicalRuleOrder=linear", out _), Is.False);
+        Assert.That(open.AllowsNeverShape([other], Shape, out _), Is.False);
+        Assert.That(open.AllowsNeverShape([other, covering], Shape, out _), Is.True, "another entry may cover it");
+    }
+
+    private const string Shape = "derivational-rule/subrule/RequiredEnvironments";
 }

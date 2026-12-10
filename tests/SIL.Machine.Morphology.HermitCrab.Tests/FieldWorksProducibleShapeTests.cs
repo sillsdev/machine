@@ -7,8 +7,8 @@ using SIL.Machine.Morphology.HermitCrab.Conformance;
 namespace SIL.Machine.Morphology.HermitCrab;
 
 /// <summary>
-/// A fixture flagged <c>fieldworks_producible: true</c> must not use a grammar shape HCLoader never
-/// writes. The flag is authored, so these checks can only prove it wrong. Most of the checks come from the
+/// Every test case must not use a grammar shape HCLoader never
+/// writes (the suite carries only FieldWorks-producible grammars). Most of the checks come from the
 /// census table <c>conformance/fieldworks-writable-shapes.tsv</c>, which says per rule kind which DTD members
 /// HCLoader writes; <see cref="FieldWorksWritableShapes"/> reads it. The checks written here are the ones a
 /// table row cannot say: a <c>linear</c> stratum that holds rules or templates, and a partial stem entry
@@ -24,18 +24,18 @@ public sealed class FieldWorksProducibleShapeTests
     private static Dictionary<(string Kind, string Member), string> Table => LoadedTable.Value;
 
     // The 16 stress fixtures sit in the suite under stress/ and obey the same FieldWorks-producible rule.
-    private static List<Fixture> DiscoverProducible()
+    private static List<Fixture> DiscoverAllTestCases()
     {
         string root = ConformanceSuite.Root();
         var fixtures = Fixture.DiscoverAll(root);
         fixtures.AddRange(Fixture.DiscoverAll(Path.Combine(root, "stress")));
-        return fixtures.Where(fixture => fixture.Words.FieldworksProducible == true).ToList();
+        return fixtures;
     }
 
     [Test]
-    public void FlaggedFixturesUseNoShapeHcLoaderCannotWrite()
+    public void NoTestCaseUsesAShapeHcLoaderCannotWrite()
     {
-        List<Fixture> fixtures = DiscoverProducible();
+        List<Fixture> fixtures = DiscoverAllTestCases();
         Assert.That(fixtures, Has.Count.GreaterThanOrEqualTo(25));
 
         // An open `affects: loader` upstream entry allows a fixture its never-written shapes until that FieldWorks
@@ -44,24 +44,24 @@ public sealed class FieldWorksProducibleShapeTests
         var offences = new List<string>();
         foreach (Fixture fixture in fixtures)
         {
-            List<string> found = FindUnproducibleShapes(fixture.GrammarPath).Select(o => $"{fixture.Id}: {o}").ToList();
-            if (found.Count == 0)
-                continue;
-            if (!upstream.AllowsNeverShape(fixture.Words.Upstream, out string note))
+            foreach (FieldWorksWritableShapes.Offence offence in FindUnproducibleShapes(fixture.GrammarPath))
             {
-                offences.AddRange(found);
-                continue;
+                string line = $"{fixture.Id}: {offence.Text}";
+                if (!upstream.AllowsNeverShape(fixture.Words.Upstream, offence.Key, out string note))
+                {
+                    offences.Add($"{line} [shape {offence.Key}]");
+                    continue;
+                }
+                string why = note.Length > 0 ? $" ({note})" : "";
+                TestContext.Out.WriteLine($"allowed by an open loader entry{why}: {line} [shape {offence.Key}]");
             }
-            string why = note.Length > 0 ? $" ({note})" : "";
-            foreach (string offence in found)
-                TestContext.Out.WriteLine($"allowed by an open loader entry{why}: {offence}");
         }
         offences.Sort(StringComparer.Ordinal);
 
         Assert.That(
             offences,
             Is.Empty,
-            "these fixtures are flagged fieldworks_producible but use a shape HCLoader never writes; "
+            "these test cases use a shape HCLoader never writes; "
                 + "rewrite the grammar and re-run the oracle, or delete the fixture:\n  "
                 + string.Join("\n  ", offences)
         );
@@ -1111,6 +1111,71 @@ public sealed class FieldWorksProducibleShapeTests
         "<NaturalClasses><FeatureNaturalClass id=\"any\"><Name>Any</Name></FeatureNaturalClass>"
         + "<FeatureNaturalClass id=\"cons\"><Name>Cons</Name><FeatureValue feature=\"f_cons\" symbolValues=\"f_cons_p\" /></FeatureNaturalClass></NaturalClasses>";
 
+    [Test]
+    public void AnOffenceNamesTheCensusRowItRefines()
+    {
+        string[] keys = ScanKeys(
+            """
+            <Stratum morphologicalRules="mrPrefix">
+              <MorphologicalRuleDefinitions>
+                <MorphologicalRule id="mrPrefix">
+                  <MorphologicalSubrules>
+                    <MorphologicalSubrule id="PR00">
+                      <MorphologicalOutput><InsertSegments /><CopyFromInput index="a" /></MorphologicalOutput>
+                      <RequiredEnvironments><Environment><RightEnvironment /></Environment></RequiredEnvironments>
+                    </MorphologicalSubrule>
+                  </MorphologicalSubrules>
+                </MorphologicalRule>
+                <CompoundingRule id="crZero" multipleApplication="0" />
+              </MorphologicalRuleDefinitions>
+            </Stratum>
+            """
+        );
+
+        Assert.That(
+            keys,
+            Is.EqualTo(
+                new[]
+                {
+                    "compounding-rule/@multipleApplication=0",
+                    "derivational-rule/subrule/RequiredEnvironments",
+                    "stratum/@morphologicalRuleOrder=linear",
+                }
+            )
+        );
+    }
+
+    [Test]
+    public void EveryOffenceKeyIsACensusRowOrANamedCheck()
+    {
+        var rows = new HashSet<string>(Table.Keys.Select(key => $"{key.Kind}/{key.Member}"), StringComparer.Ordinal);
+        foreach (Fixture fixture in DiscoverAllTestCases())
+        {
+            foreach (FieldWorksWritableShapes.Offence offence in FindUnproducibleShapes(fixture.GrammarPath))
+            {
+                Assert.That(
+                    rows.Contains(offence.Key) || offence.Key.StartsWith("check/", StringComparison.Ordinal),
+                    Is.True,
+                    $"{fixture.Id}: {offence.Key}"
+                );
+            }
+        }
+    }
+
+    private static string[] ScanKeys(string strata)
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"hc-shape-{Guid.NewGuid():N}.xml");
+        File.WriteAllText(path, $"<HermitCrabInput><Language><Strata>{strata}</Strata></Language></HermitCrabInput>");
+        try
+        {
+            return FindUnproducibleShapes(path).Select(o => o.Key).Distinct().Order(StringComparer.Ordinal).ToArray();
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private static string[] Scan(string strata, string languageExtras = "")
     {
         string path = Path.Combine(Path.GetTempPath(), $"hc-shape-{Guid.NewGuid():N}.xml");
@@ -1120,7 +1185,7 @@ public sealed class FieldWorksProducibleShapeTests
         );
         try
         {
-            return FindUnproducibleShapes(path);
+            return FindUnproducibleShapes(path).Select(o => o.Text).ToArray();
         }
         finally
         {
@@ -1130,18 +1195,25 @@ public sealed class FieldWorksProducibleShapeTests
 
     private static readonly string[] RuleElements = ["MorphologicalRule", "RealizationalRule", "CompoundingRule"];
 
-    private static string[] FindUnproducibleShapes(string grammarPath)
+    private static FieldWorksWritableShapes.Offence[] FindUnproducibleShapes(string grammarPath)
     {
         var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore };
         using XmlReader reader = XmlReader.Create(grammarPath, settings);
         XDocument doc = XDocument.Load(reader);
 
-        List<string> offences = FieldWorksWritableShapes.Check(doc, Table);
+        List<FieldWorksWritableShapes.Offence> offences = FieldWorksWritableShapes.Check(doc, Table);
 
         foreach (XElement entry in doc.Descendants("LexicalEntry"))
         {
             if ((string?)entry.Attribute("partial") == "true" && entry.Attribute("partOfSpeech") is not null)
-                offences.Add($"partial stem entry {(string?)entry.Attribute("id")} has a partOfSpeech");
+            {
+                offences.Add(
+                    new FieldWorksWritableShapes.Offence(
+                        "lexical-entry/@partial=true",
+                        $"partial stem entry {(string?)entry.Attribute("id")} has a partOfSpeech"
+                    )
+                );
+            }
         }
 
         // HCLoader builds every stratum that holds rules or templates as Unordered, and the DTD default is
@@ -1170,17 +1242,31 @@ public sealed class FieldWorksProducibleShapeTests
             string how = order is null ? "linear (the DTD default)" : "linear";
             string[] held = Split((string?)stratum.Attribute("morphologicalRules")).Where(active.Contains).ToArray();
             if (held.Length > 0)
-                offences.Add($"stratum #{number} is {how} but holds morphological rules {string.Join(" ", held)}");
+            {
+                offences.Add(
+                    new FieldWorksWritableShapes.Offence(
+                        "stratum/@morphologicalRuleOrder=linear",
+                        $"stratum #{number} is {how} but holds morphological rules {string.Join(" ", held)}"
+                    )
+                );
+            }
 
             int templates = stratum
                 .Elements("AffixTemplates")
                 .Elements("AffixTemplate")
                 .Count(template => (string?)template.Attribute("isActive") != "no");
             if (templates > 0)
-                offences.Add($"stratum #{number} is {how} but holds {templates} affix template(s)");
+            {
+                offences.Add(
+                    new FieldWorksWritableShapes.Offence(
+                        "stratum/@morphologicalRuleOrder=linear",
+                        $"stratum #{number} is {how} but holds {templates} affix template(s)"
+                    )
+                );
+            }
         }
 
-        return offences.OrderBy(line => line, StringComparer.Ordinal).ToArray();
+        return offences.OrderBy(o => o.Text, StringComparer.Ordinal).ToArray();
     }
 
     private static string[] Split(string? ids) =>
