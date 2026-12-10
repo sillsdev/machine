@@ -282,6 +282,8 @@ internal static class FieldWorksWritableShapes
                         )
                     );
                 }
+                if (PlainShapeOffence(subrule, id, "prefix", prefix: true, "RequiredEnvironments") is { } text)
+                    offences.Add(new Offence(key, text));
             }
             else if (output.SequenceEqual(["CopyFromInput", "InsertSegments"]))
             {
@@ -294,6 +296,8 @@ internal static class FieldWorksWritableShapes
                         )
                     );
                 }
+                if (PlainShapeOffence(subrule, id, "suffix", prefix: false, "RequiredEnvironments") is { } text)
+                    offences.Add(new Offence(key, text));
             }
             else if (!output.SequenceEqual(["InsertSegments", "CopyFromInput", "InsertSegments"]))
             {
@@ -352,12 +356,12 @@ internal static class FieldWorksWritableShapes
             }
             else if (output.SequenceEqual(["InsertSegments", "CopyFromInput"]))
             {
-                if (PlainShapeOffence(subrule, id, "prefix", prefix: true) is { } text)
+                if (PlainShapeOffence(subrule, id, "prefix", prefix: true, "RequiredHeadFeatures") is { } text)
                     offences.Add(new Offence(key, text));
             }
             else if (output.SequenceEqual(["CopyFromInput", "InsertSegments"]))
             {
-                if (PlainShapeOffence(subrule, id, "suffix", prefix: false) is { } text)
+                if (PlainShapeOffence(subrule, id, "suffix", prefix: false, "RequiredHeadFeatures") is { } text)
                     offences.Add(new Offence(key, text));
             }
         }
@@ -368,19 +372,20 @@ internal static class FieldWorksWritableShapes
     // suffix (1631-1655). An affix process writes a bare variable as `.*` (1388-1392), one sequence per input part, and a
     // context alone as that context. Only the inputs a lone form writes and a process does not pass; a bare context is
     // ambiguous (a lone form with word boundaries at both ends writes it too) and fails.
-    private static string? PlainShapeOffence(XElement subrule, string id, string kind, bool prefix)
+    private static string? PlainShapeOffence(XElement subrule, string id, string kind, bool prefix, string member)
     {
-        const string Tail = "HCLoader writes RequiredHeadFeatures only on a lone affix form";
+        string tail = $"HCLoader writes {member} only on a lone affix form";
         XElement[] parts = subrule.Element("MorphologicalInput")?.Elements("PhoneticSequence").ToArray() ?? [];
         if (parts.Length != 1)
-            return $"subrule {id} is a plain {kind} whose input has {parts.Length} parts, so it is an affix process; {Tail}";
+            return $"subrule {id} is a plain {kind} whose input has {parts.Length} parts, so it is an affix process; {tail}";
 
         // s is an any-segment run of 0 or more, p of 1 or more, c is anything else.
         string shape = string.Concat(
             parts[0]
                 .Elements()
+                .Where(e => !IsBoundaryRun(e))
                 .Select(e =>
-                    e.Name.LocalName == "OptionalSegmentSequence" && (string?)e.Attribute("max") == "-1"
+                    IsAnySegmentRun(e)
                         ? (string?)e.Attribute("min") switch
                         {
                             "0" => "s",
@@ -391,12 +396,38 @@ internal static class FieldWorksWritableShapes
                 )
         );
         if (shape == "s")
-            return $"subrule {id} is a plain {kind} whose input is a bare variable, which an affix process writes; {Tail}";
+            return $"subrule {id} is a plain {kind} whose input is a bare variable, which an affix process writes; {tail}";
         if (shape == "p" || Regex.IsMatch(shape, prefix ? "^c+s$" : "^sc+$"))
             return null; // only a lone form writes it
         if (!shape.Contains('s') && !shape.Contains('p'))
-            return $"subrule {id} is a plain {kind} whose input has no `.+` or `.*`, so it may be an affix process; {Tail}";
-        return $"subrule {id} is a plain {kind} whose input is not the shape a lone {kind} writes, so it may be an affix process; {Tail}";
+            return $"subrule {id} is a plain {kind} whose input has no `.+` or `.*`, so it may be an affix process; {tail}";
+        return $"subrule {id} is a plain {kind} whose input is not the shape a lone {kind} writes, so it may be an affix process; {tail}";
+    }
+
+    // AnyPlus, AnyStar, PrefixNull and SuffixNull each wrap their pattern in an optional run of word-boundary markers
+    // (`(bNull bPlus)*`, HCLoader.cs 2356-2361); the run is the same for a lone form and an affix process, so it says nothing
+    // about which one wrote the rule.
+    private static bool IsBoundaryRun(XElement e) =>
+        e.Name.LocalName == "OptionalSegmentSequence"
+        && (string?)e.Attribute("min") == "0"
+        && (string?)e.Attribute("max") == "-1"
+        && e.Elements().Any()
+        && e.Elements().All(c => c.Name.LocalName == "BoundaryMarker");
+
+    // `.+` and `.*` as HCLoader writes them (AnyPlus, AnyStar) are one unbounded quantifier over a natural class that
+    // matches every segment: a feature natural class with no feature values. A run over a constrained class is not it.
+    private static bool IsAnySegmentRun(XElement e)
+    {
+        if (e.Name.LocalName != "OptionalSegmentSequence" || (string?)e.Attribute("max") != "-1")
+            return false;
+        XElement[] children = e.Elements().ToArray();
+        if (children.Length != 1 || children[0].Name.LocalName != "SimpleContext")
+            return false;
+        string? id = (string?)children[0].Attribute("naturalClass");
+        XElement? naturalClass = e
+            .Document?.Descendants("FeatureNaturalClass")
+            .FirstOrDefault(c => (string?)c.Attribute("id") == id);
+        return naturalClass is not null && !naturalClass.Elements("FeatureValue").Any();
     }
 
     // An exocompound becomes two mirror rules with the same name and no cap (HCLoader.cs 1971-2050).
