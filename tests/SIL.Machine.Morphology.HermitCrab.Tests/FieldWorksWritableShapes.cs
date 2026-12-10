@@ -367,11 +367,8 @@ internal static class FieldWorksWritableShapes
         }
     }
 
-    // A plain prefix or suffix is either a lone affix form or an affix process, and the XML does not say which. A lone
-    // form writes one input sequence: `.+` (1636, 1649), a context then `.*` for a prefix, or `.*` then a context for a
-    // suffix (1631-1655). An affix process writes a bare variable as `.*` (1388-1392), one sequence per input part, and a
-    // context alone as that context. Only the inputs a lone form writes and a process does not pass; a bare context is
-    // ambiguous (a lone form with word boundaries at both ends writes it too) and fails.
+    // A plain prefix or suffix may be a lone form or an affix process. Only an input a lone form writes passes:
+    // `.+`, or a context and `.*` (HCLoader.cs 1631-1655).
     private static string? PlainShapeOffence(XElement subrule, string id, string kind, bool prefix, string member)
     {
         string tail = $"HCLoader writes {member} only on a lone affix form";
@@ -404,9 +401,8 @@ internal static class FieldWorksWritableShapes
         return $"subrule {id} is a plain {kind} whose input is not the shape a lone {kind} writes, so it may be an affix process; {tail}";
     }
 
-    // AnyPlus, AnyStar, PrefixNull and SuffixNull each wrap their pattern in an optional run of word-boundary markers
-    // (`(bNull bPlus)*`, HCLoader.cs 2356-2361); the run is the same for a lone form and an affix process, so it says nothing
-    // about which one wrote the rule.
+    // AnyPlus, AnyStar, PrefixNull and SuffixNull wrap their pattern in a boundary run (HCLoader.cs 2356-2361), as
+    // a lone form and a process both do.
     private static bool IsBoundaryRun(XElement e) =>
         e.Name.LocalName == "OptionalSegmentSequence"
         && (string?)e.Attribute("min") == "0"
@@ -414,8 +410,8 @@ internal static class FieldWorksWritableShapes
         && e.Elements().Any()
         && e.Elements().All(c => c.Name.LocalName == "BoundaryMarker");
 
-    // `.+` and `.*` as HCLoader writes them (AnyPlus, AnyStar) are one unbounded quantifier over a natural class that
-    // matches every segment: a feature natural class with no feature values. A run over a constrained class is not it.
+    // `.+` and `.*` (AnyPlus, AnyStar) are an unbounded run of a class that matches every segment: a feature natural
+    // class with no feature values. A run over a constrained class is not it.
     private static bool IsAnySegmentRun(XElement e)
     {
         if (e.Name.LocalName != "OptionalSegmentSequence" || (string?)e.Attribute("max") != "-1")
