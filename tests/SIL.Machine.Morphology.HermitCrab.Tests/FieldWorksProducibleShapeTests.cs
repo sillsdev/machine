@@ -329,6 +329,7 @@ public sealed class FieldWorksProducibleShapeTests
                       <RequiredHeadFeatures />
                     </MorphologicalSubrule>
                     <MorphologicalSubrule id="prefix">
+                      <MorphologicalInput><PhoneticSequence id="a"><OptionalSegmentSequence min="1" max="-1" /></PhoneticSequence></MorphologicalInput>
                       <MorphologicalOutput><InsertSegments /><CopyFromInput index="a" /></MorphologicalOutput>
                       <RequiredHeadFeatures />
                     </MorphologicalSubrule>
@@ -353,6 +354,84 @@ public sealed class FieldWorksProducibleShapeTests
                 {
                     "subrule circumfix is a circumfix with RequiredHeadFeatures; HCLoader writes it only on a lone affix form",
                     "subrule process is an affix process with RequiredHeadFeatures; HCLoader writes it only on a lone affix form",
+                }
+            )
+        );
+    }
+
+    // HCLoader writes a lone prefix or suffix as one input sequence (1631-1655): `.+`, or a context joined to `.*`.
+    // An affix process (1384-1489) writes a bare variable as `.*`, one sequence per input part, and a context alone.
+    // The XML cannot say which form a plain prefix or suffix came from, so the check accepts only the inputs
+    // a lone form can write and a process cannot (fieldworks-writable-shapes.tsv, subrule RequiredHeadFeatures).
+    [Test]
+    public void TheCheckFindsRequiredHeadFeaturesOnAPlainShapeAnAffixProcessCanWrite()
+    {
+        const string Star =
+            "<OptionalSegmentSequence min=\"0\" max=\"-1\"><SimpleContext naturalClass=\"any\" /></OptionalSegmentSequence>";
+        const string Plus =
+            "<OptionalSegmentSequence min=\"1\" max=\"-1\"><SimpleContext naturalClass=\"any\" /></OptionalSegmentSequence>";
+        const string Ctx = "<SimpleContext naturalClass=\"c\" />";
+        const string Prefix = "<InsertSegments /><CopyFromInput index=\"a\" />";
+        const string Suffix = "<CopyFromInput index=\"a\" /><InsertSegments />";
+
+        static string Subrule(string id, string input, string output) =>
+            $"""
+                <MorphologicalSubrule id="{id}">
+                  <MorphologicalInput>{input}</MorphologicalInput>
+                  <MorphologicalOutput>{output}</MorphologicalOutput>
+                  <RequiredHeadFeatures />
+                </MorphologicalSubrule>
+                """;
+
+        string[] found = Scan(
+            $"""
+            <Stratum morphologicalRuleOrder="unordered">
+              <MorphologicalRuleDefinitions>
+                <MorphologicalRule id="mrShapes">
+                  <MorphologicalSubrules>
+                    {Subrule("prefixPlus", $"<PhoneticSequence id=\"a\">{Plus}</PhoneticSequence>", Prefix)}
+                    {Subrule("suffixPlus", $"<PhoneticSequence id=\"a\">{Plus}</PhoneticSequence>", Suffix)}
+                    {Subrule(
+                "prefixContextThenStar",
+                $"<PhoneticSequence id=\"a\">{Ctx}{Star}</PhoneticSequence>",
+                Prefix
+            )}
+                    {Subrule(
+                "suffixStarThenContext",
+                $"<PhoneticSequence id=\"a\">{Star}{Ctx}</PhoneticSequence>",
+                Suffix
+            )}
+                    {Subrule("prefixVariable", $"<PhoneticSequence id=\"a\">{Star}</PhoneticSequence>", Prefix)}
+                    {Subrule("suffixVariable", $"<PhoneticSequence id=\"a\">{Star}</PhoneticSequence>", Suffix)}
+                    {Subrule("prefixBareContext", $"<PhoneticSequence id=\"a\">{Ctx}</PhoneticSequence>", Prefix)}
+                    {Subrule(
+                "suffixTwoParts",
+                $"<PhoneticSequence id=\"b\">{Ctx}</PhoneticSequence><PhoneticSequence id=\"a\">{Star}</PhoneticSequence>",
+                Suffix
+            )}
+                    {Subrule(
+                "suffixStarThenContextWrongSide",
+                $"<PhoneticSequence id=\"a\">{Ctx}{Star}</PhoneticSequence>",
+                Suffix
+            )}
+                  </MorphologicalSubrules>
+                </MorphologicalRule>
+              </MorphologicalRuleDefinitions>
+            </Stratum>
+            """
+        );
+
+        const string Tail = "HCLoader writes RequiredHeadFeatures only on a lone affix form";
+        Assert.That(
+            found,
+            Is.EqualTo(
+                new[]
+                {
+                    $"subrule prefixBareContext is a plain prefix whose input has no `.+` or `.*`, so it may be an affix process; {Tail}",
+                    $"subrule prefixVariable is a plain prefix whose input is a bare variable, which an affix process writes; {Tail}",
+                    $"subrule suffixStarThenContextWrongSide is a plain suffix whose input is not the shape a lone suffix writes, so it may be an affix process; {Tail}",
+                    $"subrule suffixTwoParts is a plain suffix whose input has 2 parts, so it is an affix process; {Tail}",
+                    $"subrule suffixVariable is a plain suffix whose input is a bare variable, which an affix process writes; {Tail}",
                 }
             )
         );

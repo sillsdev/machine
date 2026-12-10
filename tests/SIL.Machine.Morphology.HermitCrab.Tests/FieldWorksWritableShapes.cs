@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using NUnit.Framework;
 
@@ -326,6 +327,7 @@ internal static class FieldWorksWritableShapes
                 .Select(e => e.Name.LocalName)
                 .ToArray();
             string id = (string?)subrule.Attribute("id") ?? "?";
+            bool clitic = AffixRuleKindOf(subrule, slotRuleIds, cliticRuleIds) == "clitic-rule";
             if (output.SequenceEqual(["InsertSegments", "CopyFromInput", "InsertSegments"]))
             {
                 offences.Add(
@@ -344,7 +346,57 @@ internal static class FieldWorksWritableShapes
                     )
                 );
             }
+            else if (clitic)
+            {
+                // Already an offence by the census ("never"); the shape of its input adds nothing.
+            }
+            else if (output.SequenceEqual(["InsertSegments", "CopyFromInput"]))
+            {
+                if (PlainShapeOffence(subrule, id, "prefix", prefix: true) is { } text)
+                    offences.Add(new Offence(key, text));
+            }
+            else if (output.SequenceEqual(["CopyFromInput", "InsertSegments"]))
+            {
+                if (PlainShapeOffence(subrule, id, "suffix", prefix: false) is { } text)
+                    offences.Add(new Offence(key, text));
+            }
         }
+    }
+
+    // A plain prefix or suffix is either a lone affix form or an affix process, and the XML does not say which. A lone
+    // form writes one input sequence: `.+` (1636, 1649), a context then `.*` for a prefix, or `.*` then a context for a
+    // suffix (1631-1655). An affix process writes a bare variable as `.*` (1388-1392), one sequence per input part, and a
+    // context alone as that context. Only the inputs a lone form writes and a process does not pass; a bare context is
+    // ambiguous (a lone form with word boundaries at both ends writes it too) and fails.
+    private static string? PlainShapeOffence(XElement subrule, string id, string kind, bool prefix)
+    {
+        const string Tail = "HCLoader writes RequiredHeadFeatures only on a lone affix form";
+        XElement[] parts = subrule.Element("MorphologicalInput")?.Elements("PhoneticSequence").ToArray() ?? [];
+        if (parts.Length != 1)
+            return $"subrule {id} is a plain {kind} whose input has {parts.Length} parts, so it is an affix process; {Tail}";
+
+        // s is an any-segment run of 0 or more, p of 1 or more, c is anything else.
+        string shape = string.Concat(
+            parts[0]
+                .Elements()
+                .Select(e =>
+                    e.Name.LocalName == "OptionalSegmentSequence" && (string?)e.Attribute("max") == "-1"
+                        ? (string?)e.Attribute("min") switch
+                        {
+                            "0" => "s",
+                            "1" => "p",
+                            _ => "c",
+                        }
+                        : "c"
+                )
+        );
+        if (shape == "s")
+            return $"subrule {id} is a plain {kind} whose input is a bare variable, which an affix process writes; {Tail}";
+        if (shape == "p" || Regex.IsMatch(shape, prefix ? "^c+s$" : "^sc+$"))
+            return null; // only a lone form writes it
+        if (!shape.Contains('s') && !shape.Contains('p'))
+            return $"subrule {id} is a plain {kind} whose input has no `.+` or `.*`, so it may be an affix process; {Tail}";
+        return $"subrule {id} is a plain {kind} whose input is not the shape a lone {kind} writes, so it may be an affix process; {Tail}";
     }
 
     // An exocompound becomes two mirror rules with the same name and no cap (HCLoader.cs 1971-2050).
