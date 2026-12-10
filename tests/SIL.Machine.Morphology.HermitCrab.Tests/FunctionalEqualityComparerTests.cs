@@ -17,8 +17,8 @@ public class FunctionalEqualityComparerTests : HermitCrabTestBase
     [Test]
     public void AllomorphComparer_ChangesEqualityAndHashCodeForComparedProperties()
     {
-        AssertAllomorphProperties(typeof(RootAllomorph), ["Id", "Index"]);
-        AssertAllomorphProperties(typeof(AffixProcessAllomorph), ["Id", "Index"]);
+        AssertAllomorphProperties(typeof(RootAllomorph), ["Equivalent", "Equivalents", "Id", "Index"]);
+        AssertAllomorphProperties(typeof(AffixProcessAllomorph), ["Equivalent", "Equivalents", "Id", "Index"]);
     }
 
     [Test]
@@ -128,6 +128,12 @@ public class FunctionalEqualityComparerTests : HermitCrabTestBase
                 case "Environments":
                     right.Environments.Add(new AllomorphEnvironment(ConstraintType.Require, null, null));
                     break;
+                case "Equivalent":
+                    right.Equivalent = left;
+                    break;
+                case "Equivalents":
+                    right.Equivalents.Add(left);
+                    break;
                 case "Guessed":
                     right.Guessed = true;
                     break;
@@ -175,6 +181,12 @@ public class FunctionalEqualityComparerTests : HermitCrabTestBase
                 break;
             case "Environments":
                 rightAffix.Environments.Add(new AllomorphEnvironment(ConstraintType.Require, null, null));
+                break;
+            case "Equivalent":
+                rightAffix.Equivalent = leftAffix;
+                break;
+            case "Equivalents":
+                rightAffix.Equivalents.Add(leftAffix);
                 break;
             case "ExcludedMprFeatures":
                 rightAffix.ExcludedMprFeatures.Add(Latinate);

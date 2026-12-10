@@ -77,6 +77,16 @@ namespace SIL.Machine.Morphology.HermitCrab
         /// </summary>
         public bool Guessed { get; set; }
 
+        /// <summary>
+        /// All of the allomorphs that are functionally equal to this one.
+        /// </summary>
+        public IList<Allomorph> Equivalents { get; } = new List<Allomorph>();
+
+        /// <summary>
+        /// The allomorph that is equivalent to this one.
+        /// </summary>
+        public Allomorph Equivalent { get; set; }
+
         public bool FreeFluctuatesWith(Allomorph other)
         {
             if (this == other)

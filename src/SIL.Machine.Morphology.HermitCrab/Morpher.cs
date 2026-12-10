@@ -53,19 +53,25 @@ namespace SIL.Machine.Morphology.HermitCrab
             IDictionary<Allomorph, IList<Allomorph>> duplicateAllomorphs = new Dictionary<Allomorph, IList<Allomorph>>(
                 AllomorphComparer
             );
+            equivalentAllomorphs = null;
             foreach (Stratum stratum in _lang.Strata)
             {
                 var allomorphs = new HashSet<RootAllomorph>(stratum.Entries.SelectMany(entry => entry.Allomorphs));
                 var trie = new RootAllomorphTrie(ann => ann.Type() == HCFeatureSystem.Segment);
                 foreach (RootAllomorph allomorph in allomorphs)
                 {
-                    if (equivalentAllomorphs.TryGetValue(allomorph, out IList<Allomorph> equivalents))
+                    if (equivalentAllomorphs != null)
                     {
-                        equivalents.Add(allomorph);
-                        duplicateAllomorphs[equivalents[0]] = equivalents;
-                        continue;
+                        if (equivalentAllomorphs.TryGetValue(allomorph, out IList<Allomorph> equivalents))
+                        {
+                            equivalents.Add(allomorph);
+                            allomorph.Equivalent = equivalents[0];
+                            equivalents[0].Equivalents.Add(allomorph);
+                            duplicateAllomorphs[equivalents[0]] = equivalents;
+                            continue;
+                        }
+                        equivalentAllomorphs[allomorph] = new List<Allomorph> { allomorph };
                     }
-                    equivalentAllomorphs[allomorph] = new List<Allomorph> { allomorph };
                     if (allomorph.IsPattern)
                         _lexicalPatterns.Add(allomorph);
                     else
@@ -84,6 +90,28 @@ namespace SIL.Machine.Morphology.HermitCrab
             PruneDisagreeingCopies = true;
             LexEntrySelector = entry => true;
             RuleSelector = rule => true;
+
+            if (equivalentAllomorphs != null)
+            {
+                foreach (Morpheme morpheme in morphemes)
+                {
+                    for (int i = 0; i < morpheme.AllomorphCount; i++)
+                    {
+                        Allomorph allomorph = morpheme.GetAllomorph(i);
+                        if (allomorph.Equivalent != null || allomorph.Equivalents.Count() > 0)
+                            continue;
+                        if (equivalentAllomorphs.TryGetValue(allomorph, out IList<Allomorph> equivalents))
+                        {
+                            equivalents.Add(allomorph);
+                            allomorph.Equivalent = equivalents[0];
+                            equivalents[0].Equivalents.Add(allomorph);
+                            duplicateAllomorphs[equivalents[0]] = equivalents;
+                            continue;
+                        }
+                        equivalentAllomorphs[allomorph] = new List<Allomorph> { allomorph };
+                    }
+                }
+            }
 
             _morphemes = new ReadOnlyObservableCollection<Morpheme>(morphemes);
             HasPartialRules = GetPartialMorphemes().Any(morpheme => !(morpheme is LexEntry));

@@ -82,6 +82,8 @@ namespace SIL.Machine.Morphology.HermitCrab.MorphologicalRules
             var output = new List<Word>();
             for (int i = 0; i < _rules.Count; i++)
             {
+                if (_rule.Allomorphs[i].Equivalent != null)
+                    continue;
                 if (
                     _morpher.EdgePrefilterEnabled
                     && (
