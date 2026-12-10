@@ -329,7 +329,7 @@ public sealed class FieldWorksProducibleShapeTests
                       <RequiredHeadFeatures />
                     </MorphologicalSubrule>
                     <MorphologicalSubrule id="prefix">
-                      <MorphologicalInput><PhoneticSequence id="a"><OptionalSegmentSequence min="1" max="-1" /></PhoneticSequence></MorphologicalInput>
+                      <MorphologicalInput><PhoneticSequence id="a"><OptionalSegmentSequence min="1" max="-1"><SimpleContext naturalClass="any" /></OptionalSegmentSequence></PhoneticSequence></MorphologicalInput>
                       <MorphologicalOutput><InsertSegments /><CopyFromInput index="a" /></MorphologicalOutput>
                       <RequiredHeadFeatures />
                     </MorphologicalSubrule>
@@ -432,6 +432,197 @@ public sealed class FieldWorksProducibleShapeTests
                     $"subrule suffixStarThenContextWrongSide is a plain suffix whose input is not the shape a lone suffix writes, so it may be an affix process; {Tail}",
                     $"subrule suffixTwoParts is a plain suffix whose input has 2 parts, so it is an affix process; {Tail}",
                     $"subrule suffixVariable is a plain suffix whose input is a bare variable, which an affix process writes; {Tail}",
+                }
+            )
+        );
+    }
+
+    // A constrained run is not the any-segment `.+` or `.*` HCLoader writes (AnyPlus, AnyStar), so a natural-class
+    // `X+` is not a lone form's input (fpc#176, review of fpc#11).
+    [Test]
+    public void TheCheckFindsRequiredHeadFeaturesOnAConstrainedRunAnAffixProcessCanWrite()
+    {
+        const string ConsPlus =
+            "<OptionalSegmentSequence min=\"1\" max=\"-1\"><SimpleContext naturalClass=\"cons\" /></OptionalSegmentSequence>";
+        const string ConsStar =
+            "<OptionalSegmentSequence min=\"0\" max=\"-1\"><SimpleContext naturalClass=\"cons\" /></OptionalSegmentSequence>";
+        const string Ctx = "<SimpleContext naturalClass=\"c\" />";
+
+        static string Subrule(string id, string input, string output) =>
+            $"""
+                <MorphologicalSubrule id="{id}">
+                  <MorphologicalInput><PhoneticSequence id="a">{input}</PhoneticSequence></MorphologicalInput>
+                  <MorphologicalOutput>{output}</MorphologicalOutput>
+                  <RequiredHeadFeatures />
+                </MorphologicalSubrule>
+                """;
+
+        const string Prefix = "<InsertSegments /><CopyFromInput index=\"a\" />";
+        const string Suffix = "<CopyFromInput index=\"a\" /><InsertSegments />";
+        string[] found = Scan(
+            $"""
+            <Stratum morphologicalRuleOrder="unordered">
+              <MorphologicalRuleDefinitions>
+                <MorphologicalRule id="mrShapes">
+                  <MorphologicalSubrules>
+                    {Subrule("prefixConsPlus", ConsPlus, Prefix)}
+                    {Subrule("suffixConsPlus", ConsPlus, Suffix)}
+                    {Subrule("prefixContextThenConsStar", Ctx + ConsStar, Prefix)}
+                    {Subrule("suffixConsStarThenContext", ConsStar + Ctx, Suffix)}
+                  </MorphologicalSubrules>
+                </MorphologicalRule>
+              </MorphologicalRuleDefinitions>
+            </Stratum>
+            """
+        );
+
+        const string Tail = "HCLoader writes RequiredHeadFeatures only on a lone affix form";
+        Assert.That(
+            found,
+            Is.EqualTo(
+                new[]
+                {
+                    $"subrule prefixConsPlus is a plain prefix whose input has no `.+` or `.*`, so it may be an affix process; {Tail}",
+                    $"subrule prefixContextThenConsStar is a plain prefix whose input has no `.+` or `.*`, so it may be an affix process; {Tail}",
+                    $"subrule suffixConsPlus is a plain suffix whose input has no `.+` or `.*`, so it may be an affix process; {Tail}",
+                    $"subrule suffixConsStarThenContext is a plain suffix whose input has no `.+` or `.*`, so it may be an affix process; {Tail}",
+                }
+            )
+        );
+    }
+
+    // The same ambiguity as RequiredHeadFeatures: an affix process writes no environment (HCLoader.cs 1384-1489), a lone
+    // prefix or suffix writes one (1626, 1653), and the XML cannot say which a plain prefix or suffix came from.
+    [Test]
+    public void TheCheckFindsRequiredEnvironmentsOnAPlainShapeAnAffixProcessCanWrite()
+    {
+        const string Star =
+            "<OptionalSegmentSequence min=\"0\" max=\"-1\"><SimpleContext naturalClass=\"any\" /></OptionalSegmentSequence>";
+        const string Plus =
+            "<OptionalSegmentSequence min=\"1\" max=\"-1\"><SimpleContext naturalClass=\"any\" /></OptionalSegmentSequence>";
+        const string ConsPlus =
+            "<OptionalSegmentSequence min=\"1\" max=\"-1\"><SimpleContext naturalClass=\"cons\" /></OptionalSegmentSequence>";
+        const string Ctx = "<SimpleContext naturalClass=\"c\" />";
+        const string Prefix = "<InsertSegments /><CopyFromInput index=\"a\" />";
+        const string Suffix = "<CopyFromInput index=\"a\" /><InsertSegments />";
+
+        static string Subrule(string id, string input, string output, string environment) =>
+            $"""
+                <MorphologicalSubrule id="{id}">
+                  <MorphologicalInput>{input}</MorphologicalInput>
+                  <MorphologicalOutput>{output}</MorphologicalOutput>
+                  <RequiredEnvironments>{environment}</RequiredEnvironments>
+                </MorphologicalSubrule>
+                """;
+
+        const string Left =
+            "<Environment><LeftEnvironment><SimpleContext naturalClass=\"c\" /></LeftEnvironment></Environment>";
+        const string Right =
+            "<Environment><RightEnvironment><SimpleContext naturalClass=\"c\" /></RightEnvironment></Environment>";
+
+        string[] found = Scan(
+            $"""
+            <Stratum morphologicalRuleOrder="unordered">
+              <MorphologicalRuleDefinitions>
+                <MorphologicalRule id="mrShapes">
+                  <MorphologicalSubrules>
+                    {Subrule("prefixPlus", $"<PhoneticSequence id=\"a\">{Plus}</PhoneticSequence>", Prefix, Left)}
+                    {Subrule("suffixPlus", $"<PhoneticSequence id=\"a\">{Plus}</PhoneticSequence>", Suffix, Right)}
+                    {Subrule(
+                "prefixContextThenStar",
+                $"<PhoneticSequence id=\"a\">{Ctx}{Star}</PhoneticSequence>",
+                Prefix,
+                Left
+            )}
+                    {Subrule(
+                "suffixStarThenContext",
+                $"<PhoneticSequence id=\"a\">{Star}{Ctx}</PhoneticSequence>",
+                Suffix,
+                Right
+            )}
+                    {Subrule("prefixVariable", $"<PhoneticSequence id=\"a\">{Star}</PhoneticSequence>", Prefix, Left)}
+                    {Subrule("suffixVariable", $"<PhoneticSequence id=\"a\">{Star}</PhoneticSequence>", Suffix, Right)}
+                    {Subrule("prefixBareContext", $"<PhoneticSequence id=\"a\">{Ctx}</PhoneticSequence>", Prefix, Left)}
+                    {Subrule(
+                "suffixTwoParts",
+                $"<PhoneticSequence id=\"b\">{Ctx}</PhoneticSequence><PhoneticSequence id=\"a\">{Star}</PhoneticSequence>",
+                Suffix,
+                Right
+            )}
+                    {Subrule(
+                "prefixConstrainedPlus",
+                $"<PhoneticSequence id=\"a\">{ConsPlus}</PhoneticSequence>",
+                Prefix,
+                Left
+            )}
+                  </MorphologicalSubrules>
+                </MorphologicalRule>
+              </MorphologicalRuleDefinitions>
+            </Stratum>
+            """
+        );
+
+        const string Tail = "HCLoader writes RequiredEnvironments only on a lone affix form";
+        Assert.That(
+            found,
+            Is.EqualTo(
+                new[]
+                {
+                    $"subrule prefixBareContext is a plain prefix whose input has no `.+` or `.*`, so it may be an affix process; {Tail}",
+                    $"subrule prefixConstrainedPlus is a plain prefix whose input has no `.+` or `.*`, so it may be an affix process; {Tail}",
+                    $"subrule prefixVariable is a plain prefix whose input is a bare variable, which an affix process writes; {Tail}",
+                    $"subrule suffixTwoParts is a plain suffix whose input has 2 parts, so it is an affix process; {Tail}",
+                    $"subrule suffixVariable is a plain suffix whose input is a bare variable, which an affix process writes; {Tail}",
+                }
+            )
+        );
+    }
+
+    // HCLoader frames AnyPlus and AnyStar with an optional run of word-boundary markers, so a fixture that writes the
+    // exported shape is the same plain shape: `(bNull bPlus)* .+ (bPlus bNull)*` passes and the same around `.*` fails.
+    [Test]
+    public void TheCheckReadsThroughTheBoundaryRunsAroundAnyPlusAndAnyStar()
+    {
+        const string Front =
+            "<OptionalSegmentSequence min=\"0\" max=\"-1\"><BoundaryMarker boundary=\"bNull\" /><BoundaryMarker boundary=\"bPlus\" /></OptionalSegmentSequence>";
+        const string Back =
+            "<OptionalSegmentSequence min=\"0\" max=\"-1\"><BoundaryMarker boundary=\"bPlus\" /><BoundaryMarker boundary=\"bNull\" /></OptionalSegmentSequence>";
+        const string Plus =
+            "<OptionalSegmentSequence min=\"1\" max=\"-1\"><SimpleContext naturalClass=\"any\" /></OptionalSegmentSequence>";
+        const string Star =
+            "<OptionalSegmentSequence min=\"0\" max=\"-1\"><SimpleContext naturalClass=\"any\" /></OptionalSegmentSequence>";
+
+        static string Subrule(string id, string input) =>
+            $"""
+                <MorphologicalSubrule id="{id}">
+                  <MorphologicalInput><PhoneticSequence id="a">{input}</PhoneticSequence></MorphologicalInput>
+                  <MorphologicalOutput><InsertSegments /><CopyFromInput index="a" /></MorphologicalOutput>
+                  <RequiredEnvironments><Environment><LeftEnvironment><SimpleContext naturalClass="c" /></LeftEnvironment></Environment></RequiredEnvironments>
+                </MorphologicalSubrule>
+                """;
+
+        string[] found = Scan(
+            $"""
+            <Stratum morphologicalRuleOrder="unordered">
+              <MorphologicalRuleDefinitions>
+                <MorphologicalRule id="mrShapes">
+                  <MorphologicalSubrules>
+                    {Subrule("exportedPlus", Front + Plus + Back)}
+                    {Subrule("exportedStar", Front + Star + Back)}
+                  </MorphologicalSubrules>
+                </MorphologicalRule>
+              </MorphologicalRuleDefinitions>
+            </Stratum>
+            """
+        );
+
+        Assert.That(
+            found,
+            Is.EqualTo(
+                new[]
+                {
+                    "subrule exportedStar is a plain prefix whose input is a bare variable, which an affix process writes; "
+                        + "HCLoader writes RequiredEnvironments only on a lone affix form",
                 }
             )
         );
@@ -571,6 +762,7 @@ public sealed class FieldWorksProducibleShapeTests
                   <MorphologicalSubrules>
                     <MorphologicalSubrule id="subSlot">
                       <MorphologicalInput excludedMPRFeatures="mprType" />
+                      <MorphologicalInput><PhoneticSequence id="s"><OptionalSegmentSequence min="1" max="-1"><SimpleContext naturalClass="any" /></OptionalSegmentSequence></PhoneticSequence></MorphologicalInput>
                       <MorphologicalOutput><InsertSegments /><CopyFromInput index="s" /></MorphologicalOutput>
                     </MorphologicalSubrule>
                   </MorphologicalSubrules>
@@ -750,6 +942,7 @@ public sealed class FieldWorksProducibleShapeTests
                 <MorphologicalRule id="mrOk">
                   <MorphologicalSubrules>
                     <MorphologicalSubrule id="subOk">
+                      <MorphologicalInput><PhoneticSequence id="s"><OptionalSegmentSequence min="1" max="-1"><SimpleContext naturalClass="any" /></OptionalSegmentSequence></PhoneticSequence></MorphologicalInput>
                       <MorphologicalOutput><InsertSegments /><CopyFromInput index="s" /></MorphologicalOutput>
                       <RequiredEnvironments><Environment><LeftEnvironment /></Environment></RequiredEnvironments>
                     </MorphologicalSubrule>
@@ -820,22 +1013,27 @@ public sealed class FieldWorksProducibleShapeTests
                 <MorphologicalRule id="mrAffixes">
                   <MorphologicalSubrules>
                     <MorphologicalSubrule id="prefixLeftOk">
+                      <MorphologicalInput><PhoneticSequence id="s"><OptionalSegmentSequence min="1" max="-1"><SimpleContext naturalClass="any" /></OptionalSegmentSequence></PhoneticSequence></MorphologicalInput>
                       <MorphologicalOutput><InsertSegments /><CopyFromInput index="s" /></MorphologicalOutput>
                       <RequiredEnvironments><Environment><LeftEnvironment /></Environment></RequiredEnvironments>
                     </MorphologicalSubrule>
                     <MorphologicalSubrule id="prefixRightBad">
+                      <MorphologicalInput><PhoneticSequence id="s"><OptionalSegmentSequence min="1" max="-1"><SimpleContext naturalClass="any" /></OptionalSegmentSequence></PhoneticSequence></MorphologicalInput>
                       <MorphologicalOutput><InsertSegments /><CopyFromInput index="s" /></MorphologicalOutput>
                       <RequiredEnvironments><Environment><RightEnvironment /></Environment></RequiredEnvironments>
                     </MorphologicalSubrule>
                     <MorphologicalSubrule id="suffixRightOk">
+                      <MorphologicalInput><PhoneticSequence id="s"><OptionalSegmentSequence min="1" max="-1"><SimpleContext naturalClass="any" /></OptionalSegmentSequence></PhoneticSequence></MorphologicalInput>
                       <MorphologicalOutput><CopyFromInput index="s" /><InsertSegments /></MorphologicalOutput>
                       <RequiredEnvironments><Environment><RightEnvironment /></Environment></RequiredEnvironments>
                     </MorphologicalSubrule>
                     <MorphologicalSubrule id="suffixLeftBad">
+                      <MorphologicalInput><PhoneticSequence id="s"><OptionalSegmentSequence min="1" max="-1"><SimpleContext naturalClass="any" /></OptionalSegmentSequence></PhoneticSequence></MorphologicalInput>
                       <MorphologicalOutput><CopyFromInput index="s" /><InsertSegments /></MorphologicalOutput>
                       <RequiredEnvironments><Environment><LeftEnvironment /></Environment></RequiredEnvironments>
                     </MorphologicalSubrule>
                     <MorphologicalSubrule id="suffixBothBad">
+                      <MorphologicalInput><PhoneticSequence id="s"><OptionalSegmentSequence min="1" max="-1"><SimpleContext naturalClass="any" /></OptionalSegmentSequence></PhoneticSequence></MorphologicalInput>
                       <MorphologicalOutput><CopyFromInput index="s" /><InsertSegments /></MorphologicalOutput>
                       <RequiredEnvironments>
                         <Environment><LeftEnvironment /><RightEnvironment /></Environment>
@@ -850,6 +1048,7 @@ public sealed class FieldWorksProducibleShapeTests
                       </RequiredEnvironments>
                     </MorphologicalSubrule>
                     <MorphologicalSubrule id="noEnvironment">
+                      <MorphologicalInput><PhoneticSequence id="s"><OptionalSegmentSequence min="1" max="-1"><SimpleContext naturalClass="any" /></OptionalSegmentSequence></PhoneticSequence></MorphologicalInput>
                       <MorphologicalOutput><CopyFromInput index="s" /><InsertSegments /></MorphologicalOutput>
                     </MorphologicalSubrule>
                   </MorphologicalSubrules>
@@ -907,12 +1106,17 @@ public sealed class FieldWorksProducibleShapeTests
         );
     }
 
+    // `any` has no feature values, so it matches every segment (as HCLoader's AnyStar and AnyPlus do); `cons` is constrained.
+    private const string AnyAndConstrainedClasses =
+        "<NaturalClasses><FeatureNaturalClass id=\"any\"><Name>Any</Name></FeatureNaturalClass>"
+        + "<FeatureNaturalClass id=\"cons\"><Name>Cons</Name><FeatureValue feature=\"f_cons\" symbolValues=\"f_cons_p\" /></FeatureNaturalClass></NaturalClasses>";
+
     private static string[] Scan(string strata, string languageExtras = "")
     {
         string path = Path.Combine(Path.GetTempPath(), $"hc-shape-{Guid.NewGuid():N}.xml");
         File.WriteAllText(
             path,
-            $"<HermitCrabInput><Language>{languageExtras}<Strata>{strata}</Strata></Language></HermitCrabInput>"
+            $"<HermitCrabInput><Language>{AnyAndConstrainedClasses}{languageExtras}<Strata>{strata}</Strata></Language></HermitCrabInput>"
         );
         try
         {

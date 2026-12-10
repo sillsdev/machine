@@ -235,6 +235,7 @@ internal static class FieldWorksWritableShapes
                         $"subrule {id} is a lone prefix with a right environment; HCLoader writes only a left one"
                     );
                 }
+                AddPlainShapeOffence(subrule, id, "prefix", prefix: true, "RequiredEnvironments", offences);
             }
             else if (output.SequenceEqual(["CopyFromInput", "InsertSegments"]))
             {
@@ -244,6 +245,7 @@ internal static class FieldWorksWritableShapes
                         $"subrule {id} is a lone suffix with a left environment; HCLoader writes only a right one"
                     );
                 }
+                AddPlainShapeOffence(subrule, id, "suffix", prefix: false, "RequiredEnvironments", offences);
             }
             else if (!output.SequenceEqual(["InsertSegments", "CopyFromInput", "InsertSegments"]))
             {
@@ -292,11 +294,11 @@ internal static class FieldWorksWritableShapes
             }
             else if (output.SequenceEqual(["InsertSegments", "CopyFromInput"]))
             {
-                AddPlainShapeOffence(subrule, id, "prefix", prefix: true, offences);
+                AddPlainShapeOffence(subrule, id, "prefix", prefix: true, "RequiredHeadFeatures", offences);
             }
             else if (output.SequenceEqual(["CopyFromInput", "InsertSegments"]))
             {
-                AddPlainShapeOffence(subrule, id, "suffix", prefix: false, offences);
+                AddPlainShapeOffence(subrule, id, "suffix", prefix: false, "RequiredHeadFeatures", offences);
             }
         }
     }
@@ -311,25 +313,27 @@ internal static class FieldWorksWritableShapes
         string id,
         string kind,
         bool prefix,
+        string member,
         List<string> offences
     )
     {
-        const string Tail = "HCLoader writes RequiredHeadFeatures only on a lone affix form";
+        string tail = $"HCLoader writes {member} only on a lone affix form";
         XElement[] parts = subrule.Element("MorphologicalInput")?.Elements("PhoneticSequence").ToArray() ?? [];
         if (parts.Length != 1)
         {
             offences.Add(
-                $"subrule {id} is a plain {kind} whose input has {parts.Length} parts, so it is an affix process; {Tail}"
+                $"subrule {id} is a plain {kind} whose input has {parts.Length} parts, so it is an affix process; {tail}"
             );
             return;
         }
 
-        // s is a quantified run of any segment, with at least 0 or 1 and no upper bound; c is anything else.
+        // s is a run of any segment with at least 0 and no upper bound, p the same with at least 1; c is anything else.
         string shape = string.Concat(
             parts[0]
                 .Elements()
+                .Where(e => !IsBoundaryRun(e))
                 .Select(e =>
-                    e.Name.LocalName == "OptionalSegmentSequence" && (string?)e.Attribute("max") == "-1"
+                    IsAnySegmentRun(e)
                         ? (string?)e.Attribute("min") switch
                         {
                             "0" => "s",
@@ -342,7 +346,7 @@ internal static class FieldWorksWritableShapes
         if (shape == "s")
         {
             offences.Add(
-                $"subrule {id} is a plain {kind} whose input is a bare variable, which an affix process writes; {Tail}"
+                $"subrule {id} is a plain {kind} whose input is a bare variable, which an affix process writes; {tail}"
             );
         }
         else if (shape == "p" || System.Text.RegularExpressions.Regex.IsMatch(shape, prefix ? "^c+s$" : "^sc+$"))
@@ -352,15 +356,41 @@ internal static class FieldWorksWritableShapes
         else if (!shape.Contains('s') && !shape.Contains('p'))
         {
             offences.Add(
-                $"subrule {id} is a plain {kind} whose input has no `.+` or `.*`, so it may be an affix process; {Tail}"
+                $"subrule {id} is a plain {kind} whose input has no `.+` or `.*`, so it may be an affix process; {tail}"
             );
         }
         else
         {
             offences.Add(
-                $"subrule {id} is a plain {kind} whose input is not the shape a lone {kind} writes, so it may be an affix process; {Tail}"
+                $"subrule {id} is a plain {kind} whose input is not the shape a lone {kind} writes, so it may be an affix process; {tail}"
             );
         }
+    }
+
+    // AnyPlus, AnyStar, PrefixNull and SuffixNull each wrap their pattern in an optional run of word-boundary markers
+    // (`(bNull bPlus)*`, HCLoader.cs 2356-2361); the run is the same for a lone form and an affix process, so it says nothing
+    // about which one wrote the rule.
+    private static bool IsBoundaryRun(XElement e) =>
+        e.Name.LocalName == "OptionalSegmentSequence"
+        && (string?)e.Attribute("min") == "0"
+        && (string?)e.Attribute("max") == "-1"
+        && e.Elements().Any()
+        && e.Elements().All(c => c.Name.LocalName == "BoundaryMarker");
+
+    // `.+` and `.*` as HCLoader writes them (AnyPlus, AnyStar) are one unbounded quantifier over a natural class that
+    // matches every segment: a feature natural class with no feature values. A run over a constrained class is not it.
+    private static bool IsAnySegmentRun(XElement e)
+    {
+        if (e.Name.LocalName != "OptionalSegmentSequence" || (string?)e.Attribute("max") != "-1")
+            return false;
+        XElement[] children = e.Elements().ToArray();
+        if (children.Length != 1 || children[0].Name.LocalName != "SimpleContext")
+            return false;
+        string? id = (string?)children[0].Attribute("naturalClass");
+        XElement? naturalClass = e
+            .Document?.Descendants("FeatureNaturalClass")
+            .FirstOrDefault(c => (string?)c.Attribute("id") == id);
+        return naturalClass is not null && !naturalClass.Elements("FeatureValue").Any();
     }
 
     // An exocompound becomes two mirror rules with the same name and no cap (HCLoader.cs 1971-2050).
