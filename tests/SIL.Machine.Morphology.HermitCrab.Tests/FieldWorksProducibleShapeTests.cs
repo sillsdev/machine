@@ -359,10 +359,8 @@ public sealed class FieldWorksProducibleShapeTests
         );
     }
 
-    // HCLoader writes a lone prefix or suffix as one input sequence (1631-1655): `.+`, or a context joined to `.*`.
-    // An affix process (1384-1489) writes a bare variable as `.*`, one sequence per input part, and a context alone.
-    // The XML cannot say which form a plain prefix or suffix came from, so the check accepts only the inputs
-    // a lone form can write and a process cannot (fieldworks-writable-shapes.tsv, subrule RequiredHeadFeatures).
+    // A lone prefix or suffix writes one input sequence, an affix process does not (HCLoader.cs 1384-1655). A bare
+    // variable, a bare context and several parts fail, because a process can write them.
     [Test]
     public void TheCheckFindsRequiredHeadFeaturesOnAPlainShapeAnAffixProcessCanWrite()
     {
@@ -491,8 +489,7 @@ public sealed class FieldWorksProducibleShapeTests
         );
     }
 
-    // The same ambiguity as RequiredHeadFeatures: an affix process writes no environment (HCLoader.cs 1384-1489), a lone
-    // prefix or suffix writes one (1626, 1653), and the XML cannot say which a plain prefix or suffix came from.
+    // A process writes no environment (HCLoader.cs 1384-1489) and a lone form does (1626, 1653): same ambiguity.
     [Test]
     public void TheCheckFindsRequiredEnvironmentsOnAPlainShapeAnAffixProcessCanWrite()
     {
@@ -578,8 +575,7 @@ public sealed class FieldWorksProducibleShapeTests
         );
     }
 
-    // HCLoader frames AnyPlus and AnyStar with an optional run of word-boundary markers, so a fixture that writes the
-    // exported shape is the same plain shape: `(bNull bPlus)* .+ (bPlus bNull)*` passes and the same around `.*` fails.
+    // The optional boundary runs HCLoader puts around AnyPlus and AnyStar are not part of the shape.
     [Test]
     public void TheCheckReadsThroughTheBoundaryRunsAroundAnyPlusAndAnyStar()
     {
@@ -1106,7 +1102,7 @@ public sealed class FieldWorksProducibleShapeTests
         );
     }
 
-    // `any` has no feature values, so it matches every segment (as HCLoader's AnyStar and AnyPlus do); `cons` is constrained.
+    // `any` has no feature values and matches every segment; `cons` is constrained.
     private const string AnyAndConstrainedClasses =
         "<NaturalClasses><FeatureNaturalClass id=\"any\"><Name>Any</Name></FeatureNaturalClass>"
         + "<FeatureNaturalClass id=\"cons\"><Name>Cons</Name><FeatureValue feature=\"f_cons\" symbolValues=\"f_cons_p\" /></FeatureNaturalClass></NaturalClasses>";
