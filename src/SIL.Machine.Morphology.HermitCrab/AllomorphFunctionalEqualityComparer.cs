@@ -404,6 +404,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             {
                 AffixProcessRule yRule = (AffixProcessRule)y;
                 return MorphemicRuleValuesEqual(xRule, yRule)
+                    && xRule.Slots.SetEquals(yRule.Slots)
                     && xRule.MaxApplicationCount == yRule.MaxApplicationCount
                     && FeatureStructsEqual(xRule.RequiredSyntacticFeatureStruct, yRule.RequiredSyntacticFeatureStruct)
                     && FeatureStructsEqual(xRule.OutSyntacticFeatureStruct, yRule.OutSyntacticFeatureStruct)
@@ -416,6 +417,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             {
                 RealizationalAffixProcessRule yRealizationalRule = (RealizationalAffixProcessRule)y;
                 return MorphemicRuleValuesEqual(xRealizationalRule, yRealizationalRule)
+                    && xRealizationalRule.Slots.SetEquals(yRealizationalRule.Slots)
                     && xRealizationalRule.Blockable == yRealizationalRule.Blockable
                     && FeatureStructsEqual(
                         xRealizationalRule.RequiredSyntacticFeatureStruct,
@@ -455,6 +457,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             else if (morpheme is AffixProcessRule rule)
             {
                 hashCode = CombineHashCodes(hashCode, MorphemicRuleHashCode(rule));
+                hashCode = CombineHashCodes(hashCode, SlotsHashCode(rule.Slots));
                 hashCode = CombineHashCodes(hashCode, rule.MaxApplicationCount.GetHashCode());
                 hashCode = CombineHashCodes(hashCode, FeatureStructHashCode(rule.RequiredSyntacticFeatureStruct));
                 hashCode = CombineHashCodes(hashCode, FeatureStructHashCode(rule.OutSyntacticFeatureStruct));
@@ -465,6 +468,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             else if (morpheme is RealizationalAffixProcessRule realizationalRule)
             {
                 hashCode = CombineHashCodes(hashCode, MorphemicRuleHashCode(realizationalRule));
+                hashCode = CombineHashCodes(hashCode, SlotsHashCode(realizationalRule.Slots));
                 hashCode = CombineHashCodes(hashCode, realizationalRule.Blockable.GetHashCode());
                 hashCode = CombineHashCodes(
                     hashCode,
@@ -477,6 +481,11 @@ namespace SIL.Machine.Morphology.HermitCrab
             }
 
             return hashCode;
+        }
+
+        private static int SlotsHashCode(HashSet<AffixTemplateSlot> slots)
+        {
+            return UnorderedHashCode(slots, slot => slot.GetHashCode());
         }
 
         private static bool MorphemeCoOccurrenceRulesEqual(

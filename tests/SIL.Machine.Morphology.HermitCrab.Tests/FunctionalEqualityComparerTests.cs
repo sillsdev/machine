@@ -358,6 +358,9 @@ public class FunctionalEqualityComparerTests : HermitCrabTestBase
                 case "RequiredSyntacticFeatureStruct":
                     right.RequiredSyntacticFeatureStruct = NewSyntacticFeatureStruct("N");
                     break;
+                case "Slots":
+                    right.Slots.Add(new AffixTemplateSlot());
+                    break;
                 case "Stratum":
                     right.Stratum = new Stratum(new CharacterDefinitionTable()) { Name = "different" };
                     break;
@@ -425,6 +428,9 @@ public class FunctionalEqualityComparerTests : HermitCrabTestBase
                 break;
             case "Stratum":
                 rightRealizational.Stratum = new Stratum(new CharacterDefinitionTable()) { Name = "different" };
+                break;
+            case "Slots":
+                rightRealizational.Slots.Add(new AffixTemplateSlot());
                 break;
             default:
                 Assert.Fail($"No morpheme variant is defined for {propertyName}.");

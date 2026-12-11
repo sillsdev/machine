@@ -7,7 +7,6 @@ using System.Threading.Tasks;
 using SIL.Extensions;
 using SIL.Machine.Annotations;
 using SIL.Machine.FeatureModel;
-using SIL.Machine.Matching;
 using SIL.Machine.Morphology.HermitCrab.MorphologicalRules;
 using SIL.Machine.Rules;
 using SIL.ObjectModel;
@@ -47,31 +46,12 @@ namespace SIL.Machine.Morphology.HermitCrab
             MaxDegreeOfParallelism = maxDegreeOfParallelism;
             _allomorphTries = new Dictionary<Stratum, RootAllomorphTrie>();
             var morphemes = new ObservableList<Morpheme>();
-            IDictionary<Allomorph, IList<Allomorph>> equivalentAllomorphs = new Dictionary<Allomorph, IList<Allomorph>>(
-                AllomorphComparer
-            );
-            IDictionary<Allomorph, IList<Allomorph>> duplicateAllomorphs = new Dictionary<Allomorph, IList<Allomorph>>(
-                AllomorphComparer
-            );
-            equivalentAllomorphs = null;
             foreach (Stratum stratum in _lang.Strata)
             {
                 var allomorphs = new HashSet<RootAllomorph>(stratum.Entries.SelectMany(entry => entry.Allomorphs));
                 var trie = new RootAllomorphTrie(ann => ann.Type() == HCFeatureSystem.Segment);
                 foreach (RootAllomorph allomorph in allomorphs)
                 {
-                    if (equivalentAllomorphs != null)
-                    {
-                        if (equivalentAllomorphs.TryGetValue(allomorph, out IList<Allomorph> equivalents))
-                        {
-                            equivalents.Add(allomorph);
-                            allomorph.Equivalent = equivalents[0];
-                            equivalents[0].Equivalents.Add(allomorph);
-                            duplicateAllomorphs[equivalents[0]] = equivalents;
-                            continue;
-                        }
-                        equivalentAllomorphs[allomorph] = new List<Allomorph> { allomorph };
-                    }
                     if (allomorph.IsPattern)
                         _lexicalPatterns.Add(allomorph);
                     else
@@ -91,30 +71,10 @@ namespace SIL.Machine.Morphology.HermitCrab
             LexEntrySelector = entry => true;
             RuleSelector = rule => true;
 
-            if (equivalentAllomorphs != null)
-            {
-                foreach (Morpheme morpheme in morphemes)
-                {
-                    for (int i = 0; i < morpheme.AllomorphCount; i++)
-                    {
-                        Allomorph allomorph = morpheme.GetAllomorph(i);
-                        if (allomorph.Equivalent != null || allomorph.Equivalents.Count() > 0)
-                            continue;
-                        if (equivalentAllomorphs.TryGetValue(allomorph, out IList<Allomorph> equivalents))
-                        {
-                            equivalents.Add(allomorph);
-                            allomorph.Equivalent = equivalents[0];
-                            equivalents[0].Equivalents.Add(allomorph);
-                            duplicateAllomorphs[equivalents[0]] = equivalents;
-                            continue;
-                        }
-                        equivalentAllomorphs[allomorph] = new List<Allomorph> { allomorph };
-                    }
-                }
-            }
-
             _morphemes = new ReadOnlyObservableCollection<Morpheme>(morphemes);
             HasPartialRules = GetPartialMorphemes().Any(morpheme => !(morpheme is LexEntry));
+            if (maxAlternatives == 0)
+                MergeEquivalentAllomorphs();
         }
 
         public IEnumerable<Morpheme> GetPartialMorphemes()
@@ -278,7 +238,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             File.WriteAllLines("analyses.txt", lines.OrderBy(l => l));
 #endif
             IList<Word> origAnalyses = guessRoot ? analyses.ToList() : null;
-            IList<Word> syntheses = Synthesize(word, analyses).ToList();
+            IList<Word> syntheses = Synthesize(word, analyses).SelectMany(ExpandEquivalentAllomorphs).ToList();
             if (guessRoot && syntheses.Count == 0)
             {
                 // Guess roots when there are no results.
@@ -301,9 +261,36 @@ namespace SIL.Machine.Morphology.HermitCrab
 
                 matches.Sort((x, y) => y.Morphs.Count().CompareTo(x.Morphs.Count()));
 
-                return matches;
+                return matches.SelectMany(ExpandEquivalentAllomorphs);
             }
             return syntheses;
+        }
+
+        internal IEnumerable<Word> ExpandEquivalentAllomorphs(Word word)
+        {
+            Allomorph[] allomorphs = word.AllomorphsInMorphOrder.Concat(word.Allomorphs).Distinct().ToArray();
+            return ExpandEquivalentAllomorphs(word, allomorphs, 0);
+        }
+
+        private IEnumerable<Word> ExpandEquivalentAllomorphs(Word word, Allomorph[] allomorphs, int index)
+        {
+            if (index == allomorphs.Length)
+            {
+                yield return word;
+                yield break;
+            }
+
+            Allomorph allomorph = allomorphs[index];
+            foreach (Word expansion in ExpandEquivalentAllomorphs(word, allomorphs, index + 1))
+                yield return expansion;
+
+            foreach (Allomorph equivalent in allomorph.Equivalents)
+            {
+                Word equivalentWord = word.Clone();
+                equivalentWord.ReplaceAllomorph(allomorph, equivalent);
+                foreach (Word expansion in ExpandEquivalentAllomorphs(equivalentWord, allomorphs, index + 1))
+                    yield return expansion;
+            }
         }
 
         /// <summary>
@@ -584,6 +571,8 @@ namespace SIL.Machine.Morphology.HermitCrab
                 _traceManager.LexicalLookup(input.Stratum, input);
             foreach (RootAllomorph allomorph in SearchRootAllomorphs(input.Stratum, input.Shape))
             {
+                if (allomorph.Equivalent != null)
+                    continue;
                 if ((allomorph.Morpheme is LexEntry entry) && LexEntrySelector(entry))
                 {
                     if (
@@ -972,6 +961,60 @@ namespace SIL.Machine.Morphology.HermitCrab
                     return stratum == _lang.Strata[i];
             }
             return false;
+        }
+
+        /// <summary>
+        /// Merge equivalent allomorphs that are not involved in co-occurrence rules.
+        /// </summary>
+        private void MergeEquivalentAllomorphs()
+        {
+            var cooccurrenceAllomorphs = new HashSet<Allomorph>();
+            var cooccurrenceMorphemes = new HashSet<Morpheme>();
+            foreach (Morpheme morpheme in _morphemes)
+            {
+                foreach (MorphemeCoOccurrenceRule rule in morpheme.MorphemeCoOccurrenceRules)
+                {
+                    cooccurrenceMorphemes.Add(morpheme);
+                    foreach (Morpheme other in rule.Others)
+                    {
+                        cooccurrenceMorphemes.Add(other);
+                    }
+                }
+                for (int i = 0; i < morpheme.AllomorphCount; i++)
+                {
+                    Allomorph allomorph = morpheme.GetAllomorph(i);
+                    foreach (AllomorphCoOccurrenceRule rule in allomorph.AllomorphCoOccurrenceRules)
+                    {
+                        cooccurrenceAllomorphs.Add(allomorph);
+                        foreach (Allomorph other in rule.Others)
+                        {
+                            cooccurrenceAllomorphs.Add(other);
+                        }
+                    }
+                }
+            }
+
+            var equivalentAllomorph = new Dictionary<Allomorph, Allomorph>(AllomorphComparer);
+            var duplicateAllomorphs = new HashSet<Allomorph>();
+            foreach (Morpheme morpheme in _morphemes)
+            {
+                if (cooccurrenceMorphemes.Contains(morpheme))
+                    continue;
+                for (int i = 0; i < morpheme.AllomorphCount; i++)
+                {
+                    Allomorph allomorph = morpheme.GetAllomorph(i);
+                    if (cooccurrenceAllomorphs.Contains(allomorph))
+                        continue;
+                    if (equivalentAllomorph.TryGetValue(allomorph, out Allomorph equivalent))
+                    {
+                        allomorph.Equivalent = equivalent;
+                        equivalent.Equivalents.Add(allomorph);
+                        duplicateAllomorphs.Add(equivalent);
+                        continue;
+                    }
+                    equivalentAllomorph[allomorph] = allomorph;
+                }
+            }
         }
     }
 }

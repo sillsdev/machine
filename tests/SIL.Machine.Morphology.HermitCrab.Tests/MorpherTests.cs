@@ -12,6 +12,73 @@ namespace SIL.Machine.Morphology.HermitCrab;
 public class MorpherTests : HermitCrabTestBase
 {
     [Test]
+    public void ParseWord_ExpandsEquivalentRootAllomorphs()
+    {
+        FeatureStruct noun = FeatureStruct.New(Language.SyntacticFeatureSystem).Symbol("N").Value;
+        LexEntry first = AddEntry("first", noun, Morphophonemic, "sag");
+        LexEntry second = AddEntry("second", noun, Morphophonemic, "sag");
+        try
+        {
+            var morpher = new Morpher(TraceManager, Language);
+            Word[] parses = morpher.ParseWord("sag").ToArray();
+
+            Assert.That(parses.Select(word => word.RootAllomorph), Does.Contain(first.PrimaryAllomorph));
+            Assert.That(parses.Select(word => word.RootAllomorph), Does.Contain(second.PrimaryAllomorph));
+        }
+        finally
+        {
+            Morphophonemic.Entries.Remove(first);
+            Morphophonemic.Entries.Remove(second);
+            Entries.Remove("first");
+            Entries.Remove("second");
+        }
+    }
+
+    [Test]
+    public void ExpandEquivalentAllomorphs_EnumeratesEveryCombination()
+    {
+        FeatureStruct noun = FeatureStruct.New(Language.SyntacticFeatureSystem).Symbol("N").Value;
+        var first = new LexEntry
+        {
+            Id = "first",
+            Gloss = "first",
+            Stratum = Morphophonemic,
+            SyntacticFeatureStruct = noun,
+        };
+        var second = new LexEntry
+        {
+            Id = "second",
+            Gloss = "second",
+            Stratum = Morphophonemic,
+            SyntacticFeatureStruct = noun,
+        };
+        first.Allomorphs.Add(new RootAllomorph(new Segments(Morphophonemic.CharacterDefinitionTable, "sag", true)));
+        second.Allomorphs.Add(new RootAllomorph(new Segments(Morphophonemic.CharacterDefinitionTable, "sag", true)));
+        first.PrimaryAllomorph.Equivalents.Add(second.PrimaryAllomorph);
+
+        var affixRule = new AffixProcessRule();
+        var affix = new AffixProcessAllomorph();
+        var equivalentAffix = new AffixProcessAllomorph();
+        affixRule.Allomorphs.Add(affix);
+        affixRule.Allomorphs.Add(equivalentAffix);
+        affix.Equivalents.Add(equivalentAffix);
+
+        var word = new Word(first.PrimaryAllomorph, new FeatureStruct());
+        word.MarkMorph(Array.Empty<ShapeNode>(), affix, "AFFIX");
+        var morpher = new Morpher(TraceManager, Language, 0, 1);
+
+        Word[] expansions = morpher.ExpandEquivalentAllomorphs(word).ToArray();
+
+        Assert.That(expansions, Has.Length.EqualTo(4));
+        Assert.That(expansions.Count(expansion => expansion.RootAllomorph == first.PrimaryAllomorph), Is.EqualTo(2));
+        Assert.That(expansions.Count(expansion => expansion.RootAllomorph == second.PrimaryAllomorph), Is.EqualTo(2));
+        Assert.That(expansions.Count(expansion => expansion.Allomorphs.Contains(affix)), Is.EqualTo(2));
+        Assert.That(expansions.Count(expansion => expansion.Allomorphs.Contains(equivalentAffix)), Is.EqualTo(2));
+        Assert.That(word.RootAllomorph, Is.SameAs(first.PrimaryAllomorph));
+        Assert.That(word.Allomorphs.Contains(affix), Is.True);
+    }
+
+    [Test]
     public void AnalyzeWord_CanAnalyze_ReturnsCorrectAnalysis()
     {
         var any = FeatureStruct.New().Symbol(HCFeatureSystem.Segment).Value;
