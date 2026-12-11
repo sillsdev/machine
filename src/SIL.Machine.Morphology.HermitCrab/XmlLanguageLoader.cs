@@ -833,7 +833,11 @@ namespace SIL.Machine.Morphology.HermitCrab
                     .Elements("Representation")
                     .Select(e => (string)e);
                 FeatureStruct fs = null;
-                if (_language.PhonologicalFeatureSystem.Count > 0)
+                // HCLoader gives a segment with no feature values fs = null, so the table keys it by StrRep.
+                if (
+                    _language.PhonologicalFeatureSystem.Count > 0
+                    && segDefElem.Elements("FeatureValue").Any(IsActive)
+                )
                     fs = LoadFeatureStruct(segDefElem, _language.PhonologicalFeatureSystem);
                 CharacterDefinition cd = table.AddSegment(reps, fs);
                 if (cd != null)
