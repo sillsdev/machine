@@ -248,7 +248,7 @@ namespace SIL.Machine.Corpora
                 }
                 toInsert.Add((targetStringIndex, element));
             }
-            toInsert.Sort((p1, p2) => p1.Index.CompareTo(p2.Index));
+            toInsert = toInsert.OrderBy(p => p.Index).ToList();
             toInsert.AddRange(embedElements.Concat(endElements).Select(e => (targetSentence.Length, e)));
 
             // In the case of unclosed markers, toInsert might be empty

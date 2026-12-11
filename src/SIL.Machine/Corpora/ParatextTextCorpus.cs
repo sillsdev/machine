@@ -40,7 +40,8 @@ namespace SIL.Machine.Corpora
                             sfmFileName,
                             Versification,
                             includeMarkers,
-                            includeAllText
+                            includeAllText,
+                            settings.AllowInvisibleChars
                         )
                         {
                             Project = settings.Name,

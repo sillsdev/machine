@@ -198,7 +198,8 @@ public class ParatextProjectSettingsTests
             "Standard",
             "Undefined",
             "",
-            "Public"
+            "Public",
+            false
         );
     }
 }
