@@ -157,11 +157,26 @@ namespace SIL.Machine.Morphology.HermitCrab
 
         protected virtual bool CheckAllomorphConstraints(Morpher morpher, Allomorph allomorph, Word word)
         {
+            return CheckCoOccurrenceRules(morpher, allomorph, word);
+        }
+
+        internal bool CheckCoOccurrenceRules(
+            Morpher morpher,
+            Allomorph allomorph,
+            Word word,
+            bool analysis = false,
+            Allomorph newAllomorph = null
+        )
+        {
             if (AllomorphCoOccurrenceRules.Count > 0)
             {
                 foreach (AllomorphCoOccurrenceRule rule in AllomorphCoOccurrenceRules)
                 {
-                    if (!rule.IsWordValid(allomorph, word))
+                    if (
+                        analysis
+                            ? !rule.IsAnalysisWordValid(allomorph, word, newAllomorph)
+                            : !rule.IsWordValid(allomorph, word)
+                    )
                     {
                         if (morpher != null && morpher.TraceManager.IsTracing)
                         {
@@ -183,7 +198,11 @@ namespace SIL.Machine.Morphology.HermitCrab
                 foreach (MorphemeCoOccurrenceRule rule in Morpheme.MorphemeCoOccurrenceRules)
                 {
                     // We need to check each one in turn and report any failure
-                    if (!rule.IsWordValid(Morpheme, word))
+                    if (
+                        analysis
+                            ? !rule.IsAnalysisWordValid(Morpheme, word, newAllomorph)
+                            : !rule.IsWordValid(Morpheme, word)
+                    )
                     {
                         if (morpher != null && morpher.TraceManager.IsTracing)
                         {
