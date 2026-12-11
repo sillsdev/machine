@@ -2060,7 +2060,7 @@ public class AffixProcessRuleTests : HermitCrabTestBase
         sSuffix.Allomorphs.Add(allomorph1);
         sSuffix.Allomorphs.Add(allomorph2);
         Morphophonemic.MorphologicalRules.Add(sSuffix);
-        var morpher = new Morpher(TraceManager, Language) { MergeEquivalentAnalyses = true };
+        var morpher = new Morpher(TraceManager, Language);
 
         Shape shape = Morphophonemic.CharacterDefinitionTable.Segment("sag");
         var input = new Word(Morphophonemic, shape);
