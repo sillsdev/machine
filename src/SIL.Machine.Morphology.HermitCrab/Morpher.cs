@@ -268,11 +268,17 @@ namespace SIL.Machine.Morphology.HermitCrab
 
         internal IEnumerable<Word> ExpandEquivalentAllomorphs(Word word)
         {
-            Allomorph[] allomorphs = word.AllomorphsInMorphOrder.Concat(word.Allomorphs).Distinct().ToArray();
-            return ExpandEquivalentAllomorphs(word, allomorphs, 0);
+            Allomorph[] allomorphs = word.Allomorphs.ToArray();
+            Allomorph[] equivalents = word.Allomorphs.ToArray();
+            return ExpandEquivalentAllomorphs(word, allomorphs, 0, equivalents);
         }
 
-        private IEnumerable<Word> ExpandEquivalentAllomorphs(Word word, Allomorph[] allomorphs, int index)
+        private IEnumerable<Word> ExpandEquivalentAllomorphs(
+            Word word,
+            Allomorph[] allomorphs,
+            int index,
+            Allomorph[] equivalents
+        )
         {
             if (index == allomorphs.Length)
             {
@@ -281,15 +287,32 @@ namespace SIL.Machine.Morphology.HermitCrab
             }
 
             Allomorph allomorph = allomorphs[index];
-            foreach (Word expansion in ExpandEquivalentAllomorphs(word, allomorphs, index + 1))
+            equivalents[index] = allomorph;
+            foreach (Word expansion in ExpandEquivalentAllomorphs(word, allomorphs, index + 1, equivalents))
                 yield return expansion;
-
             foreach (Allomorph equivalent in allomorph.Equivalents)
             {
+                if (equivalent.Morpheme is AffixProcessRule apRule && apRule.OriginalMaxApplicationCount > 0)
+                {
+                    // Check apRule.OriginalMaxApplicationCount.
+                    int morphemeCount = 0;
+                    for (int i = 0; i < index; i++)
+                    {
+                        if (equivalents[i] != null && equivalents[i].Morpheme == equivalent.Morpheme)
+                            morphemeCount++;
+                    }
+                    if (morphemeCount >= apRule.OriginalMaxApplicationCount)
+                        continue;
+                }
                 Word equivalentWord = word.Clone();
                 equivalentWord.ReplaceAllomorph(allomorph, equivalent);
-                foreach (Word expansion in ExpandEquivalentAllomorphs(equivalentWord, allomorphs, index + 1))
+                equivalents[index] = equivalent;
+                foreach (
+                    Word expansion in ExpandEquivalentAllomorphs(equivalentWord, allomorphs, index + 1, equivalents)
+                )
+                {
                     yield return expansion;
+                }
             }
         }
 
@@ -968,16 +991,15 @@ namespace SIL.Machine.Morphology.HermitCrab
         /// </summary>
         private void MergeEquivalentAllomorphs()
         {
-            var cooccurrenceAllomorphs = new HashSet<Allomorph>();
-            var cooccurrenceMorphemes = new HashSet<Morpheme>();
+            var otherAllomorphs = new HashSet<Allomorph>();
+            var otherMorphemes = new HashSet<Morpheme>();
             foreach (Morpheme morpheme in _morphemes)
             {
                 foreach (MorphemeCoOccurrenceRule rule in morpheme.MorphemeCoOccurrenceRules)
                 {
-                    cooccurrenceMorphemes.Add(morpheme);
                     foreach (Morpheme other in rule.Others)
                     {
-                        cooccurrenceMorphemes.Add(other);
+                        otherMorphemes.Add(other);
                     }
                 }
                 for (int i = 0; i < morpheme.AllomorphCount; i++)
@@ -985,10 +1007,9 @@ namespace SIL.Machine.Morphology.HermitCrab
                     Allomorph allomorph = morpheme.GetAllomorph(i);
                     foreach (AllomorphCoOccurrenceRule rule in allomorph.AllomorphCoOccurrenceRules)
                     {
-                        cooccurrenceAllomorphs.Add(allomorph);
                         foreach (Allomorph other in rule.Others)
                         {
-                            cooccurrenceAllomorphs.Add(other);
+                            otherAllomorphs.Add(other);
                         }
                     }
                 }
@@ -998,12 +1019,12 @@ namespace SIL.Machine.Morphology.HermitCrab
             var duplicateAllomorphs = new HashSet<Allomorph>();
             foreach (Morpheme morpheme in _morphemes)
             {
-                if (cooccurrenceMorphemes.Contains(morpheme))
+                if (otherMorphemes.Contains(morpheme))
                     continue;
                 for (int i = 0; i < morpheme.AllomorphCount; i++)
                 {
                     Allomorph allomorph = morpheme.GetAllomorph(i);
-                    if (cooccurrenceAllomorphs.Contains(allomorph))
+                    if (otherAllomorphs.Contains(allomorph))
                         continue;
                     if (equivalentAllomorph.TryGetValue(allomorph, out Allomorph equivalent))
                     {
@@ -1013,6 +1034,26 @@ namespace SIL.Machine.Morphology.HermitCrab
                         continue;
                     }
                     equivalentAllomorph[allomorph] = allomorph;
+                }
+            }
+
+            foreach (Allomorph allomorph in duplicateAllomorphs)
+            {
+                if (allomorph.Morpheme is AffixProcessRule apRule)
+                {
+                    apRule.OriginalMaxApplicationCount = apRule.MaxApplicationCount;
+                }
+            }
+            foreach (Allomorph allomorph in duplicateAllomorphs)
+            {
+                if (allomorph.Morpheme is AffixProcessRule apRule)
+                {
+                    var morphemes = new HashSet<Morpheme> { apRule };
+                    foreach (Allomorph equivalent in allomorph.Equivalents)
+                    {
+                        morphemes.Add(equivalent.Morpheme);
+                    }
+                    apRule.MaxApplicationCount = Math.Max(morphemes.Count, apRule.MaxApplicationCount);
                 }
             }
         }
