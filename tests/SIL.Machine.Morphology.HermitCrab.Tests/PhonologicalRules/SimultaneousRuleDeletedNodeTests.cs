@@ -32,7 +32,10 @@ public class SimultaneousRuleDeletedNodeTests
     {
         Morpher morpher = LoadMorpher(out _);
         Word[] words = morpher.ParseWord("bmn").ToArray();
-        string[] roots = words.Select(w => w.RootAllomorph.Morpheme.Id).OrderBy(s => s).ToArray();
+        string[] roots = words
+            .Select(w => w.RootAllomorph.Morpheme.Id)
+            .OrderBy(s => s, StringComparer.Ordinal)
+            .ToArray();
         Assert.That(roots, Is.EqualTo(new[] { "Rdel", "Rdel2", "Rplain" }));
         foreach (Word word in words)
         {
@@ -45,8 +48,7 @@ public class SimultaneousRuleDeletedNodeTests
         }
     }
 
-    // The target [p][+][p] mixes segments and a boundary, so pairing the raw range (p, deleted x, +, p) with the
-    // target would compare the deleted x's type with the boundary and reject the match: CheckTarget must skip it.
+    // Target [p][+][p] mixes types, so CheckTarget must skip the deleted x or it compares x with the boundary.
     [TestCase("Bplain")]
     [TestCase("Bdel")]
     public void Generate_DeletedNodeInsideMixedTypeTarget_RuleStillApplies(string morphemeId)
