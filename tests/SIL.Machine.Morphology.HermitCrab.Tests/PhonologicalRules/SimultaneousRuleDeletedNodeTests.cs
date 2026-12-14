@@ -7,17 +7,9 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules;
 // deletion rule left a deleted node inside the matched range. PanGloss#1245.
 public class SimultaneousRuleDeletedNodeTests
 {
-    private static Morpher LoadMorpher(out Language language)
+    private static Morpher LoadMorpher(out Language language, string fixture = "DeletedNodeInRange.xml")
     {
-        string path = Path.Combine(
-            AppContext.BaseDirectory,
-            "..",
-            "..",
-            "..",
-            "TestData",
-            "SimultaneousRule",
-            "DeletedNodeInRange.xml"
-        );
+        string path = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "TestData", "SimultaneousRule", fixture);
         language = XmlLanguageLoader.Load(path);
         return new Morpher(new TraceManager(), language);
     }
@@ -51,5 +43,19 @@ public class SimultaneousRuleDeletedNodeTests
                 root.Id
             );
         }
+    }
+
+    // The target [p][+][p] mixes segments and a boundary, so pairing the raw range (p, deleted x, +, p) with the
+    // target would compare the deleted x's type with the boundary and reject the match: CheckTarget must skip it.
+    [TestCase("Bplain")]
+    [TestCase("Bdel")]
+    public void Generate_DeletedNodeInsideMixedTypeTarget_RuleStillApplies(string morphemeId)
+    {
+        Morpher morpher = LoadMorpher(out Language language, "DeletedNodeBoundaryTarget.xml");
+        LexEntry entry = language.Strata.SelectMany(s => s.Entries).Single(e => e.Id == morphemeId);
+        Assert.That(
+            morpher.GenerateWords(entry, Array.Empty<Morpheme>(), new FeatureStruct()),
+            Is.EquivalentTo(new[] { "bb" })
+        );
     }
 }
