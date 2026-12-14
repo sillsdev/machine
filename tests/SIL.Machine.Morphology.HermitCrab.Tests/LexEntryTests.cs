@@ -227,37 +227,38 @@ public class LexEntryTests : HermitCrabTestBase
         var rightEnv = new AllomorphEnvironment(ConstraintType.Require, null, rightAnchor);
         edSuffix.Allomorphs.First().Environments.Add(rightEnv);
         Morphophonemic.MorphologicalRules.Add(edSuffix);
+        Allomorph sagAllo = sag.GetAllomorph(0);
 
-        var morpher = new Morpher(TraceManager, Language);
-        IEnumerable<Word> words = morpher.ApplyAnalysisAndLookup("sagd");
-        Assert.That(words, Is.Not.Empty);
+        try
+        {
+            var morpher = new Morpher(TraceManager, Language);
+            IEnumerable<Word> words = morpher.ApplyAnalysisAndLookup("sagd");
+            Assert.That(words, Is.Not.Empty);
 
-        // create co-occurence rule which blocks the analysis
-        var sagAllo = sag.GetAllomorph(0);
-        var edAllo = edSuffix.GetAllomorph(0);
-        var other1 = new List<Allomorph> { edAllo };
-        var rule1 = new AllomorphCoOccurrenceRule(ConstraintType.Exclude, other1, MorphCoOccurrenceAdjacency.Anywhere);
-        sagAllo.AllomorphCoOccurrenceRules.Add(rule1);
-        words = morpher.ApplyAnalysisAndLookup("sagd");
-        Assert.That(words, Is.Empty);
-
-        // Cleanup.
-        sagAllo.AllomorphCoOccurrenceRules.Clear();
-        sag.PrimaryAllomorph.Environments.Clear();
-        edSuffix.Allomorphs.First().Environments.Clear();
+            // create co-occurence rule which blocks the analysis
+            Allomorph edAllo = edSuffix.GetAllomorph(0);
+            var other1 = new List<Allomorph> { edAllo };
+            var rule1 = new AllomorphCoOccurrenceRule(ConstraintType.Exclude, other1, MorphCoOccurrenceAdjacency.Anywhere);
+            sagAllo.AllomorphCoOccurrenceRules.Add(rule1);
+            words = morpher.ApplyAnalysisAndLookup("sagd");
+            Assert.That(words, Is.Empty);
+        }
+        finally
+        {
+            // Cleanup.
+            sagAllo.AllomorphCoOccurrenceRules.Clear();
+            sag.PrimaryAllomorph.Environments.Clear();
+            edSuffix.Allomorphs.First().Environments.Clear();
+        }
     }
 
     [Test]
     public void AllomorphEnvironments()
     {
-        CharacterDefinitionTable surfaceTable = Language.SurfaceStratum.CharacterDefinitionTable;
         var vowel = FeatureStruct.New(Language.PhonologicalFeatureSystem).Symbol("voc+").Value;
 
         LexEntry headEntry = Entries["32"];
-        Pattern<Word, ShapeNode> envPattern = Pattern<Word, ShapeNode>
-            .New()
-            .Annotation(Character(surfaceTable, "p"))
-            .Value;
+        Pattern<Word, ShapeNode> envPattern = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "p")).Value;
         var env = new AllomorphEnvironment(ConstraintType.Require, null, envPattern);
         headEntry.PrimaryAllomorph.Environments.Add(env);
 
