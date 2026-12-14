@@ -26,7 +26,11 @@ jobs:
             cmake-args: "-A x64"
 
     steps:
+      # Full history and GH_TOKEN let the conformance gate test decide whether this build contains an
+      # upstream engine fix; without them every such fixture resolves to pending and is skipped.
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: lukka/get-cmake@v4.2.3
 
       - name: Setup .NET
@@ -64,6 +68,8 @@ jobs:
         run: dotnet build --no-restore -c Release
       - name: Test
         run: dotnet test --verbosity normal --collect:"Xplat Code Coverage"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Upload coverage reports to Codecov
         uses: codecov/codecov-action@v5
         env:
