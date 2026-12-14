@@ -55,7 +55,9 @@ namespace SIL.Machine.Morphology.HermitCrab
 
         protected override bool CheckAllomorphConstraints(Morpher morpher, Allomorph allomorph, Word word)
         {
-            if (IsBound && word.Allomorphs.Count == 1)
+            // The word's allomorph dictionary is keyed by allomorph ID, so a bound root compounded with itself through
+            // the same allomorph still has one entry; count the morphs of this allomorph as well.
+            if (IsBound && word.Allomorphs.Count == 1 && word.GetMorphs(this).Count() == 1)
             {
                 if (morpher != null && morpher.TraceManager.IsTracing)
                     morpher.TraceManager.Failed(morpher.Language, word, FailureReason.BoundRoot, this, null);
