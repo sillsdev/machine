@@ -275,7 +275,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             return curRule == rule || (curRule == null && rule is CompoundingRule);
         }
 
-        public IEnumerable<Allomorph> UnappliedAllomorphs
+        internal IEnumerable<Allomorph> UnappliedAllomorphs
         {
             get
             {
