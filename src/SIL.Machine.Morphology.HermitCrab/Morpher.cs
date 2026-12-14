@@ -32,7 +32,7 @@ namespace SIL.Machine.Morphology.HermitCrab
         private readonly ITraceManager _traceManager;
         private readonly ReadOnlyObservableCollection<Morpheme> _morphemes;
         private readonly IList<RootAllomorph> _lexicalPatterns = new List<RootAllomorph>();
-        private readonly DeletionStarBound _deletionStarBound;
+        private readonly Lazy<DeletionStarBound> _deletionStarBound;
 
         public Morpher(ITraceManager traceManager, Language lang, int maxDegreeOfParallelism = 0)
             : this(traceManager, lang, maxDegreeOfParallelism, 0, true) { }
@@ -74,7 +74,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                 morphemes.AddRange(stratum.MorphologicalRules.OfType<AffixProcessRule>());
                 morphemes.AddRange(stratum.AffixTemplates.SelectMany(t => t.Slots).SelectMany(s => s.Rules).Distinct());
             }
-            _deletionStarBound = new DeletionStarBound(lang);
+            _deletionStarBound = new Lazy<DeletionStarBound>(() => new DeletionStarBound(lang));
             _analysisRule = lang.CompileAnalysisRule(this);
             _synthesisRule = lang.CompileSynthesisRule(this);
             MaxStemCount = 2;
@@ -116,7 +116,7 @@ namespace SIL.Machine.Morphology.HermitCrab
         {
             if (rule.Lhs.Children.Count != 1 || !(rule.Lhs.Children.First is Constraint<Word, ShapeNode> target))
                 return DeletionStarBound.AffixCopies;
-            return _deletionStarBound.GetStarsPerPlace(target.FeatureStruct);
+            return _deletionStarBound.Value.GetStarsPerPlace(target.FeatureStruct);
         }
 
         /// <summary>
