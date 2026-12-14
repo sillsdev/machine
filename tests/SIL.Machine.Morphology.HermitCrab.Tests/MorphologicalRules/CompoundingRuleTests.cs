@@ -275,6 +275,15 @@ public class CompoundingRuleTests : HermitCrabTestBase
     }
 
     [Test]
+    public void BoundRoot_ThreeRootSelfCompound_Parses()
+    {
+        AddAnyCompoundingRule().MaxApplicationCount = 2;
+
+        var morpher = new Morpher(TraceManager, Language) { MaxStemCount = 3 };
+        AssertMorphsEqual(morpher.ParseWord("dagdagdag"), "bound");
+    }
+
+    [Test]
     public void BoundRoot_Alone_IsStillRefused()
     {
         AddAnyCompoundingRule();
