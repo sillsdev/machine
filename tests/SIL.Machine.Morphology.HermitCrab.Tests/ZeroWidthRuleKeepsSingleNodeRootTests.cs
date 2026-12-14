@@ -105,7 +105,7 @@ public class ZeroWidthRuleKeepsSingleNodeRootTests
     {
         Morpher morpher = LoadMorpher();
         List<Word> parsed = morpher.ParseWord("aspa", out _, false).ToList();
-        // Mmr16+Re3+Re2+Mmr10 comes from two derivations; the duplicate is existing behaviour, not new.
+        // Mmr16+Re3+Re2+Mmr10 has two derivations, so 5 parses give 4 signatures.
         Assert.That(parsed, Has.Count.EqualTo(5));
         List<string> signatures = parsed
             .Select(w =>
