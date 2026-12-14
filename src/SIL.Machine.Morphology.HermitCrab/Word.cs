@@ -277,10 +277,15 @@ namespace SIL.Machine.Morphology.HermitCrab
 
         public IEnumerable<Allomorph> UnappliedAllomorphs
         {
-            get { return _allomorphApps; }
+            get
+            {
+                if (_allomorphApps.Count() == _mruleAppIndex + 1)
+                    return _allomorphApps;
+                return _allomorphApps.Take(_mruleAppIndex + 1);
+            }
         }
 
-        public bool IsAllomorphApplicable(Allomorph allomorph)
+        internal bool IsAllomorphApplicable(Allomorph allomorph)
         {
             if (_mruleAppIndex < 0)
                 return false;
