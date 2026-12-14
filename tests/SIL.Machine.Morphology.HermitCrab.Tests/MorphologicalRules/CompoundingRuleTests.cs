@@ -301,11 +301,18 @@ public class CompoundingRuleTests : HermitCrabTestBase
     {
         AddAnyCompoundingRule();
         LexEntry bound = Entries["bound"];
-        bound.Allomorphs.Add(new RootAllomorph(new Segments(Table3, "dig")) { IsBound = true });
-
-        var morpher = new Morpher(TraceManager, Language);
-        AssertMorphsEqual(morpher.ParseWord("dagdig"), "bound bound");
-        AssertMorphsEqual(morpher.ParseWord("digdag"), "bound bound");
-        Assert.That(morpher.ParseWord("dig"), Is.Empty);
+        var dig = new RootAllomorph(new Segments(Table3, "dig")) { IsBound = true };
+        bound.Allomorphs.Add(dig);
+        try
+        {
+            var morpher = new Morpher(TraceManager, Language);
+            AssertMorphsEqual(morpher.ParseWord("dagdig"), "bound bound");
+            AssertMorphsEqual(morpher.ParseWord("digdag"), "bound bound");
+            Assert.That(morpher.ParseWord("dig"), Is.Empty);
+        }
+        finally
+        {
+            bound.Allomorphs.Remove(dig);
+        }
     }
 }

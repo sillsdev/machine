@@ -194,15 +194,22 @@ public class LexEntryTests : HermitCrabTestBase
     public void BoundAllomorphBeforeFreeAllomorph_FreeAllomorphStillParsesAndGenerates()
     {
         LexEntry entry = Entries["bound"];
-        entry.Allomorphs.Add(new RootAllomorph(new Segments(Table3, "dig")));
-
-        var morpher = new Morpher(TraceManager, Language);
-        AssertMorphsEqual(morpher.ParseWord("dig"), "bound");
-        Assert.That(morpher.ParseWord("dag"), Is.Empty);
-        Assert.That(
-            morpher.GenerateWords(entry, System.Array.Empty<Morpheme>(), new FeatureStruct()),
-            Is.EquivalentTo(new[] { "dig" })
-        );
+        var dig = new RootAllomorph(new Segments(Table3, "dig"));
+        entry.Allomorphs.Add(dig);
+        try
+        {
+            var morpher = new Morpher(TraceManager, Language);
+            AssertMorphsEqual(morpher.ParseWord("dig"), "bound");
+            Assert.That(morpher.ParseWord("dag"), Is.Empty);
+            Assert.That(
+                morpher.GenerateWords(entry, System.Array.Empty<Morpheme>(), new FeatureStruct()),
+                Is.EquivalentTo(new[] { "dig" })
+            );
+        }
+        finally
+        {
+            entry.Allomorphs.Remove(dig);
+        }
     }
 
     [Test]
