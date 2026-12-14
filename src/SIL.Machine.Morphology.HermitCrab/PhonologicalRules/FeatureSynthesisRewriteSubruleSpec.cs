@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using SIL.Extensions;
 using SIL.Machine.Annotations;
 using SIL.Machine.FeatureModel;
@@ -30,6 +31,7 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
             foreach (
                 Tuple<ShapeNode, PatternNode<Word, ShapeNode>> tuple in targetMatch
                     .Input.Shape.GetNodes(range)
+                    .Where(node => !node.IsDeleted())
                     .Zip(_rhs.Children)
             )
             {

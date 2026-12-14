@@ -91,6 +91,7 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
             foreach (
                 Tuple<ShapeNode, PatternNode<Word, ShapeNode>> tuple in match
                     .Input.Shape.GetNodes(match.Range)
+                    .Where(node => !node.IsDeleted())
                     .Zip(lhs.Children)
             )
             {
