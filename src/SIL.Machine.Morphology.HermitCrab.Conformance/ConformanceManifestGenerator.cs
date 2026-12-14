@@ -13,9 +13,6 @@ namespace SIL.Machine.Morphology.HermitCrab.Conformance;
 /// suite-relative path and a hash. The authored files stay the only ground truth.</remarks>
 public static class ConformanceManifestGenerator
 {
-    /// <summary>The suite's manifest, relative to the suite root. The suite's generator writes it.</summary>
-    public const string ManifestRelativePath = "generated/hc-conformance-manifest.v2.json";
-
     /// <summary>The DTD as the manifest names it, relative to the suite root.</summary>
     public const string DtdRelativePath = "HermitCrabInput.dtd";
 

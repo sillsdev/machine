@@ -11,11 +11,23 @@ using System.Text.RegularExpressions;
 
 namespace SIL.Machine.Morphology.HermitCrab.Conformance;
 
-/// <summary>One <c>upstream:</c> entry of a words.yaml: an issue or pull request the fixture's expectations
-/// depend on.</summary>
-public sealed record UpstreamEntry(string Ref, string Kind, string Head, string Affects, string Note)
+/// <summary>A whole-test-case <c>status.yaml</c> row as an upstream entry: an issue or pull request the test case's
+/// expectations depend on.</summary>
+public sealed record UpstreamEntry(
+    string Ref,
+    string Kind,
+    string Head,
+    string Affects,
+    string Note,
+    IReadOnlyList<string>? Shapes = null
+)
 {
     public bool IsEngine => Affects == "engine";
+
+    /// <summary>True when the row covers the never-written shape with this census key
+    /// (<c>&lt;kind&gt;/&lt;member&gt;</c>): a row without <see cref="Shapes"/> covers every shape of its test
+    /// case, a row with them covers only those.</summary>
+    public bool CoversShape(string shape) => Shapes is not { Count: > 0 } || Shapes.Contains(shape);
 }
 
 public enum UpstreamState
@@ -116,13 +128,15 @@ public sealed class UpstreamResolver(
         return blocking.Count == 0 ? "" : string.Join("; ", blocking) + " — deviation expected";
     }
 
-    /// <summary>The FieldWorks-producible gate: a shape HCLoader never writes is allowed iff the fixture has a
-    /// non-closed <c>affects: loader</c> entry for sillsdev/FieldWorks (GitHub) or a Jira key. <paramref name="note"/>
-    /// is non-empty when openness could not be confirmed (offline counts as open).</summary>
-    public bool AllowsNeverShape(IEnumerable<UpstreamEntry> entries, out string note)
+    /// <summary>The FieldWorks-producible gate: the shape HCLoader never writes, named by its census key
+    /// <paramref name="shape"/> (<c>&lt;kind&gt;/&lt;member&gt;</c>), is allowed iff the fixture has a non-closed
+    /// <c>affects: loader</c> entry for sillsdev/FieldWorks (GitHub) or a Jira key that covers it: an entry with
+    /// no <c>shapes</c> covers every shape, an entry with them only those. <paramref name="note"/> is non-empty when
+    /// openness could not be confirmed (offline counts as open).</summary>
+    public bool AllowsNeverShape(IEnumerable<UpstreamEntry> entries, string shape, out string note)
     {
         note = "";
-        foreach (UpstreamEntry entry in entries.Where(e => e.Affects == "loader"))
+        foreach (UpstreamEntry entry in entries.Where(e => e.Affects == "loader" && e.CoversShape(shape)))
         {
             if (!TryParseRef(entry.Ref, out string repo, out _) || (repo != "sillsdev/FieldWorks" && repo != "jira"))
                 continue;
