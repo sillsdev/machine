@@ -452,9 +452,8 @@ internal class Program
                                                 requires more is skipped.
               --include-pathological           Also run fixtures with a budget_ms (excluded by default).
               --coverage-report                Print a coverage report instead of running fixtures;
-                                                exits 1 on an
-                                                uncovered construct or an unallowed dead rule. Writes
-                                                nothing under --fixtures.
+                                                exits 1 on an uncovered construct or an unallowed dead
+                                                rule. Writes nothing under --fixtures.
               --coverage-output <dir>          With --coverage-report, also write the fresh
                                                 coverage.csv and rules.csv into <dir>, which must be
                                                 outside --fixtures (a clone of the suite).
