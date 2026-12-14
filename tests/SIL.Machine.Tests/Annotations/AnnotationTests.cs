@@ -344,4 +344,25 @@ public class AnnotationTests
             Assert.That(result, Is.SameAs(tied[0]), $"trial {trial}");
         }
     }
+
+    [Test]
+    public void Find_RemovedTiedAnnotationAsProbe_ReturnsFirstOfTheRemainingTies()
+    {
+        for (int trial = 0; trial < 200; trial++)
+        {
+            var annList = new AnnotationList<int>();
+            var tied = new List<Annotation<int>>();
+            for (int i = 0; i < 12; i++)
+            {
+                var ann = new Annotation<int>(Range<int>.Create(5, 6), FeatureStruct.New().Value);
+                annList.Add(ann, false);
+                tied.Add(ann);
+            }
+
+            Annotation<int> removed = tied[6];
+            Assert.That(removed.Remove(false), Is.True);
+            Assert.That(annList.Find(removed, out Annotation<int> result), Is.True);
+            Assert.That(result, Is.SameAs(tied[0]), $"trial {trial}");
+        }
+    }
 }
