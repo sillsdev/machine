@@ -238,7 +238,11 @@ public class LexEntryTests : HermitCrabTestBase
             // create co-occurence rule which blocks the analysis
             Allomorph edAllo = edSuffix.GetAllomorph(0);
             var other1 = new List<Allomorph> { edAllo };
-            var rule1 = new AllomorphCoOccurrenceRule(ConstraintType.Exclude, other1, MorphCoOccurrenceAdjacency.Anywhere);
+            var rule1 = new AllomorphCoOccurrenceRule(
+                ConstraintType.Exclude,
+                other1,
+                MorphCoOccurrenceAdjacency.Anywhere
+            );
             sagAllo.AllomorphCoOccurrenceRules.Add(rule1);
             words = morpher.ApplyAnalysisAndLookup("sagd");
             Assert.That(words, Is.Empty);
