@@ -270,7 +270,7 @@ namespace SIL.Machine.Morphology.HermitCrab.MorphologicalRules
                         string morphID = (string)inputMorph.FeatureStruct.GetValue(HCFeatureSystem.MorphID);
                         output.MarkMorph(nodes, allomorph, morphID);
                     }
-                    else if (inputMorph.IsLeaf)
+                    else if (inputMorph.IsLeaf && inputMorph.Parent == null)
                     {
                         // A morph whose only node was taken by a zero-width rule has no node parent now,
                         // so the lookup above misses it. Re-mark it over its old range, otherwise it is lost.

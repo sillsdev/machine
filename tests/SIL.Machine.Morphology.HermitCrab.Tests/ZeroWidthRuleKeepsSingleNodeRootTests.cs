@@ -87,11 +87,27 @@ public class ZeroWidthRuleKeepsSingleNodeRootTests
     }
 
     [Test]
+    public void Aspa_EveryAnalysisGeneratesTheWord()
+    {
+        Morpher morpher = LoadMorpher();
+        foreach (WordAnalysis analysis in morpher.AnalyzeWord("aspa"))
+        {
+            Assert.That(
+                morpher.GenerateWords(analysis),
+                Does.Contain("aspa"),
+                string.Join("+", analysis.Morphemes.Select(m => m.Id))
+            );
+        }
+    }
+
+    [Test]
     public void Aspa_HasTheFourIntendedSignatures()
     {
         Morpher morpher = LoadMorpher();
-        List<string> signatures = morpher
-            .ParseWord("aspa", out _, false)
+        List<Word> parsed = morpher.ParseWord("aspa", out _, false).ToList();
+        // Mmr16+Re3+Re2+Mmr10 comes from two derivations; the duplicate is existing behaviour, not new.
+        Assert.That(parsed, Has.Count.EqualTo(5));
+        List<string> signatures = parsed
             .Select(w =>
                 string.Join("+", w.AllomorphsInMorphOrder.Select(a => a.Morpheme.Id))
                 + "|"
