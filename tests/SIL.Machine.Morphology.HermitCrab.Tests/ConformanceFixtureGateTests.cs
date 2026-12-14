@@ -132,7 +132,7 @@ public sealed class ConformanceFixtureGateTests
         }
     }
 
-    // Every construct a fixture claims must be a real line in the checklist, and every checklist line
+    // Every construct a fixture claims must be a line of constructs.txt or labels.tsv, and every checklist line
     // must be claimed. parity-check.py enforces the second half; nothing enforced the first.
     [Test]
     public void EveryExercisedConstructIsDeclaredInTheChecklist()
@@ -141,6 +141,7 @@ public sealed class ConformanceFixtureGateTests
         var declared = CoverageReport
             .LoadConstructChecklist(Path.Combine(root, "constructs.txt"))
             .ToHashSet(StringComparer.Ordinal);
+        declared.UnionWith(CoverageReport.LoadChildLabels(Path.Combine(root, "labels.tsv")));
 
         string[] unknown = Discover()
             .SelectMany(fixture => fixture.Words.Words)
@@ -153,7 +154,7 @@ public sealed class ConformanceFixtureGateTests
         Assert.That(
             unknown,
             Is.Empty,
-            $"add these to constructs.txt or fix the tag:\n  {string.Join("\n  ", unknown)}"
+            $"add these to constructs.txt or labels.tsv or fix the tag:\n  {string.Join("\n  ", unknown)}"
         );
     }
 
