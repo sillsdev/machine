@@ -1,49 +1,178 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <HermitCrabInput>
   <Language>
     <Name>q1245</Name>
-    <PartsOfSpeech><PartOfSpeech id="posV"><Name>v</Name></PartOfSpeech></PartsOfSpeech>
+    <PartsOfSpeech>
+      <PartOfSpeech id="posV">
+        <Name>v</Name>
+      </PartOfSpeech>
+    </PartsOfSpeech>
     <PhonologicalFeatureSystem>
-      <SymbolicFeature id="fVoice"><Name>voice</Name><Symbols><Symbol id="fVoiceP">+</Symbol><Symbol id="fVoiceM">-</Symbol></Symbols></SymbolicFeature>
-      <SymbolicFeature id="fNasal"><Name>nasal</Name><Symbols><Symbol id="fNasalP">+</Symbol><Symbol id="fNasalM">-</Symbol></Symbols></SymbolicFeature>
-      <SymbolicFeature id="fLat"><Name>lat</Name><Symbols><Symbol id="fLatP">+</Symbol><Symbol id="fLatM">-</Symbol></Symbols></SymbolicFeature>
+      <SymbolicFeature id="fVoice">
+        <Name>voice</Name>
+        <Symbols>
+          <Symbol id="fVoiceP">+</Symbol>
+          <Symbol id="fVoiceM">-</Symbol>
+        </Symbols>
+      </SymbolicFeature>
+      <SymbolicFeature id="fNasal">
+        <Name>nasal</Name>
+        <Symbols>
+          <Symbol id="fNasalP">+</Symbol>
+          <Symbol id="fNasalM">-</Symbol>
+        </Symbols>
+      </SymbolicFeature>
+      <SymbolicFeature id="fLat">
+        <Name>lat</Name>
+        <Symbols>
+          <Symbol id="fLatP">+</Symbol>
+          <Symbol id="fLatM">-</Symbol>
+        </Symbols>
+      </SymbolicFeature>
     </PhonologicalFeatureSystem>
     <CharacterDefinitionTable id="t1">
       <Name>t1</Name>
       <SegmentDefinitions>
-        <SegmentDefinition id="c_p"><Representations><Representation>p</Representation></Representations><FeatureValue feature="fLat" symbolValues="fLatM" /><FeatureValue feature="fVoice" symbolValues="fVoiceM" /><FeatureValue feature="fNasal" symbolValues="fNasalM" /></SegmentDefinition>
-        <SegmentDefinition id="c_b"><Representations><Representation>b</Representation></Representations><FeatureValue feature="fLat" symbolValues="fLatM" /><FeatureValue feature="fVoice" symbolValues="fVoiceP" /><FeatureValue feature="fNasal" symbolValues="fNasalM" /></SegmentDefinition>
-        <SegmentDefinition id="c_m"><Representations><Representation>m</Representation></Representations><FeatureValue feature="fLat" symbolValues="fLatM" /><FeatureValue feature="fVoice" symbolValues="fVoiceM" /><FeatureValue feature="fNasal" symbolValues="fNasalP" /></SegmentDefinition>
-        <SegmentDefinition id="c_n"><Representations><Representation>n</Representation></Representations><FeatureValue feature="fLat" symbolValues="fLatM" /><FeatureValue feature="fVoice" symbolValues="fVoiceP" /><FeatureValue feature="fNasal" symbolValues="fNasalP" /></SegmentDefinition>
-        <SegmentDefinition id="c_x"><Representations><Representation>x</Representation></Representations><FeatureValue feature="fLat" symbolValues="fLatP" /></SegmentDefinition>
+        <SegmentDefinition id="c_p">
+          <Representations>
+            <Representation>p</Representation>
+          </Representations>
+          <FeatureValue feature="fLat" symbolValues="fLatM" />
+          <FeatureValue feature="fVoice" symbolValues="fVoiceM" />
+          <FeatureValue feature="fNasal" symbolValues="fNasalM" />
+        </SegmentDefinition>
+        <SegmentDefinition id="c_b">
+          <Representations>
+            <Representation>b</Representation>
+          </Representations>
+          <FeatureValue feature="fLat" symbolValues="fLatM" />
+          <FeatureValue feature="fVoice" symbolValues="fVoiceP" />
+          <FeatureValue feature="fNasal" symbolValues="fNasalM" />
+        </SegmentDefinition>
+        <SegmentDefinition id="c_m">
+          <Representations>
+            <Representation>m</Representation>
+          </Representations>
+          <FeatureValue feature="fLat" symbolValues="fLatM" />
+          <FeatureValue feature="fVoice" symbolValues="fVoiceM" />
+          <FeatureValue feature="fNasal" symbolValues="fNasalP" />
+        </SegmentDefinition>
+        <SegmentDefinition id="c_n">
+          <Representations>
+            <Representation>n</Representation>
+          </Representations>
+          <FeatureValue feature="fLat" symbolValues="fLatM" />
+          <FeatureValue feature="fVoice" symbolValues="fVoiceP" />
+          <FeatureValue feature="fNasal" symbolValues="fNasalP" />
+        </SegmentDefinition>
+        <SegmentDefinition id="c_x">
+          <Representations>
+            <Representation>x</Representation>
+          </Representations>
+          <FeatureValue feature="fLat" symbolValues="fLatP" />
+        </SegmentDefinition>
       </SegmentDefinitions>
-      <BoundaryDefinitions><BoundaryDefinition id="bnd_t1"><Representations><Representation>+</Representation></Representations></BoundaryDefinition></BoundaryDefinitions>
+      <BoundaryDefinitions>
+        <BoundaryDefinition id="bnd_t1">
+          <Representations>
+            <Representation>+</Representation>
+          </Representations>
+        </BoundaryDefinition>
+      </BoundaryDefinitions>
     </CharacterDefinitionTable>
     <NaturalClasses>
-      <FeatureNaturalClass id="ncP"><Name>ncP</Name><FeatureValue feature="fLat" symbolValues="fLatM" /><FeatureValue feature="fVoice" symbolValues="fVoiceM" /><FeatureValue feature="fNasal" symbolValues="fNasalM" /></FeatureNaturalClass>
-      <FeatureNaturalClass id="ncVoi"><Name>ncVoi</Name><FeatureValue feature="fVoice" symbolValues="fVoiceP" /></FeatureNaturalClass>
-      <FeatureNaturalClass id="ncNas"><Name>ncNas</Name><FeatureValue feature="fNasal" symbolValues="fNasalP" /></FeatureNaturalClass>
-      <FeatureNaturalClass id="ncVoiNas"><Name>ncVoiNas</Name><FeatureValue feature="fVoice" symbolValues="fVoiceP" /><FeatureValue feature="fNasal" symbolValues="fNasalP" /></FeatureNaturalClass>
-      <FeatureNaturalClass id="ncX"><Name>ncX</Name><FeatureValue feature="fLat" symbolValues="fLatP" /></FeatureNaturalClass>
+      <FeatureNaturalClass id="ncP">
+        <Name>ncP</Name>
+        <FeatureValue feature="fLat" symbolValues="fLatM" />
+        <FeatureValue feature="fVoice" symbolValues="fVoiceM" />
+        <FeatureValue feature="fNasal" symbolValues="fNasalM" />
+      </FeatureNaturalClass>
+      <FeatureNaturalClass id="ncVoi">
+        <Name>ncVoi</Name>
+        <FeatureValue feature="fVoice" symbolValues="fVoiceP" />
+      </FeatureNaturalClass>
+      <FeatureNaturalClass id="ncNas">
+        <Name>ncNas</Name>
+        <FeatureValue feature="fNasal" symbolValues="fNasalP" />
+      </FeatureNaturalClass>
+      <FeatureNaturalClass id="ncVoiNas">
+        <Name>ncVoiNas</Name>
+        <FeatureValue feature="fVoice" symbolValues="fVoiceP" />
+        <FeatureValue feature="fNasal" symbolValues="fNasalP" />
+      </FeatureNaturalClass>
+      <FeatureNaturalClass id="ncX">
+        <Name>ncX</Name>
+        <FeatureValue feature="fLat" symbolValues="fLatP" />
+      </FeatureNaturalClass>
     </NaturalClasses>
     <PhonologicalRuleDefinitions>
       <PhonologicalRule id="prDel" multipleApplicationOrder="simultaneous">
         <Name>delX</Name>
-        <PhoneticInput><PhoneticSequence><SimpleContext naturalClass="ncX" /></PhoneticSequence></PhoneticInput>
-        <PhonologicalSubrules><PhonologicalSubrule><PhoneticOutput><PhoneticSequence /></PhoneticOutput></PhonologicalSubrule></PhonologicalSubrules>
+        <PhoneticInput>
+          <PhoneticSequence>
+            <SimpleContext naturalClass="ncX" />
+          </PhoneticSequence>
+        </PhoneticInput>
+        <PhonologicalSubrules>
+          <PhonologicalSubrule>
+            <PhoneticOutput>
+              <PhoneticSequence />
+            </PhoneticOutput>
+          </PhonologicalSubrule>
+        </PhonologicalSubrules>
       </PhonologicalRule>
       <PhonologicalRule id="prFeat" multipleApplicationOrder="simultaneous">
         <Name>feat3</Name>
-        <PhoneticInput><PhoneticSequence><SimpleContext naturalClass="ncP" /><SimpleContext naturalClass="ncP" /><SimpleContext naturalClass="ncP" /></PhoneticSequence></PhoneticInput>
-        <PhonologicalSubrules><PhonologicalSubrule><PhoneticOutput><PhoneticSequence><SimpleContext naturalClass="ncVoi" /><SimpleContext naturalClass="ncNas" /><SimpleContext naturalClass="ncVoiNas" /></PhoneticSequence></PhoneticOutput></PhonologicalSubrule></PhonologicalSubrules>
+        <PhoneticInput>
+          <PhoneticSequence>
+            <SimpleContext naturalClass="ncP" />
+            <SimpleContext naturalClass="ncP" />
+            <SimpleContext naturalClass="ncP" />
+          </PhoneticSequence>
+        </PhoneticInput>
+        <PhonologicalSubrules>
+          <PhonologicalSubrule>
+            <PhoneticOutput>
+              <PhoneticSequence>
+                <SimpleContext naturalClass="ncVoi" />
+                <SimpleContext naturalClass="ncNas" />
+                <SimpleContext naturalClass="ncVoiNas" />
+              </PhoneticSequence>
+            </PhoneticOutput>
+          </PhonologicalSubrule>
+        </PhonologicalSubrules>
       </PhonologicalRule>
     </PhonologicalRuleDefinitions>
     <Strata>
-      <Stratum characterDefinitionTable="t1" morphologicalRuleOrder="unordered" phonologicalRuleOrder="linear" phonologicalRules="prDel prFeat"><Name>S0</Name><LexicalEntries>
-          <LexicalEntry id="e1" partOfSpeech="posV"><Allomorphs><Allomorph id="e1a0"><PhoneticShape>ppxp</PhoneticShape></Allomorph></Allomorphs><MorphemeId>Rdel</MorphemeId></LexicalEntry>
-          <LexicalEntry id="e2" partOfSpeech="posV"><Allomorphs><Allomorph id="e2a0"><PhoneticShape>ppp</PhoneticShape></Allomorph></Allomorphs><MorphemeId>Rplain</MorphemeId></LexicalEntry>
-      <LexicalEntry id="e3" partOfSpeech="posV"><Allomorphs><Allomorph id="e3a0"><PhoneticShape>pxpp</PhoneticShape></Allomorph></Allomorphs><MorphemeId>Rdel2</MorphemeId></LexicalEntry>
-      </LexicalEntries></Stratum>
+      <Stratum characterDefinitionTable="t1" morphologicalRuleOrder="unordered" phonologicalRuleOrder="linear" phonologicalRules="prDel prFeat">
+        <Name>S0</Name>
+        <LexicalEntries>
+          <LexicalEntry id="e1" partOfSpeech="posV">
+            <Allomorphs>
+              <Allomorph id="e1a0">
+                <PhoneticShape>ppxp</PhoneticShape>
+              </Allomorph>
+            </Allomorphs>
+            <MorphemeId>Rdel</MorphemeId>
+          </LexicalEntry>
+          <LexicalEntry id="e2" partOfSpeech="posV">
+            <Allomorphs>
+              <Allomorph id="e2a0">
+                <PhoneticShape>ppp</PhoneticShape>
+              </Allomorph>
+            </Allomorphs>
+            <MorphemeId>Rplain</MorphemeId>
+          </LexicalEntry>
+          <LexicalEntry id="e3" partOfSpeech="posV">
+            <Allomorphs>
+              <Allomorph id="e3a0">
+                <PhoneticShape>pxpp</PhoneticShape>
+              </Allomorph>
+            </Allomorphs>
+            <MorphemeId>Rdel2</MorphemeId>
+          </LexicalEntry>
+        </LexicalEntries>
+      </Stratum>
     </Strata>
   </Language>
 </HermitCrabInput>
