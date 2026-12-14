@@ -2419,6 +2419,49 @@ public class RewriteRuleTests : HermitCrabTestBase
         }
     }
 
+    // No affix inserts t, but patt + tak needs deleted t's on both sides of the compound boundary in "paak",
+    // and the compounding rule matches each star once, so the place needs a star for each member.
+    [TestCase(1)]
+    [TestCase(2)]
+    public void DeletionStar_CompoundMembersShareDeletedCopies(int deletionReapplications)
+    {
+        var delT = new RewriteRule
+        {
+            Name = "delT",
+            Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "t")).Value,
+        };
+        delT.Subrules.Add(new RewriteSubrule());
+        Morphophonemic.PhonologicalRules.Add(delT);
+
+        var any = FeatureStruct.New().Symbol(HCFeatureSystem.Segment).Value;
+        var compound = new CompoundingRule { Name = "compound" };
+        compound.Subrules.Add(
+            new CompoundingSubrule
+            {
+                HeadLhs = { Pattern<Word, ShapeNode>.New("head").Annotation(any).OneOrMore.Value },
+                NonHeadLhs = { Pattern<Word, ShapeNode>.New("nonHead").Annotation(any).OneOrMore.Value },
+                Rhs = { new CopyFromInput("head"), new CopyFromInput("nonHead") },
+            }
+        );
+        Morphophonemic.MorphologicalRules.Add(compound);
+
+        var entries = new[]
+        {
+            AddEntry("RPATT", Pos("V"), Morphophonemic, "patt"),
+            AddEntry("RTAK", Pos("N"), Morphophonemic, "tak"),
+        };
+        try
+        {
+            var morpher = new Morpher(TraceManager, Language, 1) { DeletionReapplications = deletionReapplications };
+            Assert.That(Glosses(morpher.ParseWord("paak")), Does.Contain("RPATT RTAK"));
+        }
+        finally
+        {
+            foreach (LexEntry e in entries)
+                RemoveEntry(e);
+        }
+    }
+
     // From 2 on, a one-segment deletion is unapplied with a star, so the number of deleted i's is unbounded.
     private static IEnumerable<TestCaseData> DeletionReapplicationCases()
     {
