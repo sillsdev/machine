@@ -260,16 +260,19 @@ namespace SIL.Machine.DataStructures
                     int res = _comparer.Compare(next, example);
                     if (dir == Direction.RightToLeft)
                         res = -res;
-                    if (res > 0)
+                    // stop at the first node that is not smaller, so a match is the first of any nodes that compare equal
+                    if (res >= 0)
                         break;
-                    if (res == 0)
-                    {
-                        result = next;
-                        return true;
-                    }
                     cur = next;
                     next = dir == Direction.LeftToRight ? cur.GetNext(i) : cur.GetPrev(i);
                 }
+            }
+
+            TNode first = dir == Direction.LeftToRight ? cur.GetNext(0) : cur.GetPrev(0);
+            if (first != _end && first != _begin && _comparer.Compare(first, example) == 0)
+            {
+                result = first;
+                return true;
             }
             result = cur;
             return false;

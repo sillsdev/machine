@@ -134,8 +134,8 @@ namespace SIL.Machine.Annotations
             {
                 foreach (Annotation<TOffset> ann in GetNodes(node.Range).ToArray())
                     node.Children.Add(ann);
-                base.Add(node);
                 node.ListID = _currentID++;
+                base.Add(node);
                 for (Annotation<TOffset> ann = node.Prev; ann != Begin; ann = ann.Prev)
                 {
                     if (ann.Range.Contains(node.Range))
@@ -147,8 +147,8 @@ namespace SIL.Machine.Annotations
             }
             else
             {
-                base.Add(node);
                 node.ListID = _currentID++;
+                base.Add(node);
             }
         }
 
