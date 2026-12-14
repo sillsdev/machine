@@ -10,9 +10,10 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
     /// <summary>
     /// How many equal stars the unapplication of a one-segment deletion may leave at one place. A morphological
     /// rule matches a star at most once, so this is the number of deleted copies at a place that affixes can
-    /// claim; a root can claim any number. It is 2 when a segment that some affix, realizational affix or
-    /// compounding rule inserts could unify with the deletion target, after any feature changes by any rewrite
-    /// rule of the grammar in any order, and 1 otherwise. Whatever cannot be summarised counts as unifying.
+    /// claim; a root can claim any number. It is 2 when the grammar has a compounding rule, whose members can
+    /// each claim a copy at their boundary, or when a segment that some affix or realizational affix inserts
+    /// could unify with the deletion target, after any feature changes by any rewrite rule of the grammar in
+    /// any order, and 1 otherwise. Whatever cannot be summarised counts as unifying.
     /// </summary>
     internal class DeletionStarBound
     {
@@ -25,6 +26,7 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
         private readonly List<(FeatureStruct Lhs, FeatureStruct Rhs, bool Replaces)> _changes =
             new List<(FeatureStruct, FeatureStruct, bool)>();
         private bool _unknown;
+        private bool _compounds;
 
         public DeletionStarBound(Language lang)
         {
@@ -50,7 +52,7 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
 
         public int GetStarsPerPlace(FeatureStruct target)
         {
-            if (_unknown)
+            if (_unknown || _compounds)
                 return AffixCopies;
             FeatureStruct general = WithoutVariables(target);
             return _inserted.Any(fs => fs.IsUnifiable(general)) ? AffixCopies : 1;
@@ -67,9 +69,9 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
                 case RealizationalAffixProcessRule realizationalRule:
                     rhss = realizationalRule.Allomorphs.Select(a => a.Rhs);
                     break;
-                case CompoundingRule compoundingRule:
-                    rhss = compoundingRule.Subrules.Select(s => s.Rhs);
-                    break;
+                case CompoundingRule _:
+                    _compounds = true;
+                    return;
                 default:
                     _unknown = true;
                     return;
