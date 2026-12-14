@@ -238,6 +238,7 @@ namespace SIL.Machine.Morphology.HermitCrab.MorphologicalRules
 
             var existingMorphNodes = new Dictionary<Annotation<ShapeNode>, List<ShapeNode>>();
             var newMorphNodes = new List<ShapeNode>();
+            var headNodeMap = new Dictionary<ShapeNode, ShapeNode>();
             foreach (MorphologicalOutputAction outputAction in sr.Rhs)
             {
                 if (outputAction.PartName != null && nonHeadMatch.GroupCaptures.Captured(outputAction.PartName))
@@ -248,6 +249,8 @@ namespace SIL.Machine.Morphology.HermitCrab.MorphologicalRules
                 {
                     foreach (Tuple<ShapeNode, ShapeNode> mapping in outputAction.Apply(headMatch, output))
                     {
+                        if (mapping.Item1 != null)
+                            headNodeMap[mapping.Item1] = mapping.Item2;
                         if (mapping.Item1 != null && mapping.Item1.Annotation.Parent != null)
                         {
                             Annotation<ShapeNode> morph = mapping.Item1.Annotation.Parent;
@@ -266,6 +269,22 @@ namespace SIL.Machine.Morphology.HermitCrab.MorphologicalRules
                         Allomorph allomorph = headMatch.Input.GetAllomorph(inputMorph);
                         string morphID = (string)inputMorph.FeatureStruct.GetValue(HCFeatureSystem.MorphID);
                         output.MarkMorph(nodes, allomorph, morphID);
+                    }
+                    else if (inputMorph.IsLeaf)
+                    {
+                        // A morph whose only node was taken by a zero-width rule has no node parent now,
+                        // so the lookup above misses it. Re-mark it over its old range, otherwise it is lost.
+                        var rangeNodes = headMatch
+                            .Input.Shape.GetNodes(inputMorph.Range)
+                            .Where(headNodeMap.ContainsKey)
+                            .Select(n => headNodeMap[n])
+                            .ToList();
+                        if (rangeNodes.Count > 0)
+                        {
+                            Allomorph allomorph = headMatch.Input.GetAllomorph(inputMorph);
+                            string morphID = (string)inputMorph.FeatureStruct.GetValue(HCFeatureSystem.MorphID);
+                            output.MarkMorph(rangeNodes, allomorph, morphID);
+                        }
                     }
                 }
             }
