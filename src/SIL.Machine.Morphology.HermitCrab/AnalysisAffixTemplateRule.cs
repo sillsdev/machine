@@ -57,17 +57,28 @@ namespace SIL.Machine.Morphology.HermitCrab
 
         internal bool CanApply(Word input)
         {
-            if (!_morpher.RuleSelector(_template))
-                return false;
-
-            // A check only: adding the template's required features here would make SyntacticFeatureStruct
-            // depend on whether a template was un-applied, which Word.ValueEquals assumes cannot happen.
-            if (!input.SyntacticFeatureStruct.IsUnifiable(_template.RequiredSyntacticFeatureStruct))
+            if (!IsSelectedFor(input))
                 return false;
 
             if (_morpher.TraceManager.IsTracing)
                 _morpher.TraceManager.BeginUnapplyTemplate(_template, input);
 
+            return FinalTemplateAllows(input);
+        }
+
+        internal bool IsSelectedFor(Word input)
+        {
+            if (!_morpher.RuleSelector(_template))
+                return false;
+
+            // A check only: adding the template's required features here would make SyntacticFeatureStruct
+            // depend on whether a template was un-applied, which Word.ValueEquals assumes cannot happen.
+            return input.SyntacticFeatureStruct.IsUnifiable(_template.RequiredSyntacticFeatureStruct);
+        }
+
+        // Traces the template's end when it refuses, so a caller must have traced a begin for the input first.
+        internal bool FinalTemplateAllows(Word input)
+        {
             // Do not allow a final template to unapply if we don't need to worry about partial rules
             // and a non-template was last unapplied.
             if (

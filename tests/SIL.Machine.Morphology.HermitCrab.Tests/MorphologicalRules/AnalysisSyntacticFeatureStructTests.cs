@@ -63,16 +63,9 @@ public class AnalysisSyntacticFeatureStructTests : HermitCrabTestBase
         AssertMorphsEqual(morpher.ParseWord("zimuia"), "flipRoot n2v v2n third");
     }
 
-    /// <summary>
-    /// Morpher.MergeEquivalentAnalyses folds same-shape analyses of a stratum into one canonical word, and the
-    /// strata below are un-applied against the canonical word's FS only. Two upper-stratum paths reach the
-    /// same shape here: r1 (V -> N) then r0 (N -> V) gives a stem FS of V... N, and r2 (V -> N) gives V. Only
-    /// root + r3 + r2 is a valid word. Whichever path is merged first, the canonical FS must stay general
-    /// enough for r3 (Out = V) in the lower stratum, otherwise the valid parse is lost.
-    /// </summary>
     [TestCase(false)]
     [TestCase(true)]
-    public void ParseWord_MergedEquivalentAnalyses_CanonicalFsCoversEveryAlternative(bool oneRulePathFirst)
+    public void ParseWord_TwoUpperStratumRulePathsReachSameShape(bool oneRulePathFirst)
     {
         FeatureStruct v = Pos("V");
         FeatureStruct n = Pos("N");

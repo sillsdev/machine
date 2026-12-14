@@ -1699,6 +1699,54 @@ public class PlaceMarkersUsfmUpdateBlockHandlerTests
         );
     }
 
+    [Test]
+    public void UpdateUsfm_TableCells()
+    {
+        string source =
+            "One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen Fourteen Fifteen "
+            + "Sixteen Seventeen Eighteen Nineteen";
+        var alignInfo = new PlaceMarkersAlignmentInfo(
+            sourceTokens: [.. Tokenizer.Tokenize(source)],
+            translationTokens: [.. Tokenizer.Tokenize(source)],
+            alignment: ToWordAlignmentMatrix(
+                "0-0 1-1 2-2 3-3 4-4 5-5 6-6 7-7 8-8 9-9 10-10 11-11 12-12 13-13 14-14 15-15 16-16 17-17 18-18"
+            ),
+            paragraphBehavior: UpdateUsfmMarkerBehavior.Preserve,
+            styleBehavior: UpdateUsfmMarkerBehavior.Strip
+        );
+        IReadOnlyList<UpdateUsfmRow> rows =
+        [
+            new UpdateUsfmRow(
+                ScrRef("MAT 1:1"),
+                source,
+                new Dictionary<string, object> { { "alignment_info", alignInfo } }
+            ),
+        ];
+        string usfm =
+            @"\id MAT
+\c 1
+\v 1 One
+\tr \th1 Two \th2 Three
+\tr \tc1 Four \tc2 Five
+\tr \tc1 Six \tc2 Seven
+\tr \tc1 Eight \tc2 Nine
+\tr \tc1 Ten \tc2 Eleven
+\tr \th1 Twelve \th2 Thirteen
+\tr \tc1 Fourteen \tc2 Fifteen
+\tr \tc1 Sixteen \tc2 Seventeen
+\tr \tc1 Eighteen \tc2 Nineteen
+";
+
+        string target = UpdateUsfm(
+            rows,
+            usfm,
+            paragraphBehavior: UpdateUsfmMarkerBehavior.Preserve,
+            usfmUpdateBlockHandlers: [new PlaceMarkersUsfmUpdateBlockHandler()]
+        );
+
+        AssertUsfmEquals(target, usfm);
+    }
+
     private static void AssertMarkersPlacedAtEnd(
         string sourceVerseLine,
         string resultVerseLine,

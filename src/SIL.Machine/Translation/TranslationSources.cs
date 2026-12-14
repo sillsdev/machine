@@ -10,5 +10,6 @@ namespace SIL.Machine.Translation
         Transfer = 0x2,
         Prefix = 0x4,
         Nmt = 0x8,
+        Llm = 0x10,
     }
 }

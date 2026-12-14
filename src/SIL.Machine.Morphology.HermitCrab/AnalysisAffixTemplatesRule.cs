@@ -56,21 +56,22 @@ namespace SIL.Machine.Morphology.HermitCrab
 
         public override IEnumerable<Word> Apply(Word input)
         {
-            // Use the original walk with no shared tail, while tracing (per-template events), for parallel slots,
-            // under an alternative limit, or if slot optionality changed after trie build.
-            if (
-                !_hasSharedSlots
-                || _morpher.TraceManager.IsTracing
-                || _morpher.MaxDegreeOfParallelism != 1
-                || MaxAlternatives > 0
-                || !SlotsUnchanged()
-            )
+            // Use the original walk with no shared tail for parallel slots, under an alternative limit, or if slot
+            // optionality changed after trie build.
+            if (!_hasSharedSlots || _morpher.MaxDegreeOfParallelism != 1 || MaxAlternatives > 0 || !SlotsUnchanged())
                 return base.Apply(input);
 
+            // A trace shows the whole battery as one group: a begin with no template, then each template's own ends.
+            bool grouped = false;
             var outputs = new HashSet<Word>[_templates.Length];
             for (int t = 0; t < _templates.Length; t++)
             {
-                if (_templates[t].CanApply(input))
+                if (!_templates[t].IsSelectedFor(input))
+                    continue;
+                if (!grouped && _morpher.TraceManager.IsTracing)
+                    _morpher.TraceManager.BeginUnapplyTemplate(null, input);
+                grouped = true;
+                if (_templates[t].FinalTemplateAllows(input))
                     outputs[t] = new HashSet<Word>(Comparer);
             }
 
@@ -150,6 +151,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             {
                 if (state.Outputs[t] == null || state.Dead[t])
                     continue;
+                TraceEnd(t, input, true);
                 _templates[t].ReportShadow("completed-under-fired", fired?[t], -1);
                 state.Outputs[t].Add(input);
             }
@@ -170,13 +172,37 @@ namespace SIL.Machine.Morphology.HermitCrab
                     Walk(child, word, state, fired, false);
                 }
                 if (child.Optional)
+                {
                     Walk(child, input, state, fired, true);
+                }
+                else
+                {
+                    foreach (int t in child.Templates)
+                    {
+                        if (state.Outputs[t] != null && !state.Dead[t])
+                            TraceEnd(t, input, false);
+                    }
+                }
             }
 
             if (marked != null)
             {
                 foreach (int t in marked)
                     state.Dead[t] = false;
+            }
+        }
+
+        private void TraceEnd(int template, Word word, bool unapplied)
+        {
+            if (_morpher.TraceManager.IsTracing)
+            {
+                _morpher.TraceManager.EndUnapplyTemplate(
+                    _templates[template].Template,
+                    word,
+                    unapplied,
+                    FailureReason.None,
+                    null
+                );
             }
         }
 

@@ -1,4 +1,5 @@
-﻿using NUnit.Framework;
+﻿using System.Collections.Concurrent;
+using NUnit.Framework;
 using SIL.Machine.Annotations;
 using SIL.Machine.FeatureModel;
 using SIL.Machine.Matching;
@@ -1173,18 +1174,53 @@ public class MorpherTests : HermitCrabTestBase
     }
 
     [Test]
+    public void SearchRootAllomorphs_CacheHitReturnsCachedAllomorphs()
+    {
+        LexEntry entry = AddEntry("cached", FeatureStruct.New().Value, Morphophonemic, "pup");
+        try
+        {
+            var morpher = new Morpher(TraceManager, Language);
+            var searchCache =
+                new ConcurrentDictionary<Stratum, ConcurrentDictionary<Shape, IEnumerable<RootAllomorph>>>();
+            Shape firstShape = Table3.Segment("pup");
+            firstShape.Freeze();
+            Shape secondShape = Table3.Segment("pup");
+            secondShape.Freeze();
+
+            IEnumerable<RootAllomorph> first = morpher.SearchRootAllomorphs(Morphophonemic, firstShape, searchCache);
+            IEnumerable<RootAllomorph> cached = morpher.SearchRootAllomorphs(Morphophonemic, secondShape, searchCache);
+
+            Assert.That(cached, Is.SameAs(first));
+            Assert.That(cached, Is.EquivalentTo(new[] { entry.PrimaryAllomorph }));
+        }
+        finally
+        {
+            Morphophonemic.Entries.Remove(entry);
+            Entries.Remove("cached");
+        }
+    }
+
+    [Test]
     public void LexicalLookup_OnlyUsesAllomorphsInSearchRootAllomorphs()
     {
         LexEntry entry = AddEntry("lookup", FeatureStruct.New().Value, Morphophonemic, "pup");
-        var sibling = new RootAllomorph(new Segments(Table3, "fuf", true));
-        entry.Allomorphs.Add(sibling);
-        var morpher = new Morpher(TraceManager, Language);
+        try
+        {
+            var sibling = new RootAllomorph(new Segments(Table3, "fuf", true));
+            entry.Allomorphs.Add(sibling);
+            var morpher = new Morpher(TraceManager, Language);
 
-        var input = new Word(Morphophonemic, Table3.Segment("fuf"));
-        Word[] results = morpher.LexicalLookup(input).ToArray();
+            var input = new Word(Morphophonemic, Table3.Segment("fuf"));
+            Word[] results = morpher.LexicalLookup(input).ToArray();
 
-        Assert.That(results, Has.Length.EqualTo(1));
-        Assert.That(results[0].RootAllomorph, Is.SameAs(sibling));
+            Assert.That(results, Has.Length.EqualTo(1));
+            Assert.That(results[0].RootAllomorph, Is.SameAs(sibling));
+        }
+        finally
+        {
+            Morphophonemic.Entries.Remove(entry);
+            Entries.Remove("lookup");
+        }
     }
 
     [Test]

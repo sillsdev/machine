@@ -26,6 +26,7 @@ namespace SIL.Machine.Corpora
             string normalizationForm,
             string language,
             string visibility,
+            bool allowInvisibleChars,
             string parentGuid = null,
             string parentName = null,
             ParatextProjectSettings parentSettings = null
@@ -51,6 +52,7 @@ namespace SIL.Machine.Corpora
             ParentName = parentName;
             _parent = parentSettings;
             Visibility = visibility;
+            AllowInvisibleChars = allowInvisibleChars;
         }
 
         public string Guid { get; }
@@ -72,6 +74,7 @@ namespace SIL.Machine.Corpora
         public string ParentGuid { get; }
         public string ParentName { get; }
         public string Visibility { get; }
+        public bool AllowInvisibleChars { get; }
         public ParatextProjectSettings Parent
         {
             get { return _parent; }
