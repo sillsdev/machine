@@ -2,8 +2,7 @@ using NUnit.Framework;
 
 namespace SIL.Machine.Morphology.HermitCrab;
 
-// sillsdev/machine#506: annotations with equal ranges had no total order, so the result of a parse depended on the
-// random skip-list levels of each fresh Morpher.
+// sillsdev/machine#506: a parse must not depend on the random skip-list levels of a fresh Morpher.
 [TestFixture]
 public class MorpherDeterminismTests
 {
@@ -11,6 +10,9 @@ public class MorpherDeterminismTests
 
     private static string FixturePath(string name) =>
         Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "TestData", "FpcDeterminism", name + ".xml");
+
+    // Some fixture morphemes have no MorphemeId; their glosses are unique within each fixture.
+    private static string AllomorphKey(Allomorph a) => (a.Morpheme.Id ?? a.Morpheme.Gloss) + "/" + a.Index;
 
     private static string Signature(string name, string[] words)
     {
@@ -22,7 +24,7 @@ public class MorpherDeterminismTests
             IEnumerable<string> analyses = morpher
                 .ParseWord(word)
                 .Select(w =>
-                    string.Join("+", w.AllomorphsInMorphOrder.Select(a => a.Morpheme.Id))
+                    string.Join("+", w.AllomorphsInMorphOrder.Select(AllomorphKey))
                     + "|"
                     + w.Shape.ToRegexString(w.Stratum.CharacterDefinitionTable, true)
                 )
@@ -35,6 +37,7 @@ public class MorpherDeterminismTests
     private static void AssertStable(string name, string[] words)
     {
         string first = Signature(name, words);
+        Assert.That(first, Does.Contain("|"), $"{name}: no word parsed");
         for (int i = 1; i < Repeats; i++)
             Assert.That(Signature(name, words), Is.EqualTo(first), $"{name}: run {i} differs from run 0");
     }
