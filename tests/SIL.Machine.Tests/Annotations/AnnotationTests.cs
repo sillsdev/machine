@@ -266,4 +266,82 @@ public class AnnotationTests
         Assert.That(annList.FindDepthFirst(50, Direction.RightToLeft, out result), Is.True);
         Assert.That(result, Is.EqualTo(annList.Last.Prev));
     }
+
+    // Annotations with equal ranges are ordered by insertion; a removed annotation forgets its old position.
+    [Test]
+    public void Add_EqualRanges_OrderedByInsertionWhateverTheSkipListLevels()
+    {
+        for (int trial = 0; trial < 200; trial++)
+        {
+            var annList = new AnnotationList<int>();
+            var expected = new List<Annotation<int>>();
+            for (int i = 0; i < 12; i++)
+            {
+                var ann = new Annotation<int>(Range<int>.Create(3, 4), FeatureStruct.New().Value);
+                annList.Add(ann, false);
+                expected.Add(ann);
+            }
+
+            // moving annotations to the end of the tie group, as rules do when they re-add a node
+            foreach (int i in new[] { 2, 7, 0, 7 })
+            {
+                Annotation<int> ann = expected[i];
+                Assert.That(ann.Remove(false), Is.True);
+                annList.Add(ann, false);
+                expected.RemoveAt(i);
+                expected.Add(ann);
+            }
+
+            Assert.That(annList.ToArray(), Is.EqualTo(expected), $"trial {trial}");
+        }
+    }
+
+    [Test]
+    public void Add_AnnotationMovedBetweenLists_OrderedByInsertionIntoTheNewList()
+    {
+        for (int trial = 0; trial < 200; trial++)
+        {
+            var first = new AnnotationList<int>();
+            var second = new AnnotationList<int>();
+            var movers = new List<Annotation<int>>();
+            for (int i = 0; i < 6; i++)
+            {
+                var ann = new Annotation<int>(Range<int>.Create(0, 1), FeatureStruct.New().Value);
+                first.Add(ann, false);
+                movers.Add(ann);
+            }
+            var resident = new Annotation<int>(Range<int>.Create(0, 1), FeatureStruct.New().Value);
+            second.Add(resident, false);
+
+            for (int i = movers.Count - 1; i >= 0; i--)
+                second.Add(movers[i], false);
+
+            var expected = new List<Annotation<int>> { resident };
+            for (int i = movers.Count - 1; i >= 0; i--)
+                expected.Add(movers[i]);
+            Assert.That(second.ToArray(), Is.EqualTo(expected), $"trial {trial}");
+        }
+    }
+
+    [Test]
+    public void Find_EqualRanges_ReturnsFirstOfTheTiedAnnotations()
+    {
+        for (int trial = 0; trial < 200; trial++)
+        {
+            var annList = new AnnotationList<int>();
+            annList.Add(Range<int>.Create(0, 1), FeatureStruct.New().Value);
+            var tied = new List<Annotation<int>>();
+            for (int i = 0; i < 12; i++)
+            {
+                var ann = new Annotation<int>(Range<int>.Create(5, 6), FeatureStruct.New().Value);
+                annList.Add(ann, false);
+                tied.Add(ann);
+            }
+            annList.Add(Range<int>.Create(9, 10), FeatureStruct.New().Value);
+
+            var probe = new Annotation<int>(Range<int>.Create(5, 6), FeatureStruct.New().Value);
+            Assert.That(annList.Find(probe, out Annotation<int> result), Is.True);
+            Assert.That(result, Is.SameAs(tied[0]), $"trial {trial}");
+        }
+    }
 }
