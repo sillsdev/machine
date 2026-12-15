@@ -1902,10 +1902,10 @@ public class RewriteRuleTests : HermitCrabTestBase
     [TestCase(true, false, 0, "ba?u?i?b")]
     [TestCase(false, true, 0, "bi?u?a?b")]
     [TestCase(false, false, 0, "ba?u?a?i?a?u?a?b")]
-    [TestCase(true, true, 2, "ba*u*i*b")]
-    [TestCase(true, false, 2, "ba*u*i*b")]
-    [TestCase(false, true, 2, "bi*u*a*b")]
-    [TestCase(false, false, 2, "ba*u*a*i*a*u*a*b")]
+    [TestCase(true, true, 2, "ba*a*u*u*i*i*b")]
+    [TestCase(true, false, 2, "ba*a*u*u*i*i*b")]
+    [TestCase(false, true, 2, "bi*i*u*u*a*a*b")]
+    [TestCase(false, false, 2, "ba*a*u*a*a*u*a*a*i*a*a*u*a*a*u*a*a*i*a*a*u*a*a*u*a*a*b")]
     public void CascadedDeletionRules(bool left, bool right, int deletionReapplications, string target)
     {
         AddCascadedDeletionRule("rule1", "a", RewriteApplicationMode.Iterative, left, right);
@@ -1973,15 +1973,14 @@ public class RewriteRuleTests : HermitCrabTestBase
         );
     }
 
-    // A suffix inserting a, u and i lets each rule leave two stars per place, so the gap between the b's gets
-    // (2 + 1)^3 - 1 = 26 stars, against 7 with one star and 1,024 optional segments with none.
+    // Each rule leaves two stars per place, so the gap between the b's gets (2 + 1)^3 - 1 = 26 stars, against 7
+    // with one star and 1,024 optional segments with none.
     [Test]
     public void CascadedDeletionRules_TwoStarsPerPlace()
     {
         AddCascadedDeletionRule("rule1", "a", RewriteApplicationMode.Iterative, false, false);
         AddCascadedDeletionRule("rule2", "u", RewriteApplicationMode.Simultaneous, false, false);
         AddCascadedDeletionRule("rule3", "i", RewriteApplicationMode.Iterative, false, false);
-        AddSuffix("aui");
         var morpher = new Morpher(TraceManager, Language, 1) { DeletionReapplications = 2 };
         Word word = morpher.ApplyAnalysis("bb").Last();
         Assert.That(word.Shape.Count(node => node.Annotation.Optional && node.Annotation.Iterative), Is.EqualTo(26));
@@ -2133,7 +2132,7 @@ public class RewriteRuleTests : HermitCrabTestBase
         Assert.That(glosses, Is.EquivalentTo(new[] { "RIPTT" }));
     }
 
-    // CC -> dd then d -> 0 makes "pa" from pa, pad and patt, so both targets of the voicing must take the one d star.
+    // CC -> dd then d -> 0 makes "pa" from pa, pad and patt, and both targets of the voicing can take one d star.
     // patd and pat surface as "pat".
     [TestCase(Direction.LeftToRight)]
     [TestCase(Direction.RightToLeft)]
@@ -2173,7 +2172,7 @@ public class RewriteRuleTests : HermitCrabTestBase
         Assert.That(glosses, Is.EquivalentTo(new[] { "RPA", "RPAD", "RPATT" }));
     }
 
-    // Swapping two consonants then d -> 0 makes "pa" from padd; both switch groups take the one d star.
+    // Swapping two consonants then d -> 0 makes "pa" from padd; both switch groups can take one d star.
     [Test]
     public void DeletionStar_MetathesisOfTwoGroupsOnOneStar()
     {
@@ -2206,7 +2205,7 @@ public class RewriteRuleTests : HermitCrabTestBase
         Morphophonemic.PhonologicalRules.Add(delD);
     }
 
-    // A suffix inserts t, so a place gets two t stars: the suffix takes one and the root keeps the other for any
+    // A place gets two t stars: the suffix takes one and the root keeps the other for any
     // number of t's, so pat-t and patt-t are readings of "pa".
     [Test]
     public void DeletionStar_RootAndAffixShareDeletedCopies()
@@ -2349,69 +2348,51 @@ public class RewriteRuleTests : HermitCrabTestBase
         Morphophonemic.MorphologicalRules.Add(suffix);
     }
 
-    // A voiceless alveolar stop deleted after a leaves two stars there only if a suffix segment can become one,
-    // directly (t) or by devoicing (d); s or d alone cannot, so one star serves every root.
-    [TestCase("s", false, 1)]
-    [TestCase("d", false, 1)]
-    [TestCase("t", false, 2)]
-    [TestCase("d", true, 2)]
-    public void DeletionStar_StarsPerPlaceFromAffixSegments(string suffix, bool devoice, int stars)
+    // A suffix whose Lhs ends in two t's needs two deleted copies at one place: t -> 0 makes "paa" from patt-a.
+    [TestCase(1)]
+    [TestCase(2)]
+    public void DeletionStar_AffixLhsNeedsTwoDeletedCopies(int deletionReapplications)
     {
-        FeatureStruct voicelessAlveolarStop = FeatureStruct
-            .New(Language.PhonologicalFeatureSystem)
-            .Symbol(HCFeatureSystem.Segment)
-            .Symbol("alveolar")
-            .Symbol("vd-")
-            .Symbol("cont-")
-            .Value;
         var delT = new RewriteRule
         {
             Name = "delT",
-            Lhs = Pattern<Word, ShapeNode>.New().Annotation(voicelessAlveolarStop).Value,
+            Lhs = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "t")).Value,
         };
-        delT.Subrules.Add(
-            new RewriteSubrule
+        delT.Subrules.Add(new RewriteSubrule());
+        Morphophonemic.PhonologicalRules.Add(delT);
+
+        var any = FeatureStruct.New().Symbol(HCFeatureSystem.Segment).Value;
+        var aSuffix = new AffixProcessRule
+        {
+            Id = "A",
+            Name = "a_suffix",
+            Gloss = "A",
+        };
+        aSuffix.Allomorphs.Add(
+            new AffixProcessAllomorph
             {
-                LeftEnvironment = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "a")).Value,
+                Lhs =
+                {
+                    Pattern<Word, ShapeNode>.New("1").Annotation(any).OneOrMore.Value,
+                    Pattern<Word, ShapeNode>.New("2").Annotation(Character(Table3, "t")).Value,
+                    Pattern<Word, ShapeNode>.New("3").Annotation(Character(Table3, "t")).Value,
+                },
+                Rhs =
+                {
+                    new CopyFromInput("1"),
+                    new CopyFromInput("2"),
+                    new CopyFromInput("3"),
+                    new InsertSegments(Table3, "a"),
+                },
             }
         );
-        if (devoice)
-        {
-            var devoiceRule = new RewriteRule
-            {
-                Name = "devoice",
-                Lhs = Pattern<Word, ShapeNode>.New().Annotation(Consonant).Value,
-            };
-            devoiceRule.Subrules.Add(
-                new RewriteSubrule
-                {
-                    Rhs = Pattern<Word, ShapeNode>
-                        .New()
-                        .Annotation(
-                            FeatureStruct
-                                .New(Language.PhonologicalFeatureSystem)
-                                .Symbol(HCFeatureSystem.Segment)
-                                .Symbol("vd-")
-                                .Value
-                        )
-                        .Value,
-                }
-            );
-            Morphophonemic.PhonologicalRules.Add(devoiceRule);
-        }
-        Morphophonemic.PhonologicalRules.Add(delT);
-        AddSuffix(suffix + suffix);
-        LexEntry root = AddEntry("RPA", Pos("N"), Morphophonemic, "pa");
+        Morphophonemic.MorphologicalRules.Add(aSuffix);
+
+        LexEntry root = AddEntry("RPATT", Pos("N"), Morphophonemic, "patt");
         try
         {
-            var morpher = new Morpher(TraceManager, Language, 1) { DeletionReapplications = 2 };
-            Assert.That(morpher.GetDeletionStarsPerPlace(delT), Is.EqualTo(stars));
-            Assert.That(
-                morpher.ApplyAnalysis("pa").Max(word => word.Shape.Count(node => node.Annotation.Iterative)),
-                Is.EqualTo(stars)
-            );
-            if (devoice)
-                Assert.That(Glosses(morpher.ParseWord("pa")), Does.Contain("RPA DD"));
+            var morpher = new Morpher(TraceManager, Language, 1) { DeletionReapplications = deletionReapplications };
+            Assert.That(Glosses(morpher.ParseWord("paa")), Does.Contain("RPATT A"));
         }
         finally
         {
@@ -2419,8 +2400,8 @@ public class RewriteRuleTests : HermitCrabTestBase
         }
     }
 
-    // No affix inserts t, but patt + tak needs deleted t's on both sides of the compound boundary in "paak",
-    // and the compounding rule matches each star once, so the place needs a star for each member.
+    // patt + tak needs deleted t's on both sides of the compound boundary in "paak", and the compounding rule
+    // matches each star once, so the place needs a star for each member.
     [TestCase(1)]
     [TestCase(2)]
     public void DeletionStar_CompoundMembersShareDeletedCopies(int deletionReapplications)
