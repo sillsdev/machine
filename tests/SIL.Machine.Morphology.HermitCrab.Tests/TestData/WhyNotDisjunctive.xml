@@ -90,6 +90,7 @@
                 </MorphologicalOutput>
               </MorphologicalSubrule>
             </MorphologicalSubrules>
+            <MorphemeId>RULET</MorphemeId>
             <Gloss>TA</Gloss>
           </MorphologicalRule>
           <!-- ruleD: plain affix disjunctivity. Two disjunctive subrules (= two AffixProcessAllomorphs of
@@ -130,6 +131,7 @@
                 </MorphologicalOutput>
               </MorphologicalSubrule>
             </MorphologicalSubrules>
+            <MorphemeId>RULED</MorphemeId>
             <Gloss>D</Gloss>
           </MorphologicalRule>
           <!-- ruleE: the AFFIX disjunctivity probe, with the one environment HCLoader writes on a suffix: a
@@ -184,6 +186,7 @@
                 </MorphologicalOutput>
               </MorphologicalSubrule>
             </MorphologicalSubrules>
+            <MorphemeId>RULEE</MorphemeId>
             <Gloss>E</Gloss>
           </MorphologicalRule>
         </MorphologicalRuleDefinitions>
