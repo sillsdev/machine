@@ -530,6 +530,100 @@ public class WhyNotTests
         Assert.That(File.ReadAllText(second), Is.EqualTo(text));
     }
 
+    private static readonly string DisjunctiveGrammar = Path.Combine(
+        AppContext.BaseDirectory,
+        "..",
+        "..",
+        "..",
+        "TestData",
+        "WhyNotDisjunctive.xml"
+    );
+
+    private static JsonElement AllomorphUseReport(string grammar, string[] words, out int exit, params string[] extra)
+    {
+        string dir = TestContext.CurrentContext.WorkDirectory;
+        string wordsPath = Path.Combine(dir, $"whynot-w-{Guid.NewGuid():N}.txt");
+        string output = Path.Combine(dir, $"whynot-u-{Guid.NewGuid():N}.json");
+        File.WriteAllLines(wordsPath, words);
+        exit = WhyNotCli.Run(new[] { "allomorph-use", grammar, wordsPath, output }.Concat(extra).ToArray());
+        return JsonDocument.Parse(File.ReadAllText(output)).RootElement;
+    }
+
+    private static JsonElement Entry(JsonElement report, string allomorph) =>
+        report
+            .GetProperty("allomorphs")
+            .EnumerateArray()
+            .First(a => a.GetProperty("allomorph").GetString() == allomorph);
+
+    private static string[] Ids(JsonElement report, string list) =>
+        report.GetProperty(list).EnumerateArray().Select(a => a.GetProperty("allomorph").GetString()!).ToArray();
+
+    [Test]
+    public void AllomorphUse_ADisjunctiveBlockerCountsAsUsedWithoutAParse()
+    {
+        // wakta has no parse because aWok, passed over, would also have matched before -ta.
+        JsonElement report = AllomorphUseReport(DisjunctiveGrammar, new[] { "wakta" }, out int exit);
+
+        Assert.That(exit, Is.EqualTo(0));
+        JsonElement wok = Entry(report, "aWok");
+        Assert.That(wok.GetProperty("parsed_words").GetInt32(), Is.EqualTo(0));
+        Assert.That(wok.GetProperty("blocking_words").GetInt32(), Is.EqualTo(1));
+        Assert.That(wok.GetProperty("used").GetBoolean(), Is.True);
+        Assert.That(Ids(report, "unused"), Does.Not.Contain("aWok"));
+        Assert.That(Ids(report, "rejected_only"), Does.Not.Contain("aWok"));
+    }
+
+    [Test]
+    public void AllomorphUse_AnEnvironmentRejectionAloneIsNotUse()
+    {
+        // wok has no parse: aWok needs a following t. That rejection must not make aWok look used.
+        JsonElement report = AllomorphUseReport(DisjunctiveGrammar, new[] { "wok" }, out _);
+
+        JsonElement wok = Entry(report, "aWok");
+        Assert.That(wok.GetProperty("rejecting_words").GetInt32(), Is.EqualTo(1));
+        Assert.That(wok.GetProperty("blocking_words").GetInt32(), Is.EqualTo(0));
+        Assert.That(wok.GetProperty("used").GetBoolean(), Is.False);
+        Assert.That(Ids(report, "rejected_only"), Is.EqualTo(new[] { "aWok" }));
+        Assert.That(Ids(report, "unused"), Does.Not.Contain("aWok"));
+        Assert.That(Ids(report, "unused"), Does.Contain("aPit"));
+    }
+
+    [Test]
+    public void AllomorphUse_AMorphemeIdUsedTwiceIsListedAsUnmapped()
+    {
+        string xml = File.ReadAllText(DisjunctiveGrammar)
+            .Replace("<MorphemeId>GRAY</MorphemeId>", "<MorphemeId>PIT</MorphemeId>");
+        string grammar = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"whynot-{Guid.NewGuid():N}.xml");
+        File.WriteAllText(grammar, xml);
+
+        JsonElement report = AllomorphUseReport(grammar, new[] { "pit" }, out _);
+
+        JsonElement unmapped = report.GetProperty("unmapped").EnumerateArray().Single();
+        Assert.That(unmapped.GetProperty("morpheme").GetString(), Is.EqualTo("PIT"));
+        Assert.That(unmapped.GetProperty("reason").GetString(), Is.EqualTo("ambiguous_id"));
+        Assert.That(Ids(report, "unused"), Does.Not.Contain("aPit"));
+    }
+
+    [Test]
+    public void AllomorphUse_AWordThatThrowsIsListedAsSkippedAndFailsTheRun()
+    {
+        // A segment outside the character definition table makes the morpher throw.
+        JsonElement report = AllomorphUseReport(DisjunctiveGrammar, new[] { "pit", "pit#?" }, out int exit);
+
+        Assert.That(exit, Is.EqualTo(3));
+        JsonElement skipped = report.GetProperty("skipped").EnumerateArray().Single();
+        Assert.That(skipped.GetProperty("word").GetString(), Is.EqualTo("pit#?"));
+        Assert.That(skipped.GetProperty("error").GetString(), Is.Not.Empty);
+        Assert.That(report.GetProperty("words").GetInt32(), Is.EqualTo(2));
+    }
+
+    [Test]
+    public void AllomorphUse_BadMaxRootsIsABadArgument()
+    {
+        int exit = WhyNotCli.Run(new[] { "allomorph-use", DisjunctiveGrammar, "w.txt", "o.json", "--max-roots", "0" });
+        Assert.That(exit, Is.EqualTo(2));
+    }
+
     [Test]
     public void Cli_BadArgumentsAndMissingGrammarHaveDistinctExitCodes()
     {
