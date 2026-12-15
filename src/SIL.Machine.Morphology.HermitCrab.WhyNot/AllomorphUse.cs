@@ -23,14 +23,16 @@ public class AllomorphUse
     private readonly CapturingTraceManager _trace = new CapturingTraceManager();
     private readonly Morpher _morpher;
     private readonly List<Allomorph> _all;
+    private readonly bool _guessRoots;
     private readonly Dictionary<string, int> _parsed = new();
     private readonly Dictionary<string, int> _blocked = new();
     private readonly Dictionary<string, int> _rejected = new();
     private readonly List<(string Word, string Error)> _skipped = new();
     private int _words;
 
-    public AllomorphUse(Language language, int maxStemCount = 2)
+    public AllomorphUse(Language language, int maxStemCount = 2, bool guessRoots = false)
     {
+        _guessRoots = guessRoots;
         _morpher = new Morpher(_trace, language, 1) { MaxStemCount = maxStemCount };
         var morphemes = new List<Morpheme>();
         foreach (Stratum stratum in language.Strata)
@@ -63,7 +65,7 @@ public class AllomorphUse
         List<Word> parses;
         try
         {
-            parses = _morpher.ParseWord(word).ToList();
+            parses = _morpher.ParseWord(word, out _, _guessRoots).ToList();
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -76,16 +78,16 @@ public class AllomorphUse
         if (parses.Count > 0)
         {
             foreach (Allomorph a in parses.SelectMany(w => w.AllomorphsInMorphOrder))
-                parsedHere.Add(Key(a));
+                AddKey(parsedHere, a);
         }
         else
         {
             foreach (FailedEvent failed in _trace.Failures)
             {
                 if (failed.Reason == FailureReason.DisjunctiveAllomorph && failed.FailureObject is Allomorph blocker)
-                    blockedHere.Add(Key(blocker));
+                    AddKey(blockedHere, blocker);
                 else if (failed.Reason == FailureReason.Environments && failed.Allomorph != null)
-                    rejectedHere.Add(Key(failed.Allomorph));
+                    AddKey(rejectedHere, failed.Allomorph);
             }
         }
         foreach (string key in parsedHere)
@@ -96,8 +98,13 @@ public class AllomorphUse
             _rejected[key] = _rejected.GetValueOrDefault(key) + 1;
     }
 
-    // The grammar-file id of the allomorph; null when it was not loaded from XML.
-    private static string Key(Allomorph a) => a.XmlId;
+    // An allomorph with no grammar-file id cannot be reported; it is listed under "unmapped" when it is part of
+    // the language, and otherwise ignored.
+    private static void AddKey(HashSet<string> keys, Allomorph a)
+    {
+        if (a.XmlId != null)
+            keys.Add(a.XmlId);
+    }
 
     /// <summary>
     /// The allomorph-use.v1 document: every mapped allomorph in grammar-id order with its counts, the unused and
