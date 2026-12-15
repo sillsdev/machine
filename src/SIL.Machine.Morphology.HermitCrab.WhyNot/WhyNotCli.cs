@@ -24,7 +24,8 @@ public static class WhyNotCli
         + "  \"unused\" lists allomorphs with no evidence at all, \"rejected_only\" those with only rejections.\n"
         + "  --max-roots N sets the morpher's MaxStemCount (default 2, as in the conformance run settings); match\n"
         + "  the fixture's setting or compounding allomorphs read as unused. Words that throw go in \"skipped\" and\n"
-        + "  the exit code is then 3; \"unused\" is not authoritative while any word is skipped.";
+        + "  the exit code is then 3. Entries or rules with allomorphs but no MorphemeId cannot be mapped; they go in\n"
+        + "  \"no_morpheme_id\" and the exit code is 3 too. \"unused\" is not authoritative while either is non-empty.";
 
     public static int Run(string[] args)
     {
@@ -165,7 +166,7 @@ public static class WhyNotCli
             Console.Error.WriteLine($"cannot write output: {e.Message}");
             return 1;
         }
-        return use.Skipped.Count == 0 ? 0 : 3;
+        return use.Complete ? 0 : 3;
     }
 
     private static string AnswerLine(WhyNotSession session, GrammarIds ids, string line)

@@ -40,6 +40,12 @@ public class AllomorphUse
     /// </summary>
     public IReadOnlyList<(string Word, string Error)> Skipped => _skipped;
 
+    /// <summary>
+    /// True when "unused" can be trusted: no word was skipped and every entry or rule with allomorphs has a
+    /// MorphemeId, so none of the allomorphs went unlisted.
+    /// </summary>
+    public bool Complete => _skipped.Count == 0 && _ids.NoMorphemeId.Count == 0;
+
     public void AddWord(string word)
     {
         _words++;
@@ -88,7 +94,7 @@ public class AllomorphUse
 
     /// <summary>
     /// The allomorph-use.v1 document: every mapped allomorph in grammar-id order with its counts, the unused and
-    /// rejected-only lists, skipped words, then the morphemes that could not be mapped.
+    /// rejected-only lists, skipped words, entries without a MorphemeId, then the morphemes that could not be mapped.
     /// Output depends only on the grammar and the word list.
     /// </summary>
     public string ToJson(bool indented = true)
@@ -146,6 +152,19 @@ public class AllomorphUse
                 w.WriteStartObject();
                 w.WriteString("word", word);
                 w.WriteString("error", error);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteStartArray("no_morpheme_id");
+            foreach ((string element, string id, IReadOnlyList<string> allomorphs) in _ids.NoMorphemeId)
+            {
+                w.WriteStartObject();
+                w.WriteString("element", element);
+                w.WriteString("id", id);
+                w.WriteStartArray("allomorphs");
+                foreach (string allomorph in allomorphs)
+                    w.WriteStringValue(allomorph);
+                w.WriteEndArray();
                 w.WriteEndObject();
             }
             w.WriteEndArray();
