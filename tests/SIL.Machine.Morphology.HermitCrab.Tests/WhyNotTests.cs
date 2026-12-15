@@ -632,6 +632,85 @@ public class WhyNotTests
         Assert.That(Entry(report, "aPit").GetProperty("morpheme").GetString(), Is.EqualTo("PIT"));
     }
 
+    private static string TestDataFile(string name) =>
+        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "TestData", name);
+
+    [Test]
+    public void AllomorphUse_RealFpcGrammarWithoutMorphemeIdsIsComplete()
+    {
+        // fpc edge-cases/disjunctive-recheck/grammar.xml, unchanged: it has no MorphemeId at all.
+        JsonElement report = AllomorphUseReport(
+            TestDataFile("WhyNotDisjunctiveFpc.xml"),
+            new[] { "wokta", "wakta", "wok", "pit", "grey" },
+            out int exit
+        );
+
+        Assert.That(exit, Is.EqualTo(0));
+        Assert.That(report.GetProperty("unmapped").GetArrayLength(), Is.EqualTo(0));
+        JsonElement wok = Entry(report, "aWok");
+        Assert.That(wok.GetProperty("parsed_words").GetInt32(), Is.EqualTo(1));
+        Assert.That(wok.GetProperty("blocking_words").GetInt32(), Is.EqualTo(1));
+        Assert.That(wok.GetProperty("rejecting_words").GetInt32(), Is.EqualTo(1));
+        Assert.That(Ids(report, "unused"), Does.Contain("aPak"));
+        Assert.That(Ids(report, "unused"), Does.Not.Contain("aWok"));
+    }
+
+    [Test]
+    public void AllomorphUse_GuessedRootCreditsTheLexicalPatternAllomorph()
+    {
+        // fpc edge-cases/guess-roots-settings: takuvuq has no lexical root, only the pattern entry can guess it.
+        string grammar = TestDataFile("WhyNotGuessRoots.xml");
+
+        JsonElement without = AllomorphUseReport(grammar, new[] { "takuvuq" }, out int exitWithout);
+        JsonElement with = AllomorphUseReport(grammar, new[] { "takuvuq" }, out int exitWith, "--guess-roots");
+
+        Assert.That(exitWithout, Is.EqualTo(0));
+        Assert.That(Ids(without, "unused"), Does.Contain("aGuessPat"));
+        Assert.That(exitWith, Is.EqualTo(0));
+        Assert.That(Entry(with, "aGuessPat").GetProperty("used").GetBoolean(), Is.True);
+        Assert.That(Ids(with, "unused"), Does.Not.Contain("aGuessPat"));
+    }
+
+    [Test]
+    public void XmlId_IsSetOnRootAffixAndRealizationalAllomorphs()
+    {
+        Language lang = XmlLanguageLoader.Load(TestDataFile("XmlLanguageSerializationTests.xml"));
+        var morphemes = new List<Morpheme>();
+        foreach (Stratum stratum in lang.Strata)
+        {
+            morphemes.AddRange(stratum.Entries);
+            morphemes.AddRange(stratum.MorphologicalRules.OfType<Morpheme>());
+            morphemes.AddRange(stratum.AffixTemplates.SelectMany(t => t.Slots).SelectMany(sl => sl.Rules));
+        }
+        Allomorph[] all = morphemes
+            .Distinct()
+            .SelectMany(m => Enumerable.Range(0, m.AllomorphCount).Select(m.GetAllomorph))
+            .ToArray();
+
+        Assert.That(all.Select(a => a.XmlId), Has.None.Null);
+        Assert.That(all.OfType<RootAllomorph>(), Is.Not.Empty);
+        Assert.That(all.Where(a => a.Morpheme is AffixProcessRule).Select(a => a.XmlId), Does.Contain("msubrule1"));
+        Assert.That(
+            all.Where(a => a.Morpheme is RealizationalAffixProcessRule).Select(a => a.XmlId),
+            Does.Contain("msubrule2")
+        );
+    }
+
+    [Test]
+    public void AllomorphUse_AHandBuiltLanguageHasNoGrammarIdsAndIsIncomplete()
+    {
+        LanguageFixture f = NewLanguageFixture();
+        f.AddEntry("e1", f.Verb(), "kat");
+
+        var use = new AllomorphUse(f.Language);
+        use.AddWord("kat");
+        JsonElement report = JsonDocument.Parse(use.ToJson()).RootElement;
+
+        Assert.That(use.Complete, Is.False);
+        Assert.That(report.GetProperty("allomorphs").GetArrayLength(), Is.EqualTo(0));
+        Assert.That(report.GetProperty("unmapped").GetArrayLength(), Is.EqualTo(1));
+    }
+
     [Test]
     public void AllomorphUse_AWordThatThrowsIsListedAsSkippedAndFailsTheRun()
     {

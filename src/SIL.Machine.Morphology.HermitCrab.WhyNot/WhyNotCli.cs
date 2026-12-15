@@ -16,14 +16,15 @@ public static class WhyNotCli
         + "  or queries file or an unwritable output file.\n"
         + "       hc-whynot <grammar.xml> <word> --expect <morpheme[:allomorph],...>\n"
         + "  Prints one whynot.v1 object for a single word.\n"
-        + "       hc-whynot allomorph-use <grammar.xml> <words.txt> <output.json> [--max-roots N]\n"
+        + "       hc-whynot allomorph-use <grammar.xml> <words.txt> <output.json> [--max-roots N] [--guess-roots]\n"
         + "  words.txt holds one word per line; a word listed twice counts twice. Writes one allomorph-use.v1 object\n"
         + "  listing every allomorph by grammar id with parsed_words (words that parse through it), blocking_words\n"
         + "  (no-parse words where it is the DisjunctiveAllomorph blocker; blockers are not looked for on words that\n"
         + "  parse) and rejecting_words (no-parse words its Environments rejected). used = parsed or blocking.\n"
         + "  \"unused\" lists allomorphs with no evidence at all, \"rejected_only\" those with only rejections.\n"
         + "  --max-roots N sets the morpher's MaxStemCount (default 2, as in the conformance run settings); match\n"
-        + "  the fixture's setting or compounding allomorphs read as unused. Words that throw go in \"skipped\" and\n"
+        + "  the fixture's setting or compounding allomorphs read as unused. --guess-roots parses with root guessing,\n"
+        + "  crediting a lexical-pattern allomorph that guesses a root. Words that throw go in \"skipped\" and\n"
         + "  the exit code is then 3. Allomorphs are keyed by the id of their element in the grammar file, so no\n"
         + "  MorphemeId is needed (\"morpheme\" is printed when present). An allomorph with no such id goes in\n"
         + "  \"unmapped\" and the exit code is 3 too. \"unused\" is not authoritative while either is non-empty.";
@@ -39,12 +40,30 @@ public static class WhyNotCli
             return Batch(args[1], args[2], args[3]);
         if (args.Length >= 4 && args[0] == "allomorph-use")
         {
-            if (args.Length == 4)
-                return AllomorphUseReport(args[1], args[2], args[3], 2);
-            if (args.Length == 6 && args[4] == "--max-roots" && int.TryParse(args[5], out int roots) && roots >= 1)
-                return AllomorphUseReport(args[1], args[2], args[3], roots);
-            Console.Error.WriteLine(Usage);
-            return 2;
+            int roots = 2;
+            bool guess = false;
+            for (int i = 4; i < args.Length; i++)
+            {
+                bool rootsOption =
+                    args[i] == "--max-roots"
+                    && i + 1 < args.Length
+                    && int.TryParse(args[i + 1], out roots)
+                    && roots >= 1;
+                if (rootsOption)
+                {
+                    i++;
+                }
+                else if (args[i] == "--guess-roots")
+                {
+                    guess = true;
+                }
+                else
+                {
+                    Console.Error.WriteLine(Usage);
+                    return 2;
+                }
+            }
+            return AllomorphUseReport(args[1], args[2], args[3], roots, guess);
         }
         if (args.Length == 4 && args[2] == "--expect")
             return Single(args[0], args[1], args[3]);
@@ -132,10 +151,24 @@ public static class WhyNotCli
         return 0;
     }
 
-    private static int AllomorphUseReport(string grammar, string wordsPath, string outputPath, int maxRoots)
+    private static int AllomorphUseReport(
+        string grammar,
+        string wordsPath,
+        string outputPath,
+        int maxRoots,
+        bool guessRoots
+    )
     {
-        if (!TryLoad(grammar, out Language language, out GrammarIds _))
+        Language language;
+        try
+        {
+            language = XmlLanguageLoader.Load(grammar);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Console.Error.WriteLine($"cannot load grammar: {e.Message}");
             return 1;
+        }
         string[] words;
         try
         {
@@ -149,7 +182,7 @@ public static class WhyNotCli
         AllomorphUse use;
         try
         {
-            use = new AllomorphUse(language, maxRoots);
+            use = new AllomorphUse(language, maxRoots, guessRoots);
         }
         catch (CompileException e)
         {
