@@ -78,6 +78,20 @@ public class GrammarIds
             ? list[index]
             : null;
 
+    /// <summary>
+    /// Every mapped morpheme with its active allomorph ids in loader order, sorted by morpheme id.
+    /// </summary>
+    public IEnumerable<KeyValuePair<string, IReadOnlyList<string>>> MappedMorphemes() =>
+        _allomorphIds
+            .OrderBy(p => p.Key, StringComparer.Ordinal)
+            .Select(p => new KeyValuePair<string, IReadOnlyList<string>>(p.Key, p.Value));
+
+    /// <summary>
+    /// Morphemes the loaded grammar cannot map to allomorph ids, with the reason, sorted by morpheme id.
+    /// </summary>
+    public IEnumerable<KeyValuePair<string, string>> UnmappedMorphemes() =>
+        _unmapped.OrderBy(p => p.Key, StringComparer.Ordinal);
+
     public int? AllomorphIndex(string morphemeId, string allomorphId)
     {
         if (morphemeId == null || !_allomorphIds.TryGetValue(morphemeId, out List<string> list))
