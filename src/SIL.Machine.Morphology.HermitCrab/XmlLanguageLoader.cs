@@ -554,7 +554,11 @@ namespace SIL.Machine.Morphology.HermitCrab
                 );
                 return null;
             }
-            var allomorph = new RootAllomorph(segments) { IsBound = (bool?)alloElem.Attribute("isBound") ?? false };
+            var allomorph = new RootAllomorph(segments)
+            {
+                IsBound = (bool?)alloElem.Attribute("isBound") ?? false,
+                XmlId = (string)alloElem.Attribute("id"),
+            };
 
             allomorph.Environments.AddRange(
                 LoadAllomorphEnvironments(
@@ -1229,7 +1233,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             CharacterDefinitionTable defaultTable
         )
         {
-            var allomorph = new AffixProcessAllomorph();
+            var allomorph = new AffixProcessAllomorph { XmlId = (string)msubruleElem.Attribute("id") };
 
             List<AllomorphEnvironment> requiredEnvs = LoadAllomorphEnvironments(
                 msubruleElem.Element("RequiredEnvironments"),
