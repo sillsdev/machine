@@ -10,7 +10,7 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
         private readonly Pattern<Word, ShapeNode> _analysisRhs;
         private readonly int _targetCount;
         private readonly Func<bool> _unapplyWithStar;
-        private readonly Lazy<int> _starsPerPlace;
+        private const int StarsPerPlace = 2;
 
         public NarrowAnalysisRewriteRuleSpec(
             MatcherSettings<ShapeNode> matcherSettings,
@@ -18,21 +18,19 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
             RewriteSubrule subrule,
             bool removeRedundantDeletionUnapplications
         )
-            : this(matcherSettings, lhs, subrule, removeRedundantDeletionUnapplications, null, null) { }
+            : this(matcherSettings, lhs, subrule, removeRedundantDeletionUnapplications, null) { }
 
         /// <summary>
         /// When <paramref name="unapplyWithStar"/> returns true for a one-segment deletion, each segment put back is
-        /// a star: it stands for any number of deleted copies at that place. A place gets at most
-        /// <paramref name="starsPerPlace"/> equal stars; a morphological rule matches each star at most once.
-        /// <paramref name="starsPerPlace"/> is called at most once, and only when a star is put back.
+        /// a star: it stands for any number of deleted copies at that place. A place gets at most two equal stars,
+        /// and a morphological rule matches each star at most once, so affixes can claim two copies at a place.
         /// </summary>
         public NarrowAnalysisRewriteRuleSpec(
             MatcherSettings<ShapeNode> matcherSettings,
             Pattern<Word, ShapeNode> lhs,
             RewriteSubrule subrule,
             bool removeRedundantDeletionUnapplications,
-            Func<bool> unapplyWithStar,
-            Func<int> starsPerPlace
+            Func<bool> unapplyWithStar
         )
             : base(
                 subrule.Rhs.IsEmpty,
@@ -43,7 +41,6 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
             _targetCount = subrule.Rhs.Children.Count;
             if (subrule.Rhs.IsEmpty && lhs.Children.Count == 1)
                 _unapplyWithStar = unapplyWithStar;
-            _starsPerPlace = new Lazy<int>(starsPerPlace ?? (() => 1));
 
             if (subrule.Rhs.IsEmpty)
             {
@@ -125,7 +122,7 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
                     targetPos++;
                     targetNode = GetTargetNode(targetMatch, targetPos);
                 }
-                else if (star && StarsAround(curNode, fs) >= _starsPerPlace.Value)
+                else if (star && StarsAround(curNode, fs) >= StarsPerPlace)
                 {
                     // Equal stars already stand for any number of copies, and for as many as affixes may claim here.
                     zipper = false;
