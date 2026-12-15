@@ -16,9 +16,15 @@ public static class WhyNotCli
         + "  or queries file or an unwritable output file.\n"
         + "       hc-whynot <grammar.xml> <word> --expect <morpheme[:allomorph],...>\n"
         + "  Prints one whynot.v1 object for a single word.\n"
-        + "       hc-whynot allomorph-use <grammar.xml> <words.txt> <output.json>\n"
-        + "  words.txt holds one word per line. Writes one allomorph-use.v1 object listing every allomorph by grammar\n"
-        + "  id with the number of words that parse through it or that it blocks; \"unused\" lists those with neither.";
+        + "       hc-whynot allomorph-use <grammar.xml> <words.txt> <output.json> [--max-roots N]\n"
+        + "  words.txt holds one word per line; a word listed twice counts twice. Writes one allomorph-use.v1 object\n"
+        + "  listing every allomorph by grammar id with parsed_words (words that parse through it), blocking_words\n"
+        + "  (no-parse words where it is the DisjunctiveAllomorph blocker; blockers are not looked for on words that\n"
+        + "  parse) and rejecting_words (no-parse words its Environments rejected). used = parsed or blocking.\n"
+        + "  \"unused\" lists allomorphs with no evidence at all, \"rejected_only\" those with only rejections.\n"
+        + "  --max-roots N sets the morpher's MaxStemCount (default 2, as in the conformance run settings); match\n"
+        + "  the fixture's setting or compounding allomorphs read as unused. Words that throw go in \"skipped\" and\n"
+        + "  the exit code is then 3; \"unused\" is not authoritative while any word is skipped.";
 
     public static int Run(string[] args)
     {
@@ -29,8 +35,15 @@ public static class WhyNotCli
         }
         if (args.Length == 4 && args[0] == "why-not")
             return Batch(args[1], args[2], args[3]);
-        if (args.Length == 4 && args[0] == "allomorph-use")
-            return AllomorphUseReport(args[1], args[2], args[3]);
+        if (args.Length >= 4 && args[0] == "allomorph-use")
+        {
+            if (args.Length == 4)
+                return AllomorphUseReport(args[1], args[2], args[3], 2);
+            if (args.Length == 6 && args[4] == "--max-roots" && int.TryParse(args[5], out int roots) && roots >= 1)
+                return AllomorphUseReport(args[1], args[2], args[3], roots);
+            Console.Error.WriteLine(Usage);
+            return 2;
+        }
         if (args.Length == 4 && args[2] == "--expect")
             return Single(args[0], args[1], args[3]);
         Console.Error.WriteLine(Usage);
@@ -117,7 +130,7 @@ public static class WhyNotCli
         return 0;
     }
 
-    private static int AllomorphUseReport(string grammar, string wordsPath, string outputPath)
+    private static int AllomorphUseReport(string grammar, string wordsPath, string outputPath, int maxRoots)
     {
         if (!TryLoad(grammar, out Language language, out GrammarIds ids))
             return 1;
@@ -134,7 +147,7 @@ public static class WhyNotCli
         AllomorphUse use;
         try
         {
-            use = new AllomorphUse(language, ids);
+            use = new AllomorphUse(language, ids, maxRoots);
         }
         catch (CompileException e)
         {
@@ -142,17 +155,7 @@ public static class WhyNotCli
             return 1;
         }
         foreach (string word in words)
-        {
-            try
-            {
-                use.AddWord(word);
-            }
-            catch (Exception e) when (e is not OutOfMemoryException)
-            {
-                // A word HermitCrab cannot process counts for nothing and never fails the report.
-                Console.Error.WriteLine($"skipped \"{word}\": {e.GetType().Name}: {e.Message}");
-            }
-        }
+            use.AddWord(word);
         try
         {
             File.WriteAllText(outputPath, use.ToJson() + "\n", new UTF8Encoding(false));
@@ -162,7 +165,7 @@ public static class WhyNotCli
             Console.Error.WriteLine($"cannot write output: {e.Message}");
             return 1;
         }
-        return 0;
+        return use.Skipped.Count == 0 ? 0 : 3;
     }
 
     private static string AnswerLine(WhyNotSession session, GrammarIds ids, string line)
