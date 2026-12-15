@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using SIL.Extensions;
 using SIL.Machine.Annotations;
@@ -28,12 +29,18 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
             VariableBindings varBindings
         )
         {
-            foreach (
-                Tuple<ShapeNode, PatternNode<Word, ShapeNode>> tuple in targetMatch
-                    .Input.Shape.GetNodes(range)
-                    .Where(node => !node.IsDeleted())
-                    .Zip(_rhs.Children)
-            )
+            ApplyRhs(targetMatch, GetVisibleNodes(targetMatch.Input, range), varBindings);
+        }
+
+        // A simultaneous rule passes the nodes visible when it collected the match, so a node that an overlapping
+        // match of the same rule deletes first still takes its RHS slot.
+        internal void ApplyRhs(
+            Match<Word, ShapeNode> targetMatch,
+            IEnumerable<ShapeNode> targetNodes,
+            VariableBindings varBindings
+        )
+        {
+            foreach (Tuple<ShapeNode, PatternNode<Word, ShapeNode>> tuple in targetNodes.Zip(_rhs.Children))
             {
                 var constraints = (Constraint<Word, ShapeNode>)tuple.Item2;
                 tuple.Item1.Annotation.FeatureStruct.PriorityUnion(constraints.FeatureStruct, varBindings);
@@ -42,6 +49,11 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
             }
 
             MarkSuccessfulApply(targetMatch.Input);
+        }
+
+        internal static IEnumerable<ShapeNode> GetVisibleNodes(Word input, Range<ShapeNode> range)
+        {
+            return input.Shape.GetNodes(range).Where(node => !node.IsDeleted());
         }
     }
 }

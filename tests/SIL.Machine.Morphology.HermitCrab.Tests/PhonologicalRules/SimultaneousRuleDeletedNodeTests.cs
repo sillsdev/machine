@@ -60,4 +60,17 @@ public class SimultaneousRuleDeletedNodeTests
             Is.EquivalentTo(new[] { "bb" })
         );
     }
+
+    // Matches pp(p) and p(pp) overlap: the first deletes both nodes, the second must still pair [+voice] with its
+    // first p and [+nasal] with its second, so ppp gives m, not b.
+    [Test]
+    public void Generate_OverlappingMatchDeletesSharedNode_RhsKeepsCollectedPairing()
+    {
+        Morpher morpher = LoadMorpher(out Language language, "OverlappingDeletionMatch.xml");
+        LexEntry entry = language.Strata.SelectMany(s => s.Entries).Single(e => e.Id == "Rplain");
+        Assert.That(
+            morpher.GenerateWords(entry, Array.Empty<Morpheme>(), new FeatureStruct()),
+            Is.EquivalentTo(new[] { "m" })
+        );
+    }
 }
