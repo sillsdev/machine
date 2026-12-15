@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using SIL.Machine.Annotations;
 using SIL.Machine.FeatureModel;
@@ -602,6 +603,25 @@ public class WhyNotTests
         Assert.That(unmapped.GetProperty("morpheme").GetString(), Is.EqualTo("PIT"));
         Assert.That(unmapped.GetProperty("reason").GetString(), Is.EqualTo("ambiguous_id"));
         Assert.That(Ids(report, "unused"), Does.Not.Contain("aPit"));
+    }
+
+    [Test]
+    public void AllomorphUse_EntriesWithoutAMorphemeIdAreListedAndFailTheRun()
+    {
+        string xml = Regex.Replace(File.ReadAllText(DisjunctiveGrammar), @"<MorphemeId>(WALK|PAK)</MorphemeId>", "");
+        string grammar = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"whynot-{Guid.NewGuid():N}.xml");
+        File.WriteAllText(grammar, xml);
+
+        JsonElement report = AllomorphUseReport(grammar, new[] { "pit", "pak" }, out int exit);
+
+        Assert.That(exit, Is.EqualTo(3));
+        JsonElement[] listed = report.GetProperty("no_morpheme_id").EnumerateArray().ToArray();
+        Assert.That(listed.Select(l => l.GetProperty("id").GetString()), Is.EqualTo(new[] { "eWalk", "ePak" }));
+        Assert.That(
+            listed[0].GetProperty("allomorphs").EnumerateArray().Select(a => a.GetString()),
+            Is.EqualTo(new[] { "aWok", "aWak" })
+        );
+        Assert.That(Ids(report, "unused"), Does.Not.Contain("aWok"));
     }
 
     [Test]
