@@ -494,6 +494,43 @@ public class WhyNotTests
     }
 
     [Test]
+    public void Cli_AllomorphUseListsTheAllomorphsNoWordReaches()
+    {
+        string dir = TestContext.CurrentContext.WorkDirectory;
+        string words = Path.Combine(dir, $"whynot-w-{Guid.NewGuid():N}.txt");
+        string output = Path.Combine(dir, $"whynot-u-{Guid.NewGuid():N}.json");
+        File.WriteAllLines(words, new[] { "ga", "", "taga", "tada" });
+
+        int exit = WhyNotCli.Run(new[] { "allomorph-use", AdhocGrammar, words, output });
+
+        Assert.That(exit, Is.EqualTo(0));
+        string text = File.ReadAllText(output);
+        JsonElement root = JsonDocument.Parse(text).RootElement;
+        Assert.That(root.GetProperty("schema").GetString(), Is.EqualTo("allomorph-use.v1"));
+        Assert.That(root.GetProperty("words").GetInt32(), Is.EqualTo(3));
+        string[] all = root.GetProperty("allomorphs")
+            .EnumerateArray()
+            .Select(a => a.GetProperty("allomorph").GetString()!)
+            .ToArray();
+        Assert.That(all, Is.EqualTo(new[] { "aBa", "aDa", "aGa", "subTa1a", "subTa1b", "subTa2a", "subTa2b" }));
+        // The a-copies need a left context that no word-initial prefix has; da and ba occur in no word.
+        string[] unused = root.GetProperty("unused")
+            .EnumerateArray()
+            .Select(a => a.GetProperty("allomorph").GetString()!)
+            .ToArray();
+        Assert.That(unused, Is.EqualTo(new[] { "aBa", "aDa", "subTa1a", "subTa2a" }));
+        JsonElement ga = root.GetProperty("allomorphs")
+            .EnumerateArray()
+            .First(a => a.GetProperty("allomorph").GetString() == "aGa");
+        Assert.That(ga.GetProperty("parsed_words").GetInt32(), Is.EqualTo(2));
+        Assert.That(ga.GetProperty("used").GetBoolean(), Is.True);
+
+        string second = Path.Combine(dir, $"whynot-u-{Guid.NewGuid():N}.json");
+        Assert.That(WhyNotCli.Run(new[] { "allomorph-use", AdhocGrammar, words, second }), Is.EqualTo(0));
+        Assert.That(File.ReadAllText(second), Is.EqualTo(text));
+    }
+
+    [Test]
     public void Cli_BadArgumentsAndMissingGrammarHaveDistinctExitCodes()
     {
         Assert.That(WhyNotCli.Run(new[] { "why-not" }), Is.EqualTo(2));
