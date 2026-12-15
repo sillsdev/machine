@@ -8,7 +8,8 @@ using System.Text.Json;
 namespace SIL.Machine.Morphology.HermitCrab.WhyNot;
 
 /// <summary>
-/// Counts, per allomorph (keyed by the id of its element in the grammar file; no MorphemeId is needed), how many words use it. A word uses the allomorphs of each of its successful parses.
+/// Counts, per allomorph, how many words use it. Allomorphs are keyed by the id of their element in the grammar
+/// file, so no MorphemeId is needed. A word uses the allomorphs of each of its successful parses.
 /// A word with no parse also uses the allomorph that a DisjunctiveAllomorph failure names as the blocker, because
 /// deleting that blocker lets the word parse. An allomorph whose Environments rejected a no-parse word is only
 /// recorded as rejecting: deleting it leaves the word unparsed, so it is weak evidence and does not count as
