@@ -15,7 +15,10 @@ public static class WhyNotCli
         + "  object is written per query. Exit 0 when the batch ran, 2 for bad arguments, 1 for an unreadable grammar\n"
         + "  or queries file or an unwritable output file.\n"
         + "       hc-whynot <grammar.xml> <word> --expect <morpheme[:allomorph],...>\n"
-        + "  Prints one whynot.v1 object for a single word.";
+        + "  Prints one whynot.v1 object for a single word.\n"
+        + "       hc-whynot allomorph-use <grammar.xml> <words.txt> <output.json>\n"
+        + "  words.txt holds one word per line. Writes one allomorph-use.v1 object listing every allomorph by grammar\n"
+        + "  id with the number of words that parse through it or that it blocks; \"unused\" lists those with neither.";
 
     public static int Run(string[] args)
     {
@@ -26,6 +29,8 @@ public static class WhyNotCli
         }
         if (args.Length == 4 && args[0] == "why-not")
             return Batch(args[1], args[2], args[3]);
+        if (args.Length == 4 && args[0] == "allomorph-use")
+            return AllomorphUseReport(args[1], args[2], args[3]);
         if (args.Length == 4 && args[2] == "--expect")
             return Single(args[0], args[1], args[3]);
         Console.Error.WriteLine(Usage);
@@ -103,6 +108,54 @@ public static class WhyNotCli
         try
         {
             File.WriteAllLines(outputPath, answers, new UTF8Encoding(false));
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"cannot write output: {e.Message}");
+            return 1;
+        }
+        return 0;
+    }
+
+    private static int AllomorphUseReport(string grammar, string wordsPath, string outputPath)
+    {
+        if (!TryLoad(grammar, out Language language, out GrammarIds ids))
+            return 1;
+        string[] words;
+        try
+        {
+            words = File.ReadAllLines(wordsPath).Select(l => l.Trim()).Where(l => l.Length > 0).ToArray();
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"cannot read words: {e.Message}");
+            return 1;
+        }
+        AllomorphUse use;
+        try
+        {
+            use = new AllomorphUse(language, ids);
+        }
+        catch (CompileException e)
+        {
+            Console.Error.WriteLine($"cannot compile grammar: {e.Message}");
+            return 1;
+        }
+        foreach (string word in words)
+        {
+            try
+            {
+                use.AddWord(word);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                // A word HermitCrab cannot process counts for nothing and never fails the report.
+                Console.Error.WriteLine($"skipped \"{word}\": {e.GetType().Name}: {e.Message}");
+            }
+        }
+        try
+        {
+            File.WriteAllText(outputPath, use.ToJson() + "\n", new UTF8Encoding(false));
         }
         catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
         {
