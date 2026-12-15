@@ -8,7 +8,7 @@ using System.Text.Json;
 namespace SIL.Machine.Morphology.HermitCrab.WhyNot;
 
 /// <summary>
-/// Counts, per allomorph, how many words use it. A word uses the allomorphs of each of its successful parses.
+/// Counts, per allomorph (keyed by the id of its element in the grammar file; no MorphemeId is needed), how many words use it. A word uses the allomorphs of each of its successful parses.
 /// A word with no parse also uses the allomorph that a DisjunctiveAllomorph failure names as the blocker, because
 /// deleting that blocker lets the word parse. An allomorph whose Environments rejected a no-parse word is only
 /// recorded as rejecting: deleting it leaves the word unparsed, so it is weak evidence and does not count as
@@ -21,17 +21,27 @@ public class AllomorphUse
 
     private readonly CapturingTraceManager _trace = new CapturingTraceManager();
     private readonly Morpher _morpher;
-    private readonly GrammarIds _ids;
-    private readonly Dictionary<(string Morpheme, string Allomorph), int> _parsed = new();
-    private readonly Dictionary<(string Morpheme, string Allomorph), int> _blocked = new();
-    private readonly Dictionary<(string Morpheme, string Allomorph), int> _rejected = new();
+    private readonly List<Allomorph> _all;
+    private readonly Dictionary<string, int> _parsed = new();
+    private readonly Dictionary<string, int> _blocked = new();
+    private readonly Dictionary<string, int> _rejected = new();
     private readonly List<(string Word, string Error)> _skipped = new();
     private int _words;
 
-    public AllomorphUse(Language language, GrammarIds ids, int maxStemCount = 2)
+    public AllomorphUse(Language language, int maxStemCount = 2)
     {
         _morpher = new Morpher(_trace, language, 1) { MaxStemCount = maxStemCount };
-        _ids = ids;
+        var morphemes = new List<Morpheme>();
+        foreach (Stratum stratum in language.Strata)
+        {
+            morphemes.AddRange(stratum.Entries);
+            morphemes.AddRange(stratum.MorphologicalRules.OfType<Morpheme>());
+            morphemes.AddRange(stratum.AffixTemplates.SelectMany(t => t.Slots).SelectMany(s => s.Rules));
+        }
+        _all = morphemes
+            .Distinct()
+            .SelectMany(m => Enumerable.Range(0, m.AllomorphCount).Select(m.GetAllomorph))
+            .ToList();
     }
 
     /// <summary>
@@ -41,10 +51,9 @@ public class AllomorphUse
     public IReadOnlyList<(string Word, string Error)> Skipped => _skipped;
 
     /// <summary>
-    /// True when "unused" can be trusted: no word was skipped and every entry or rule with allomorphs has a
-    /// MorphemeId, so none of the allomorphs went unlisted.
+    /// True when "unused" can be trusted: no word was skipped and every allomorph has a grammar-file id.
     /// </summary>
-    public bool Complete => _skipped.Count == 0 && _ids.NoMorphemeId.Count == 0;
+    public bool Complete => _skipped.Count == 0 && _all.All(a => a.XmlId != null);
 
     public void AddWord(string word)
     {
@@ -60,9 +69,9 @@ public class AllomorphUse
             _skipped.Add((word, e.GetType().Name + ": " + e.Message));
             return;
         }
-        var parsedHere = new HashSet<(string, string)>();
-        var blockedHere = new HashSet<(string, string)>();
-        var rejectedHere = new HashSet<(string, string)>();
+        var parsedHere = new HashSet<string>();
+        var blockedHere = new HashSet<string>();
+        var rejectedHere = new HashSet<string>();
         if (parses.Count > 0)
         {
             foreach (Allomorph a in parses.SelectMany(w => w.AllomorphsInMorphOrder))
@@ -78,23 +87,20 @@ public class AllomorphUse
                     rejectedHere.Add(Key(failed.Allomorph));
             }
         }
-        foreach ((string, string) key in parsedHere)
+        foreach (string key in parsedHere)
             _parsed[key] = _parsed.GetValueOrDefault(key) + 1;
-        foreach ((string, string) key in blockedHere)
+        foreach (string key in blockedHere)
             _blocked[key] = _blocked.GetValueOrDefault(key) + 1;
-        foreach ((string, string) key in rejectedHere)
+        foreach (string key in rejectedHere)
             _rejected[key] = _rejected.GetValueOrDefault(key) + 1;
     }
 
-    private (string, string) Key(Allomorph a)
-    {
-        string morpheme = MorphemeIds.Of(a.Morpheme);
-        return (morpheme, _ids.AllomorphId(morpheme, a.Index));
-    }
+    // The grammar-file id of the allomorph; null when it was not loaded from XML.
+    private static string Key(Allomorph a) => a.XmlId;
 
     /// <summary>
     /// The allomorph-use.v1 document: every mapped allomorph in grammar-id order with its counts, the unused and
-    /// rejected-only lists, skipped words, entries without a MorphemeId, then the morphemes that could not be mapped.
+    /// rejected-only lists, skipped words, then the allomorphs that have no grammar-file id.
     /// Output depends only on the grammar and the word list.
     /// </summary>
     public string ToJson(bool indented = true)
@@ -106,46 +112,29 @@ public class AllomorphUse
             w.WriteString("schema", SchemaName);
             w.WriteNumber("words", _words);
             w.WriteStartArray("allomorphs");
-            var unused = new List<(string, string)>();
-            var rejectedOnly = new List<(string, string)>();
-            foreach (KeyValuePair<string, IReadOnlyList<string>> morpheme in _ids.MappedMorphemes())
+            var unused = new List<Allomorph>();
+            var rejectedOnly = new List<Allomorph>();
+            var unmapped = new List<Allomorph>();
+            foreach (Allomorph a in _all.Where(a => a.XmlId != null).OrderBy(a => a.XmlId, StringComparer.Ordinal))
             {
-                foreach (string allomorph in morpheme.Value.OrderBy(a => a, StringComparer.Ordinal))
-                {
-                    int parsed = _parsed.GetValueOrDefault((morpheme.Key, allomorph));
-                    int blocked = _blocked.GetValueOrDefault((morpheme.Key, allomorph));
-                    int rejected = _rejected.GetValueOrDefault((morpheme.Key, allomorph));
-                    w.WriteStartObject();
-                    w.WriteString("morpheme", morpheme.Key);
-                    w.WriteString("allomorph", allomorph);
-                    w.WriteNumber("parsed_words", parsed);
-                    w.WriteNumber("blocking_words", blocked);
-                    w.WriteNumber("rejecting_words", rejected);
-                    w.WriteBoolean("used", parsed + blocked > 0);
-                    w.WriteEndObject();
-                    if (parsed + blocked == 0)
-                        (rejected > 0 ? rejectedOnly : unused).Add((morpheme.Key, allomorph));
-                }
-            }
-            w.WriteEndArray();
-            w.WriteStartArray("unused");
-            foreach ((string morpheme, string allomorph) in unused)
-            {
+                int parsed = _parsed.GetValueOrDefault(a.XmlId);
+                int blocked = _blocked.GetValueOrDefault(a.XmlId);
+                int rejected = _rejected.GetValueOrDefault(a.XmlId);
                 w.WriteStartObject();
-                w.WriteString("morpheme", morpheme);
-                w.WriteString("allomorph", allomorph);
+                w.WriteString("allomorph", a.XmlId);
+                WriteMorpheme(w, a);
+                w.WriteNumber("parsed_words", parsed);
+                w.WriteNumber("blocking_words", blocked);
+                w.WriteNumber("rejecting_words", rejected);
+                w.WriteBoolean("used", parsed + blocked > 0);
                 w.WriteEndObject();
+                if (parsed + blocked == 0)
+                    (rejected > 0 ? rejectedOnly : unused).Add(a);
             }
+            unmapped.AddRange(_all.Where(a => a.XmlId == null));
             w.WriteEndArray();
-            w.WriteStartArray("rejected_only");
-            foreach ((string morpheme, string allomorph) in rejectedOnly)
-            {
-                w.WriteStartObject();
-                w.WriteString("morpheme", morpheme);
-                w.WriteString("allomorph", allomorph);
-                w.WriteEndObject();
-            }
-            w.WriteEndArray();
+            WriteList(w, "unused", unused);
+            WriteList(w, "rejected_only", rejectedOnly);
             w.WriteStartArray("skipped");
             foreach ((string word, string error) in _skipped)
             {
@@ -155,30 +144,37 @@ public class AllomorphUse
                 w.WriteEndObject();
             }
             w.WriteEndArray();
-            w.WriteStartArray("no_morpheme_id");
-            foreach ((string element, string id, IReadOnlyList<string> allomorphs) in _ids.NoMorphemeId)
-            {
-                w.WriteStartObject();
-                w.WriteString("element", element);
-                w.WriteString("id", id);
-                w.WriteStartArray("allomorphs");
-                foreach (string allomorph in allomorphs)
-                    w.WriteStringValue(allomorph);
-                w.WriteEndArray();
-                w.WriteEndObject();
-            }
-            w.WriteEndArray();
             w.WriteStartArray("unmapped");
-            foreach (KeyValuePair<string, string> morpheme in _ids.UnmappedMorphemes())
+            foreach (Allomorph a in unmapped)
             {
                 w.WriteStartObject();
-                w.WriteString("morpheme", morpheme.Key);
-                w.WriteString("reason", morpheme.Value);
+                WriteMorpheme(w, a);
+                w.WriteNumber("index", a.Index);
                 w.WriteEndObject();
             }
             w.WriteEndArray();
             w.WriteEndObject();
         }
         return new UTF8Encoding(false).GetString(stream.ToArray());
+    }
+
+    // MorphemeId is optional in a grammar; the morpheme is named only when it has one.
+    private static void WriteMorpheme(Utf8JsonWriter w, Allomorph a)
+    {
+        if (a.Morpheme.Id != null)
+            w.WriteString("morpheme", a.Morpheme.Id);
+    }
+
+    private static void WriteList(Utf8JsonWriter w, string name, List<Allomorph> list)
+    {
+        w.WriteStartArray(name);
+        foreach (Allomorph a in list)
+        {
+            w.WriteStartObject();
+            w.WriteString("allomorph", a.XmlId);
+            WriteMorpheme(w, a);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
     }
 }
