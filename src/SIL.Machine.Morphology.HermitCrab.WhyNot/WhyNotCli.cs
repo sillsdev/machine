@@ -24,8 +24,9 @@ public static class WhyNotCli
         + "  \"unused\" lists allomorphs with no evidence at all, \"rejected_only\" those with only rejections.\n"
         + "  --max-roots N sets the morpher's MaxStemCount (default 2, as in the conformance run settings); match\n"
         + "  the fixture's setting or compounding allomorphs read as unused. Words that throw go in \"skipped\" and\n"
-        + "  the exit code is then 3. Entries or rules with allomorphs but no MorphemeId cannot be mapped; they go in\n"
-        + "  \"no_morpheme_id\" and the exit code is 3 too. \"unused\" is not authoritative while either is non-empty.";
+        + "  the exit code is then 3. Allomorphs are keyed by the id of their element in the grammar file, so no\n"
+        + "  MorphemeId is needed (\"morpheme\" is printed when present). An allomorph with no such id goes in\n"
+        + "  \"unmapped\" and the exit code is 3 too. \"unused\" is not authoritative while either is non-empty.";
 
     public static int Run(string[] args)
     {
@@ -133,7 +134,7 @@ public static class WhyNotCli
 
     private static int AllomorphUseReport(string grammar, string wordsPath, string outputPath, int maxRoots)
     {
-        if (!TryLoad(grammar, out Language language, out GrammarIds ids))
+        if (!TryLoad(grammar, out Language language, out GrammarIds _))
             return 1;
         string[] words;
         try
@@ -148,7 +149,7 @@ public static class WhyNotCli
         AllomorphUse use;
         try
         {
-            use = new AllomorphUse(language, ids, maxRoots);
+            use = new AllomorphUse(language, maxRoots);
         }
         catch (CompileException e)
         {

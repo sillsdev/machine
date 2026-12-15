@@ -589,39 +589,47 @@ public class WhyNotTests
         Assert.That(Ids(report, "unused"), Does.Contain("aPit"));
     }
 
-    [Test]
-    public void AllomorphUse_AMorphemeIdUsedTwiceIsListedAsUnmapped()
+    private static string WithoutMorphemeIds()
     {
-        string xml = File.ReadAllText(DisjunctiveGrammar)
-            .Replace("<MorphemeId>GRAY</MorphemeId>", "<MorphemeId>PIT</MorphemeId>");
+        string xml = Regex.Replace(File.ReadAllText(DisjunctiveGrammar), @"\s*<MorphemeId>\w+</MorphemeId>", "");
         string grammar = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"whynot-{Guid.NewGuid():N}.xml");
         File.WriteAllText(grammar, xml);
-
-        JsonElement report = AllomorphUseReport(grammar, new[] { "pit" }, out _);
-
-        JsonElement unmapped = report.GetProperty("unmapped").EnumerateArray().Single();
-        Assert.That(unmapped.GetProperty("morpheme").GetString(), Is.EqualTo("PIT"));
-        Assert.That(unmapped.GetProperty("reason").GetString(), Is.EqualTo("ambiguous_id"));
-        Assert.That(Ids(report, "unused"), Does.Not.Contain("aPit"));
+        return grammar;
     }
 
     [Test]
-    public void AllomorphUse_EntriesWithoutAMorphemeIdAreListedAndFailTheRun()
+    public void AllomorphUse_NeedsNoMorphemeId()
     {
-        string xml = Regex.Replace(File.ReadAllText(DisjunctiveGrammar), @"<MorphemeId>(WALK|PAK)</MorphemeId>", "");
-        string grammar = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"whynot-{Guid.NewGuid():N}.xml");
-        File.WriteAllText(grammar, xml);
+        string grammar = WithoutMorphemeIds();
 
-        JsonElement report = AllomorphUseReport(grammar, new[] { "pit", "pak" }, out int exit);
+        JsonElement report = AllomorphUseReport(grammar, new[] { "wakta", "pit", "grey" }, out int exit);
 
-        Assert.That(exit, Is.EqualTo(3));
-        JsonElement[] listed = report.GetProperty("no_morpheme_id").EnumerateArray().ToArray();
-        Assert.That(listed.Select(l => l.GetProperty("id").GetString()), Is.EqualTo(new[] { "eWalk", "ePak" }));
+        Assert.That(exit, Is.EqualTo(0));
+        Assert.That(report.GetProperty("unmapped").GetArrayLength(), Is.EqualTo(0));
         Assert.That(
-            listed[0].GetProperty("allomorphs").EnumerateArray().Select(a => a.GetString()),
-            Is.EqualTo(new[] { "aWok", "aWak" })
+            report.GetProperty("allomorphs").EnumerateArray().Any(a => a.TryGetProperty("morpheme", out _)),
+            Is.False
         );
+        JsonElement wok = Entry(report, "aWok");
+        Assert.That(wok.GetProperty("blocking_words").GetInt32(), Is.EqualTo(1));
+        Assert.That(wok.GetProperty("used").GetBoolean(), Is.True);
+        Assert.That(Entry(report, "aPit").GetProperty("parsed_words").GetInt32(), Is.EqualTo(1));
+        Assert.That(Entry(report, "aGrey").GetProperty("used").GetBoolean(), Is.True);
+        Assert.That(Ids(report, "unused"), Does.Contain("aPak"));
+        Assert.That(Ids(report, "unused"), Does.Not.Contain("aPit"));
         Assert.That(Ids(report, "unused"), Does.Not.Contain("aWok"));
+
+        JsonElement rejected = AllomorphUseReport(grammar, new[] { "wok" }, out _);
+        Assert.That(Ids(rejected, "rejected_only"), Is.EqualTo(new[] { "aWok" }));
+        Assert.That(Entry(rejected, "aWok").GetProperty("used").GetBoolean(), Is.False);
+    }
+
+    [Test]
+    public void AllomorphUse_NamesTheMorphemeWhenItHasAnId()
+    {
+        JsonElement report = AllomorphUseReport(DisjunctiveGrammar, new[] { "pit" }, out _);
+
+        Assert.That(Entry(report, "aPit").GetProperty("morpheme").GetString(), Is.EqualTo("PIT"));
     }
 
     [Test]

@@ -20,37 +20,12 @@ public class GrammarIds
     private readonly Dictionary<string, string> _unmapped = new Dictionary<string, string>(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _stemNameIds = new Dictionary<string, string>(StringComparer.Ordinal);
 
-    private readonly List<(string Element, string Id, IReadOnlyList<string> Allomorphs)> _noMorphemeId = new();
-
     public static GrammarIds Empty { get; } = new GrammarIds();
 
     public static GrammarIds Load(string grammarPath, Language language)
     {
         var ids = new GrammarIds();
         XDocument doc = XDocument.Load(grammarPath);
-
-        foreach (
-            XElement noId in doc.Descendants()
-                .Where(e =>
-                    e.Element("MorphemeId") == null
-                    && IsLive(e)
-                    && (e.Element("Allomorphs") != null || e.Element("MorphologicalSubrules") != null)
-                )
-        )
-        {
-            ids._noMorphemeId.Add(
-                (
-                    noId.Name.LocalName,
-                    (string)noId.Attribute("id"),
-                    noId.Elements("Allomorphs")
-                        .Elements("Allomorph")
-                        .Concat(noId.Elements("MorphologicalSubrules").Elements("MorphologicalSubrule"))
-                        .Where(IsActive)
-                        .Select(e => (string)e.Attribute("id"))
-                        .ToList()
-                )
-            );
-        }
 
         Dictionary<string, int> loaded = LoadedAllomorphCounts(language);
         var ambiguous = new HashSet<string>(StringComparer.Ordinal);
@@ -102,26 +77,6 @@ public class GrammarIds
         && index < list.Count
             ? list[index]
             : null;
-
-    /// <summary>
-    /// Every mapped morpheme with its active allomorph ids in loader order, sorted by morpheme id.
-    /// </summary>
-    public IEnumerable<KeyValuePair<string, IReadOnlyList<string>>> MappedMorphemes() =>
-        _allomorphIds
-            .OrderBy(p => p.Key, StringComparer.Ordinal)
-            .Select(p => new KeyValuePair<string, IReadOnlyList<string>>(p.Key, p.Value));
-
-    /// <summary>
-    /// Morphemes the loaded grammar cannot map to allomorph ids, with the reason, sorted by morpheme id.
-    /// </summary>
-    public IEnumerable<KeyValuePair<string, string>> UnmappedMorphemes() =>
-        _unmapped.OrderBy(p => p.Key, StringComparer.Ordinal);
-
-    /// <summary>
-    /// Live entries and rules that have allomorphs but no MorphemeId element, so none of their allomorphs can be
-    /// mapped. Each is the element name, its id attribute and its active allomorph ids, in file order.
-    /// </summary>
-    public IReadOnlyList<(string Element, string Id, IReadOnlyList<string> Allomorphs)> NoMorphemeId => _noMorphemeId;
 
     public int? AllomorphIndex(string morphemeId, string allomorphId)
     {
