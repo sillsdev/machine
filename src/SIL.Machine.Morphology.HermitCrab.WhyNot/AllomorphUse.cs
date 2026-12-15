@@ -88,7 +88,8 @@ public class AllomorphUse
 
     /// <summary>
     /// The allomorph-use.v1 document: every mapped allomorph in grammar-id order with its counts, the unused and
-    /// rejected-only lists, skipped words, then the morphemes that could not be mapped. Output depends only on the grammar and the word list.
+    /// rejected-only lists, skipped words, then the morphemes that could not be mapped.
+    /// Output depends only on the grammar and the word list.
     /// </summary>
     public string ToJson(bool indented = true)
     {
