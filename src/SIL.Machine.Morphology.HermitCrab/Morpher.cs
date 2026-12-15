@@ -608,7 +608,8 @@ namespace SIL.Machine.Morphology.HermitCrab
                     if (_traceManager.IsTracing)
                         _traceManager.SynthesizeWord(_lang, newWord);
                     newWord.Freeze();
-                    if (!newWord.CheckAnalysisCoOccurrenceRules(this))
+                    // a trace must show co-occurrence failures on the synthesized word, which names every morph
+                    if (!_traceManager.IsTracing && !newWord.CheckAnalysisCoOccurrenceRules(this))
                         continue;
                     yield return newWord;
                 }

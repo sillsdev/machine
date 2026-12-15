@@ -40,7 +40,13 @@ public class WhyNotTests
             return entry;
         }
 
-        public AffixProcessRule AddSuffix(string id, string text)
+        public AffixProcessRule AddSuffix(string id, string text) =>
+            AddAffix(id, new CopyFromInput("1"), new InsertSegments(Table, "+" + text));
+
+        public AffixProcessRule AddPrefix(string id, string text) =>
+            AddAffix(id, new InsertSegments(Table, text + "+"), new CopyFromInput("1"));
+
+        private AffixProcessRule AddAffix(string id, params MorphologicalOutputAction[] rhs)
         {
             var any = FeatureStruct.New().Symbol(HCFeatureSystem.Segment).Value;
             var rule = new AffixProcessRule
@@ -50,13 +56,13 @@ public class WhyNotTests
                 Gloss = id,
                 RequiredSyntacticFeatureStruct = Verb(),
             };
-            rule.Allomorphs.Add(
-                new AffixProcessAllomorph
-                {
-                    Lhs = { Pattern<Word, ShapeNode>.New("1").Annotation(any).OneOrMore.Value },
-                    Rhs = { new CopyFromInput("1"), new InsertSegments(Table, "+" + text) },
-                }
-            );
+            var allomorph = new AffixProcessAllomorph
+            {
+                Lhs = { Pattern<Word, ShapeNode>.New("1").Annotation(any).OneOrMore.Value },
+            };
+            foreach (MorphologicalOutputAction action in rhs)
+                allomorph.Rhs.Add(action);
+            rule.Allomorphs.Add(allomorph);
             Stratum.MorphologicalRules.Add(rule);
             return rule;
         }
@@ -137,6 +143,67 @@ public class WhyNotTests
         Assert.That(failure.Provenance, Is.EqualTo("hc_reported"));
         Assert.That(failure.Morphs.Select(m => m.MorphemeId), Is.EqualTo(new[] { "kat", "PL" }));
         Assert.That(failure.Position, Is.EqualTo(0));
+    }
+
+    private static MorphemeCoOccurrenceRule Excludes(Morpheme other) =>
+        new MorphemeCoOccurrenceRule(ConstraintType.Exclude, new[] { other }, MorphCoOccurrenceAdjacency.Anywhere);
+
+    private static void AssertProhibitionRejects(WhyNotResult result, params string[] morphs)
+    {
+        Assert.That(result.Outcome, Is.EqualTo(WhyNotOutcome.Rejected));
+        Failure failure = result.Results[0].Failure;
+        Assert.That(failure.HcReason, Is.EqualTo("MorphemeCoOccurrenceRules"));
+        Assert.That(failure.Morphs.Select(m => m.MorphemeId), Is.EqualTo(morphs));
+    }
+
+    [Test]
+    public void MorphemeCoOccurrence_RootExcludingTheOuterOfTwoSuffixesIsRejected()
+    {
+        LanguageFixture g = NewLanguageFixture();
+        LexEntry kat = g.AddEntry("kat", g.Verb(), "kat");
+        g.AddSuffix("DIM", "a");
+        kat.MorphemeCoOccurrenceRules.Add(Excludes(g.AddSuffix("PL", "s")));
+
+        WhyNotResult result = Why(
+            g,
+            "katas",
+            new ExpectedMorph("kat", null),
+            new ExpectedMorph("DIM", null),
+            new ExpectedMorph("PL", null)
+        );
+
+        AssertProhibitionRejects(result, "kat", "PL");
+    }
+
+    [Test]
+    public void MorphemeCoOccurrence_RootExcludingAPrefixIsRejected()
+    {
+        LanguageFixture g = NewLanguageFixture();
+        LexEntry kat = g.AddEntry("kat", g.Verb(), "kat");
+        kat.MorphemeCoOccurrenceRules.Add(Excludes(g.AddPrefix("PFX", "s")));
+
+        WhyNotResult result = Why(g, "skat", new ExpectedMorph("PFX", null), new ExpectedMorph("kat", null));
+
+        AssertProhibitionRejects(result, "kat", "PFX");
+    }
+
+    [Test]
+    public void MorphemeCoOccurrence_SuffixExcludingAnotherSuffixIsRejected()
+    {
+        LanguageFixture g = NewLanguageFixture();
+        g.AddEntry("kat", g.Verb(), "kat");
+        AffixProcessRule diminutive = g.AddSuffix("DIM", "a");
+        g.AddSuffix("PL", "s").MorphemeCoOccurrenceRules.Add(Excludes(diminutive));
+
+        WhyNotResult result = Why(
+            g,
+            "katas",
+            new ExpectedMorph("kat", null),
+            new ExpectedMorph("DIM", null),
+            new ExpectedMorph("PL", null)
+        );
+
+        AssertProhibitionRejects(result, "PL", "DIM");
     }
 
     [Test]

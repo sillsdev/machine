@@ -57,18 +57,9 @@ public class CapturingTraceManager : ITraceManager
 
     public static IReadOnlyList<MorphRef> MorphsOf(Word word)
     {
-        IList<MorphRef> morphs = word
+        return word
             .AllomorphsInMorphOrder.Select(a => new MorphRef(MorphemeIds.Of(a.Morpheme), a.Index, a.Morpheme.Gloss))
-            .ToList();
-
-        foreach (Allomorph a in word.UnappliedAllomorphs)
-        {
-            if (a != null)
-            {
-                morphs.Add(new MorphRef(MorphemeIds.Of(a.Morpheme), a.Index, a.Morpheme.Gloss));
-            }
-        }
-        return morphs.AsReadOnly();
+            .ToArray();
     }
 
     public void Failed(Language lang, Word word, FailureReason reason, Allomorph allomorph, object failureObj)
