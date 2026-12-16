@@ -1,6 +1,5 @@
 using System.Text.Json;
 using NUnit.Framework;
-using SIL.Scripture;
 
 namespace SIL.Machine.Corpora;
 
@@ -107,15 +106,7 @@ public class UsfmPositionsTests
     public void ParserText_PointsAtItsSource(string usfm)
     {
         var handler = new RecordingHandler(usfm);
-        try
-        {
-            UsfmParser.Parse(usfm, handler, Stylesheet, preserveWhitespace: true);
-        }
-        catch (VerseRefException)
-        {
-            // The parser throws on a verse marker with no number; that is a separate defect
-            Assert.Ignore("verse marker without a number");
-        }
+        UsfmParser.Parse(usfm, handler, Stylesheet, preserveWhitespace: true);
         Assert.That(handler.Problems, Is.Empty);
     }
 
@@ -123,32 +114,17 @@ public class UsfmPositionsTests
     public void Parser_CutAtAMarker_GivesTheSameTextAndPositions(string usfm)
     {
         var whole = new RecordingHandler(usfm);
-        try
-        {
-            UsfmParser.Parse(usfm, whole, Stylesheet, preserveWhitespace: true);
-        }
-        catch (VerseRefException)
-        {
-            Assert.Ignore("verse marker without a number");
-        }
+        UsfmParser.Parse(usfm, whole, Stylesheet, preserveWhitespace: true);
         foreach (int cut in whole.Cuts)
         {
-            try
-            {
-                var before = new RecordingHandler(usfm.Substring(0, cut));
-                UsfmParser.Parse(usfm.Substring(0, cut), before, Stylesheet, preserveWhitespace: true);
-                // The caller adds the offset of the cut to what the parser reports for the part it was given
-                string part = usfm.Substring(cut);
-                var after = new RecordingHandler(part);
-                UsfmParser.Parse(part, after, Stylesheet, preserveWhitespace: true);
-                var joined = before.Pieces.Concat(after.Pieces.Select(p => (p.Item1, p.Item2 + cut, p.Item3 + cut)));
-                Assert.That(joined, Is.EqualTo(whole.Pieces), $"cut at {cut}");
-            }
-            catch (VerseRefException)
-            {
-                // The part starts with a verse marker with no number; that is a separate defect
-                Assert.Ignore("verse marker without a number");
-            }
+            var before = new RecordingHandler(usfm.Substring(0, cut));
+            UsfmParser.Parse(usfm.Substring(0, cut), before, Stylesheet, preserveWhitespace: true);
+            // The caller adds the offset of the cut to what the parser reports for the part it was given
+            string part = usfm.Substring(cut);
+            var after = new RecordingHandler(part);
+            UsfmParser.Parse(part, after, Stylesheet, preserveWhitespace: true);
+            var joined = before.Pieces.Concat(after.Pieces.Select(p => (p.Item1, p.Item2 + cut, p.Item3 + cut)));
+            Assert.That(joined, Is.EqualTo(whole.Pieces), $"cut at {cut}");
         }
     }
 
