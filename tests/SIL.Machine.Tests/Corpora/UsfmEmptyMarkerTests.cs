@@ -10,7 +10,11 @@ public class UsfmEmptyMarkerTests
     [TestCase("\\p \\| x")]
     [TestCase("\\\\")]
     [TestCase("\\ ")]
-    public void Tokenize_EmptyMarker_DoesNotThrow(string usfm)
+    [TestCase(" \\*")]
+    [TestCase("\t\\*")]
+    [TestCase("\n|\\*")]
+    [TestCase("\\|\\\\fig*")]
+    public void Tokenize_HalfTypedMarker_DoesNotThrow(string usfm)
     {
         Assert.DoesNotThrow(() => new UsfmTokenizer().Tokenize(usfm));
         Assert.DoesNotThrow(() => new UsfmTokenizer().Tokenize(usfm, preserveWhitespace: true));
