@@ -1,4 +1,4 @@
-# Version=3.0.5
+# Version=3.1.1
 # ********************************************************************
 # * usfm_sb.sty is the default stylesheet for Paratext (>=7.3)       *
 # *   combined study Bible projects using USFM markup.               *
@@ -3604,3 +3604,78 @@
 \TextProperties paragraph publishable vernacular
 \StyleType Character
 \FontSize 12
+
+# Additions for USFM 3.1.1, written from the published marker documentation.
+# A project may override any of them in its own usfm.sty or custom.sty.
+
+\Marker efe
+\Endmarker efe*
+\Name Study endnote
+\StyleType Note
+\TextType NoteText
+\TextProperties publishable vernacular note
+
+\Marker efm
+\Endmarker efm*
+\Name Study footnote reference mark
+\StyleType Character
+\TextType Other
+\TextProperties paragraph publishable vernacular
+
+\Marker ipc
+\Name Introduction paragraph, centered
+\StyleType Paragraph
+\TextType Other
+\TextProperties paragraph publishable vernacular
+
+\Marker mi1
+\Name Indented continuation paragraph, level 1
+\StyleType Paragraph
+\TextType VerseText
+\TextProperties paragraph publishable vernacular
+
+\Marker mi2
+\Name Indented continuation paragraph, level 2
+\StyleType Paragraph
+\TextType VerseText
+\TextProperties paragraph publishable vernacular
+
+\Marker mi3
+\Name Indented continuation paragraph, level 3
+\StyleType Paragraph
+\TextType VerseText
+\TextProperties paragraph publishable vernacular
+
+\Marker mi4
+\Name Indented continuation paragraph, level 4
+\StyleType Paragraph
+\TextType VerseText
+\TextProperties paragraph publishable vernacular
+
+\Marker th9
+\Name Column heading 9
+\StyleType Character
+\TextType VerseText
+\TextProperties publishable vernacular
+
+\Marker th10
+\Name Column heading 10
+\StyleType Character
+\TextType VerseText
+\TextProperties publishable vernacular
+
+\Marker th11
+\Name Column heading 11
+\StyleType Character
+\TextType VerseText
+\TextProperties publishable vernacular
+
+\Marker th12
+\Name Column heading 12
+\StyleType Character
+\TextType VerseText
+\TextProperties publishable vernacular
+
+#!\Marker ts
+#!\Name Translator section break
+#!\StyleType Milestone
