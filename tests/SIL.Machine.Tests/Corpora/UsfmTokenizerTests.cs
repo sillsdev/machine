@@ -37,6 +37,24 @@ public class UsfmTokenizerTests
         Assert.That(tokens[41].ColumnNumber, Is.EqualTo(52));
     }
 
+    [TestCase("\\p a \\ts-s\\f + \\ft note\\f* b")]
+    [TestCase("\\p a \\ts-s\\v 2 b")]
+    public void Tokenize_UnclosedMilestone_KeepsTheNextMarker(string usfm)
+    {
+        IReadOnlyList<UsfmToken> tokens = new UsfmTokenizer().Tokenize(usfm);
+
+        // The unfinished milestone is text up to the next marker, and that marker is still a marker
+        Assert.That(
+            tokens.Any(t => t.Type == UsfmTokenType.Text && t.Text != null && t.Text.TrimEnd() == "\\ts-s"),
+            Is.True
+        );
+        Assert.That(tokens.Any(t => t.Type == UsfmTokenType.Note || t.Type == UsfmTokenType.Verse), Is.True);
+        Assert.That(
+            tokens.Where(t => t.Text != null).Any(t => t.Text!.Contains("\\f") || t.Text.Contains("\\v")),
+            Is.False
+        );
+    }
+
     [Test]
     public void Detokenize()
     {
