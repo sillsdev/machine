@@ -51,6 +51,9 @@ namespace SIL.Machine.Corpora
                 if (nextMarkerIndex == -1)
                     nextMarkerIndex = usfm.Length;
 
+                int tokenStart = index;
+                int tokenCountBefore = tokens.Count;
+
                 for (int i = previousIndex; i < index; i++)
                 {
                     if (usfm[i] == '\n')
@@ -71,6 +74,7 @@ namespace SIL.Machine.Corpora
                     if (!preserveWhitespace)
                         text = RegularizeSpaces(text);
 
+                    string textBeforeAttributes = text;
                     UsfmToken attributeToken = HandleAttributes(
                         usfm,
                         preserveWhitespace,
@@ -80,6 +84,10 @@ namespace SIL.Machine.Corpora
                         lineNum,
                         colNum
                     );
+                    // HandleAttributes replaces the text only when it takes the attributes that follow a '|'
+                    int textEnd = ReferenceEquals(text, textBeforeAttributes)
+                        ? nextMarkerIndex
+                        : usfm.IndexOf('|', index, nextMarkerIndex - index);
 
                     if (text.Length > 0)
                     {
@@ -88,12 +96,18 @@ namespace SIL.Machine.Corpora
                             {
                                 LineNumber = lineNum,
                                 ColumnNumber = colNum,
+                                Offset = index,
+                                EndOffset = textEnd,
                             }
                         );
                     }
 
                     if (attributeToken != null)
+                    {
+                        attributeToken.Offset = textEnd;
+                        attributeToken.EndOffset = nextMarkerIndex;
                         tokens.Add(attributeToken);
+                    }
 
                     index = nextMarkerIndex;
                     continue;
@@ -146,6 +160,8 @@ namespace SIL.Machine.Corpora
                         // if the last item is an empty text token, remove it so we don't get extra space.
                         if (tokens.Last().Type == UsfmTokenType.Text)
                             tokens.RemoveAt(tokens.Count - 1);
+                        // The milestone covers its attributes and the closing \*
+                        prevToken.EndOffset = index;
                         continue;
                     }
                 }
@@ -356,6 +372,13 @@ namespace SIL.Machine.Corpora
 
                         break;
                 }
+
+                // Everything this marker added covers the marker and what it read with it
+                for (int i = tokenCountBefore; i < tokens.Count; i++)
+                {
+                    tokens[i].Offset = tokenStart;
+                    tokens[i].EndOffset = index;
+                }
             }
 
             // Forces a space to be present in tokenization if immediately
@@ -410,6 +433,9 @@ namespace SIL.Machine.Corpora
                                 {
                                     LineNumber = lineNum,
                                     ColumnNumber = colNum,
+                                    // No source of its own: an empty range where the next token starts
+                                    Offset = tokens[i].Offset,
+                                    EndOffset = tokens[i].Offset,
                                 }
                             );
                             i++;

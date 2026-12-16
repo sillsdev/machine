@@ -56,6 +56,17 @@ namespace SIL.Machine.Corpora
 
         public string Data { get; }
 
+        /// <summary>
+        /// The index in the tokenized string where the source of this token starts, or -1 if unknown. Indices count
+        /// UTF-16 code units. A marker token covers the marker and the data and white space the tokenizer reads with it;
+        /// a milestone covers its attributes and closing \*. A token the tokenizer adds that has no source of its own
+        /// has Offset equal to EndOffset. Offsets are not part of equality.
+        /// </summary>
+        public int Offset { get; internal set; } = -1;
+
+        /// <summary>The index just after the source of this token, or -1 if unknown.</summary>
+        public int EndOffset { get; internal set; } = -1;
+
         public int LineNumber { get; internal set; } = -1;
         public int ColumnNumber { get; internal set; } = -1;
         public IReadOnlyList<UsfmAttribute> Attributes { get; private set; }
