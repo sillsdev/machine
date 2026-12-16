@@ -11,7 +11,15 @@ namespace SIL.Machine.Corpora
             @"^(?:mte?\d*|ms\d*|sd?\d*|mr|sr|sp|d|r)$",
             RegexOptions.Compiled
         );
+        private static readonly UsfmTokenReferenceComparer UsfmTokenComparer = new UsfmTokenReferenceComparer();
         private readonly List<UsfmToken> _tokens;
+        private readonly Dictionary<(int BookNum, int ChapterNum), VerseRef> _relocatedChapterRefs;
+        private readonly Dictionary<(int BookNum, int ChapterNum, int VerseNum), VerseRef> _relocatedSegmentRefs;
+        private readonly Dictionary<
+            (int BookNum, int ChapterNum, int VerseNum),
+            (VerseRef VerseRef, List<UsfmToken> Tokens)
+        > _relocatedSegmentTokens;
+        private readonly Dictionary<UsfmToken, ScriptureRef> _tokenScriptureRefs;
         private List<(int Index, UsfmToken Token)> _trailingVerseTokens;
         private VerseRef _prevVerseRef;
         private int _verseBoundary;
@@ -24,6 +32,14 @@ namespace SIL.Machine.Corpora
             _verseBoundary = 0;
             _insertChapterIndex = -1;
             _tokens = new List<UsfmToken>();
+            _relocatedChapterRefs = new Dictionary<(int BookNum, int ChapterNum), VerseRef>();
+            _relocatedSegmentRefs = new Dictionary<(int BookNum, int ChapterNum, int VerseNum), VerseRef>();
+            _relocatedSegmentTokens =
+                new Dictionary<
+                    (int BookNum, int ChapterNum, int VerseNum),
+                    (VerseRef VerseRef, List<UsfmToken> Tokens)
+                >();
+            _tokenScriptureRefs = new Dictionary<UsfmToken, ScriptureRef>(UsfmTokenComparer);
             _trailingVerseTokens = new List<(int Index, UsfmToken Token)>();
             _prevVerseRef = new VerseRef();
             _targetVersification = targetVersification;
@@ -31,6 +47,29 @@ namespace SIL.Machine.Corpora
         }
 
         public IReadOnlyList<UsfmToken> Tokens => _tokens;
+
+        public IReadOnlyDictionary<UsfmToken, ScriptureRef> TokenScriptureRefs => _tokenScriptureRefs;
+
+        public IReadOnlyDictionary<(int BookNum, int ChapterNum), VerseRef> RelocatedChapterRefs =>
+            _relocatedChapterRefs;
+
+        public IReadOnlyDictionary<(int BookNum, int ChapterNum, int VerseNum), VerseRef> RelocatedSegmentRefs =>
+            _relocatedSegmentRefs;
+
+        public IReadOnlyDictionary<
+            (int BookNum, int ChapterNum, int VerseNum),
+            (VerseRef VerseRef, List<UsfmToken> Tokens)
+        > RelocatedSegmentTokens => _relocatedSegmentTokens;
+
+        protected override void StartNonVerseText(UsfmParserState state, ScriptureRef scriptureRef)
+        {
+            _tokenScriptureRefs[state.Token] = scriptureRef;
+        }
+
+        protected override void StartEmbedText(UsfmParserState state, ScriptureRef scriptureRef)
+        {
+            _tokenScriptureRefs[state.Token] = scriptureRef;
+        }
 
         public override void Chapter(
             UsfmParserState state,
@@ -42,16 +81,28 @@ namespace SIL.Machine.Corpora
         {
             base.Chapter(state, number, marker, altNumber, pubNumber);
             ProcessTokens(state);
+            if (_prevVerseRef.IsDefault)
+                AddTrailingTokens();
             VerseRef vr = state.VerseRef;
             // The versification of verse 0 cannot properly be changed
             vr.Verse = "1";
-            if (
-                !_prevVerseRef.IsDefault
-                && (
-                    vr.ChangeVersificationWithSegments(_targetVersification).Book != _prevVerseRef.Book
-                    || vr.ChapterNum == -1
-                )
-            )
+            VerseRef targetVerseRef = vr.ChangeVersificationWithSegments(_targetVersification);
+            if (!_prevVerseRef.IsDefault && targetVerseRef.BookNum == _prevVerseRef.BookNum)
+            {
+                if (targetVerseRef.ChapterNum == _prevVerseRef.ChapterNum)
+                {
+                    _relocatedChapterRefs[(state.VerseRef.BookNum, state.VerseRef.ChapterNum)] = _prevVerseRef;
+                }
+                else if (targetVerseRef.ChapterNum != state.VerseRef.ChapterNum)
+                {
+                    _relocatedChapterRefs[(state.VerseRef.BookNum, state.VerseRef.ChapterNum)] = new VerseRef(
+                        $"{targetVerseRef.Book} {targetVerseRef.Chapter}:0",
+                        _targetVersification
+                    );
+                }
+            }
+
+            if (!_prevVerseRef.IsDefault && (targetVerseRef.Book != _prevVerseRef.Book || vr.ChapterNum == -1))
             {
                 _skip = true;
             }
@@ -76,6 +127,46 @@ namespace SIL.Machine.Corpora
                 .VerseRef.AllVerses()
                 .Select(vr => vr.ChangeVersificationWithSegments(_targetVersification))
                 .ToList();
+            if (
+                !_prevVerseRef.IsDefault
+                && _prevVerseRef.BookNum == verseRefs[0].BookNum
+                && _prevVerseRef.ChapterNum != verseRefs[0].ChapterNum
+                && verseRef.ChapterNum != verseRefs[0].ChapterNum
+                && verseRefs[0].ChapterNum != -1
+                && _trailingVerseTokens.Count > 0
+            )
+            {
+                (int BookNum, int ChapterNum, int VerseNum) key = (
+                    _prevVerseRef.BookNum,
+                    _prevVerseRef.ChapterNum,
+                    _prevVerseRef.VerseNum
+                );
+                var relocatedVerseRef = new VerseRef(
+                    verseRefs[0].BookNum,
+                    verseRefs[0].ChapterNum,
+                    0,
+                    _targetVersification
+                );
+                _relocatedSegmentRefs[key] = relocatedVerseRef;
+                if (
+                    !_relocatedSegmentTokens.TryGetValue(
+                        key,
+                        out (VerseRef VerseRef, List<UsfmToken> Tokens) relocatedSegmentRef
+                    )
+                )
+                {
+                    relocatedSegmentRef = (relocatedVerseRef, new List<UsfmToken>());
+                    _relocatedSegmentTokens.Add(key, relocatedSegmentRef);
+                }
+
+                foreach (UsfmToken token in _trailingVerseTokens.Select(tup => tup.Token))
+                {
+                    if (!relocatedSegmentRef.Tokens.Any(t => ReferenceEquals(t, token)))
+                    {
+                        relocatedSegmentRef.Tokens.Add(token);
+                    }
+                }
+            }
 
             if (
                 (
@@ -261,9 +352,13 @@ namespace SIL.Machine.Corpora
                 }
 
                 if (inPreservedParagraph)
+                {
                     _trailingVerseTokens.Add((_tokens.Count, token));
+                }
                 else if (!_skip)
+                {
                     _tokens.Add(token);
+                }
 
                 offset++;
             }
@@ -294,6 +389,13 @@ namespace SIL.Machine.Corpora
                     && (nextToken.Type == UsfmTokenType.Verse || IsPreservedTrailingParagraphMarker(tokens, index + 1))
                 )
                 || token.Type == UsfmTokenType.Paragraph && TrailingParagraphMarkerPatterns.IsMatch(token.Marker);
+        }
+
+        private sealed class UsfmTokenReferenceComparer : IEqualityComparer<UsfmToken>
+        {
+            public bool Equals(UsfmToken x, UsfmToken y) => ReferenceEquals(x, y);
+
+            public int GetHashCode(UsfmToken obj) => obj.GetHashCode();
         }
     }
 }

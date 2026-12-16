@@ -104,6 +104,43 @@ public class ConvertUsfmVersificationHandlerTests
     }
 
     [Test]
+    public void GetUsfm_OneMoreChapter_SectionHeadingsMoveWithFirstVerse()
+    {
+        string usfm =
+            @"\id JOL
+\c 2
+\p
+\v 27 Before
+\s1 I Will Pour Out My Spirit
+\r (Acts 2:14–36)
+\q1
+\v 28 After
+\c 3
+\s1 The LORD Judges the Nations
+\q1
+\v 1 Last
+";
+
+        string target = UpdateUsfm(usfm, sourceVersification: ScrVers.English, targetVersification: ScrVers.Original);
+        string result =
+            @"\id JOL
+\c 2
+\p
+\v 27 Before
+\c 3
+\s1 I Will Pour Out My Spirit
+\r (Acts 2:14–36)
+\q1
+\v 1 After
+\c 4
+\s1 The LORD Judges the Nations
+\q1
+\v 1 Last
+";
+        AssertUsfmEquals(target, result);
+    }
+
+    [Test]
     public void GetUsfm_OneFewerBook()
     {
         // Russian Orthodox vs. Original
@@ -679,6 +716,7 @@ public class ConvertUsfmVersificationHandlerTests
 \v 1 Text
 \v 2-14
 \c 2@
+\p
 \v 1-17
 \c 3
 \p
@@ -951,6 +989,190 @@ public class ConvertUsfmVersificationHandlerTests
 \v 56 for a swelling, a rash, or a spot, to determine when something is clean or unclean.
 ";
         AssertUsfmEquals(target, result);
+    }
+
+    [Test]
+    public void GetUsfm_MajorTitleStaysBeforeFirstChapter()
+    {
+        string usfm =
+            @"\id MAL - Test
+\mt1 Malachi
+\c 1
+\p
+\v 1 Text
+";
+
+        string target = UpdateUsfm(usfm, sourceVersification: ScrVers.English, targetVersification: ScrVers.Original);
+        string result =
+            @"\id MAL - Test
+\mt1 Malachi
+\c 1
+\p
+\v 1 Text
+";
+        AssertUsfmEquals(target, result);
+    }
+
+    [Test]
+    public void GetUsfm_HeadingsStayWithVersesFromRelocatedChapter()
+    {
+        string usfm =
+            @"\id MAL - Test
+\c 3
+\p
+\v 18 Before
+\c 4
+\s1 The Day of the LORD
+\r (Zephaniah 1:7–18)
+\m
+\v 1 After
+";
+
+        string target = UpdateUsfm(usfm, sourceVersification: ScrVers.English, targetVersification: ScrVers.Original);
+        string result =
+            @"\id MAL - Test
+\c 3
+\p
+\v 18 Before
+\s1 The Day of the LORD
+\r (Zephaniah 1:7–18)
+\m
+\v 19 After
+";
+        AssertUsfmEquals(target, result);
+    }
+
+    [Test]
+    public void RelocatedSegmentRefs_DoesNotRelocateParagraphAtUnchangedChapterBoundary()
+    {
+        string usfm =
+            @"\id GEN
+\c 1
+\p
+\v 31 Text
+\c 2
+\p
+\v 1 Text
+";
+        var settings = new DefaultParatextProjectSettings(
+            versification: ScrVers.English,
+            fileNameForm: "MAT",
+            fileNameSuffix: string.Empty,
+            fileNamePrefix: string.Empty
+        );
+        var handler = new ConvertUsfmVersificationHandler(ScrVers.Original);
+        var tokenizer = new UsfmTokenizer(settings.Stylesheet);
+        IReadOnlyList<UsfmToken> tokens = tokenizer.Tokenize(usfm);
+        UsfmParser.Parse(
+            tokens,
+            handler,
+            settings.Stylesheet,
+            settings.Versification,
+            allowInvisibleChars: settings.AllowInvisibleChars
+        );
+
+        Assert.That(handler.RelocatedSegmentRefs, Does.Not.ContainKey((1, 1, 31)));
+    }
+
+    [Test]
+    public void RelocatedSegmentRefs_DoesNotRecordInvalidChapter()
+    {
+        string usfm =
+            @"\id MAL
+\c 1
+\p
+\v 1 Text
+\c 2@
+\p
+\v 1-17
+";
+        var settings = new DefaultParatextProjectSettings(
+            versification: ScrVers.Original,
+            fileNameForm: "MAT",
+            fileNameSuffix: string.Empty,
+            fileNamePrefix: string.Empty
+        );
+        var handler = new ConvertUsfmVersificationHandler(ScrVers.English);
+        var tokenizer = new UsfmTokenizer(settings.Stylesheet);
+        IReadOnlyList<UsfmToken> tokens = tokenizer.Tokenize(usfm);
+        UsfmParser.Parse(
+            tokens,
+            handler,
+            settings.Stylesheet,
+            settings.Versification,
+            allowInvisibleChars: settings.AllowInvisibleChars
+        );
+
+        Assert.That(handler.RelocatedSegmentRefs.Values.Any(vr => vr.ChapterNum == -1), Is.False);
+    }
+
+    [Test]
+    public void RelocatedSegmentRefs_TracksOnlySegmentsInCarriedTokens()
+    {
+        string usfm =
+            @"\id JOL
+\c 2
+\p
+\v 27 Before \f + \ft Old footnote\f*
+\s1 Old spirit heading
+\r Old reference
+\q1
+\v 28 After
+";
+        var settings = new DefaultParatextProjectSettings(
+            versification: ScrVers.English,
+            fileNameForm: "MAT",
+            fileNameSuffix: string.Empty,
+            fileNamePrefix: string.Empty
+        );
+        var handler = new ConvertUsfmVersificationHandler(ScrVers.Original);
+        var tokenizer = new UsfmTokenizer(settings.Stylesheet);
+        IReadOnlyList<UsfmToken> tokens = tokenizer.Tokenize(usfm);
+        UsfmParser.Parse(
+            tokens,
+            handler,
+            settings.Stylesheet,
+            settings.Versification,
+            allowInvisibleChars: settings.AllowInvisibleChars
+        );
+
+        string[] relocatedMarkers = handler
+            .RelocatedSegmentTokens.Where(kvp => kvp.Key.ChapterNum == 2 && kvp.Key.VerseNum == 27)
+            .SelectMany(kvp => kvp.Value.Tokens)
+            .Select(token => token.Marker)
+            .ToArray();
+        Assert.That(relocatedMarkers, Does.Contain("s1"));
+        Assert.That(relocatedMarkers, Does.Not.Contain("f"));
+
+        IReadOnlyDictionary<
+            (int BookNum, int ChapterNum, int VerseNum),
+            List<(ScriptureRef SourceRef, ScriptureRef TargetRef)>
+        > relocatedSegmentRefs = ParatextProjectTextUpdaterBase.GetRelocatedSegmentRefs(
+            handler.Tokens,
+            ScrVers.Original,
+            handler.RelocatedSegmentTokens,
+            handler.RelocatedChapterRefs,
+            handler.TokenScriptureRefs,
+            settings.Stylesheet,
+            settings.AllowInvisibleChars
+        );
+        IReadOnlyList<UpdateUsfmRow> rows =
+        [
+            new UpdateUsfmRow([ScriptureRef.Parse("JOL 2:27/1:f", ScrVers.Original)], "Footnote"),
+            new UpdateUsfmRow([ScriptureRef.Parse("JOL 2:27/2:s1", ScrVers.Original)], "Heading"),
+        ];
+        IReadOnlyList<UpdateUsfmRow> relocatedRows = ParatextProjectTextUpdaterBase.RelocateRows(
+            rows,
+            handler.RelocatedChapterRefs,
+            relocatedSegmentRefs
+        );
+        UpdateUsfmRow footnoteRow = relocatedRows.Single(row => row.Text == "Footnote");
+        UpdateUsfmRow headingRow = relocatedRows.Single(row => row.Text == "Heading");
+        Assert.That(footnoteRow.Refs[0].ChapterNum, Is.EqualTo(2));
+        Assert.That(footnoteRow.Refs[0].VerseNum, Is.EqualTo(27));
+        Assert.That(headingRow.Refs[0].ChapterNum, Is.EqualTo(3));
+        Assert.That(headingRow.Refs[0].VerseNum, Is.Zero);
+        Assert.That(headingRow.Refs[0].ToString(), Is.EqualTo("JOL 3:0/1:s1"));
     }
 
     private static string UpdateUsfm(string source, ScrVers sourceVersification, ScrVers targetVersification)

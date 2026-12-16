@@ -1,5 +1,6 @@
 ﻿using System.Collections.Immutable;
 using NUnit.Framework;
+using SIL.Scripture;
 
 namespace SIL.Machine.Corpora;
 
@@ -1779,6 +1780,93 @@ Text 1\f + \fr A.1-3: \ft Some note.\f*
     }
 
     private static ScriptureRef[] ScrRef(params string[] refs) => [.. refs.Select(r => ScriptureRef.Parse(r))];
+
+    [Test]
+    public void GetUsfm_RelocatedChapterHeading_UsesUpdatedText()
+    {
+        string source =
+            @"\id MAL
+\c 3
+\p
+\v 18 Before \f + \ft Note\f*
+\c 4
+\s1 The Day of the LORD
+\r (Zephaniah 1:7–18)
+\m
+\v 1 After
+";
+        var settings = new DefaultParatextProjectSettings(
+            versification: ScrVers.English,
+            fileNameForm: "MAT",
+            fileNameSuffix: string.Empty
+        );
+        var updater = new MemoryParatextProjectTextUpdater(
+            new Dictionary<string, string> { ["MAL"] = source },
+            settings
+        );
+        List<UpdateUsfmRow> rows =
+        [
+            new UpdateUsfmRow([ScriptureRef.Parse("MAL 3:19", ScrVers.Original)], "After"),
+            new UpdateUsfmRow([ScriptureRef.Parse("MAL 4:0/1:s1", ScrVers.Original)], "Updated heading"),
+        ];
+
+        string target = updater.UpdateUsfm(
+            "MAL",
+            rows,
+            textBehavior: UpdateUsfmTextBehavior.StripExisting,
+            styleBehavior: UpdateUsfmMarkerBehavior.Preserve
+        );
+
+        Assert.That(target, Does.Contain("\\s1 Updated heading"));
+    }
+
+    [Test]
+    public void GetUsfm_ExpandedChapterHeadings_UseUpdatedText()
+    {
+        string source =
+            @"\id JOL
+\c 2
+\p
+\v 27 Before \f + \ft Old footnote\f*
+\s1 Old spirit heading
+\r Old reference
+\q1
+\v 28 After
+\c 3
+\s1 Old nations heading
+\q1
+\v 1 Last
+";
+        var settings = new DefaultParatextProjectSettings(
+            versification: ScrVers.English,
+            fileNameForm: "MAT",
+            fileNameSuffix: string.Empty
+        );
+        var updater = new MemoryParatextProjectTextUpdater(
+            new Dictionary<string, string> { ["JOL"] = source },
+            settings
+        );
+        List<UpdateUsfmRow> rows =
+        [
+            new UpdateUsfmRow([ScriptureRef.Parse("JOL 2:27", ScrVers.Original)], "Before"),
+            new UpdateUsfmRow([ScriptureRef.Parse("JOL 2:27/2:s1", ScrVers.Original)], "Updated spirit heading"),
+            new UpdateUsfmRow([ScriptureRef.Parse("JOL 3:1", ScrVers.Original)], "After"),
+            new UpdateUsfmRow([ScriptureRef.Parse("JOL 3:0/1:s1", ScrVers.Original)], "Updated nations heading"),
+            new UpdateUsfmRow([ScriptureRef.Parse("JOL 4:1", ScrVers.Original)], "Last"),
+        ];
+
+        string target = updater.UpdateUsfm(
+            "JOL",
+            rows,
+            textBehavior: UpdateUsfmTextBehavior.StripExisting,
+            styleBehavior: UpdateUsfmMarkerBehavior.Preserve
+        );
+
+        Assert.That(target, Does.Contain("\\s1 Updated spirit heading"));
+        Assert.That(target, Does.Contain("\\s1 Updated nations heading"));
+        Assert.That(target.IndexOf("\\c 3"), Is.LessThan(target.IndexOf("\\s1 Updated spirit heading")));
+        Assert.That(target.IndexOf("\\c 4"), Is.LessThan(target.IndexOf("\\s1 Updated nations heading")));
+    }
 
     private static string UpdateUsfm(
         IReadOnlyList<UpdateUsfmRow>? rows = null,

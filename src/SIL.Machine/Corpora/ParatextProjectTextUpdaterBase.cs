@@ -47,19 +47,6 @@ namespace SIL.Machine.Corpora
                 usfm = reader.ReadToEnd();
             }
 
-            var handler = new UpdateUsfmParserHandler(
-                rows,
-                fullName is null ? null : $"- {fullName}",
-                textBehavior,
-                paragraphBehavior,
-                embedBehavior,
-                styleBehavior,
-                preserveParagraphStyles,
-                updateBlockHandlers,
-                remarks,
-                errorHandler,
-                compareSegments
-            );
             try
             {
                 var tokenizer = new UsfmTokenizer(_settings.Stylesheet);
@@ -79,8 +66,31 @@ namespace SIL.Machine.Corpora
                         allowInvisibleChars: _settings.AllowInvisibleChars
                     );
                     tokens = converter.Tokens;
+                    var relocatedSegmentRefs = GetRelocatedSegmentRefs(
+                        tokens,
+                        rowsVersification,
+                        converter.RelocatedSegmentTokens,
+                        converter.RelocatedChapterRefs,
+                        converter.TokenScriptureRefs,
+                        _settings.Stylesheet,
+                        _settings.AllowInvisibleChars
+                    );
+                    rows = RelocateRows(rows, converter.RelocatedChapterRefs, relocatedSegmentRefs);
                     parseVersification = rowsVersification;
                 }
+                var handler = new UpdateUsfmParserHandler(
+                    rows,
+                    fullName is null ? null : $"- {fullName}",
+                    textBehavior,
+                    paragraphBehavior,
+                    embedBehavior,
+                    styleBehavior,
+                    preserveParagraphStyles,
+                    updateBlockHandlers,
+                    remarks,
+                    errorHandler,
+                    compareSegments
+                );
                 UsfmParser.Parse(
                     tokens,
                     handler,
@@ -98,6 +108,193 @@ namespace SIL.Machine.Corpora
                     sb.Append($" in project '{_settings.Name}'");
                 sb.Append($". Error: '{ex.Message}'");
                 throw new InvalidOperationException(sb.ToString(), ex);
+            }
+        }
+
+        internal static IReadOnlyList<UpdateUsfmRow> RelocateRows(
+            IReadOnlyList<UpdateUsfmRow> rows,
+            IReadOnlyDictionary<(int BookNum, int ChapterNum), VerseRef> relocatedChapterRefs,
+            IReadOnlyDictionary<
+                (int BookNum, int ChapterNum, int VerseNum),
+                List<(ScriptureRef SourceRef, ScriptureRef TargetRef)>
+            > relocatedSegmentRefs
+        )
+        {
+            if (rows == null || !rows.Any() || (!relocatedChapterRefs.Any() && !relocatedSegmentRefs.Any()))
+            {
+                return rows;
+            }
+
+            var relocatedRows = new List<UpdateUsfmRow>(rows.Count);
+            bool anyRowsRelocated = false;
+            foreach (UpdateUsfmRow row in rows)
+            {
+                bool rowRelocated = false;
+                ScriptureRef[] refs = row
+                    .Refs.Select(r =>
+                    {
+                        if (
+                            r.Path.Count > 0
+                            && relocatedSegmentRefs.TryGetValue(
+                                (r.BookNum, r.ChapterNum, r.VerseNum),
+                                out var segmentRelocations
+                            )
+                        )
+                        {
+                            var segmentRelocation = segmentRelocations
+                                .Where(relocation =>
+                                    relocation.SourceRef.Path.Count <= r.Path.Count
+                                    && relocation.SourceRef.Path.SequenceEqual(
+                                        r.Path.Take(relocation.SourceRef.Path.Count)
+                                    )
+                                )
+                                .OrderByDescending(relocation => relocation.SourceRef.Path.Count)
+                                .FirstOrDefault();
+                            if (segmentRelocation.TargetRef != null)
+                            {
+                                rowRelocated = true;
+                                return new ScriptureRef(
+                                    segmentRelocation.TargetRef.VerseRef,
+                                    segmentRelocation.TargetRef.Path.Concat(
+                                        r.Path.Skip(segmentRelocation.SourceRef.Path.Count)
+                                    )
+                                );
+                            }
+                        }
+
+                        if (
+                            r.VerseNum == 0
+                            && r.Path.Count == 0
+                            && relocatedChapterRefs.TryGetValue((r.BookNum, r.ChapterNum), out VerseRef verseRef)
+                        )
+                        {
+                            rowRelocated = true;
+                            return new ScriptureRef(verseRef, r.Path);
+                        }
+                        return r;
+                    })
+                    .ToArray();
+                anyRowsRelocated |= rowRelocated;
+                relocatedRows.Add(rowRelocated ? new UpdateUsfmRow(refs, row.Text, row.Metadata) : row);
+            }
+
+            return anyRowsRelocated
+                ? relocatedRows.Where(row => row.Refs.Any()).OrderBy(row => row.Refs[0]).ToList()
+                : rows;
+        }
+
+        internal static IReadOnlyDictionary<
+            (int BookNum, int ChapterNum, int VerseNum),
+            List<(ScriptureRef SourceRef, ScriptureRef TargetRef)>
+        > GetRelocatedSegmentRefs(
+            IReadOnlyList<UsfmToken> tokens,
+            ScrVers versification,
+            IReadOnlyDictionary<
+                (int BookNum, int ChapterNum, int VerseNum),
+                (VerseRef VerseRef, List<UsfmToken> Tokens)
+            > relocatedSegmentTokens,
+            IReadOnlyDictionary<(int BookNum, int ChapterNum), VerseRef> relocatedChapterRefs,
+            IReadOnlyDictionary<UsfmToken, ScriptureRef> tokenScriptureRefs,
+            UsfmStylesheet stylesheet,
+            bool allowInvisibleChars
+        )
+        {
+            if (!relocatedChapterRefs.Any() && !relocatedSegmentTokens.Any())
+            {
+                return new Dictionary<
+                    (int BookNum, int ChapterNum, int VerseNum),
+                    List<(ScriptureRef SourceRef, ScriptureRef TargetRef)>
+                >();
+            }
+
+            var handler = new RelocatedSegmentRefUsfmParserHandler(
+                relocatedChapterRefs,
+                relocatedSegmentTokens,
+                tokenScriptureRefs
+            );
+            UsfmParser.Parse(tokens, handler, stylesheet, versification, allowInvisibleChars: allowInvisibleChars);
+            return handler.RelocatedSegmentRefs;
+        }
+
+        private sealed class RelocatedSegmentRefUsfmParserHandler : ScriptureRefUsfmParserHandlerBase
+        {
+            private readonly IReadOnlyDictionary<
+                (int BookNum, int ChapterNum, int VerseNum),
+                (VerseRef VerseRef, List<UsfmToken> Tokens)
+            > _relocatedSegmentTokens;
+            private readonly IReadOnlyDictionary<(int BookNum, int ChapterNum), VerseRef> _relocatedChapterRefs;
+            private readonly IReadOnlyDictionary<UsfmToken, ScriptureRef> _tokenScriptureRefs;
+
+            public RelocatedSegmentRefUsfmParserHandler(
+                IReadOnlyDictionary<(int BookNum, int ChapterNum), VerseRef> relocatedChapterRefs,
+                IReadOnlyDictionary<
+                    (int BookNum, int ChapterNum, int VerseNum),
+                    (VerseRef VerseRef, List<UsfmToken> Tokens)
+                > relocatedSegmentTokens,
+                IReadOnlyDictionary<UsfmToken, ScriptureRef> tokenScriptureRefs
+            )
+            {
+                _relocatedChapterRefs = relocatedChapterRefs;
+                _relocatedSegmentTokens = relocatedSegmentTokens;
+                _tokenScriptureRefs = tokenScriptureRefs;
+            }
+
+            public Dictionary<
+                (int BookNum, int ChapterNum, int VerseNum),
+                List<(ScriptureRef SourceRef, ScriptureRef TargetRef)>
+            > RelocatedSegmentRefs { get; } =
+                new Dictionary<
+                    (int BookNum, int ChapterNum, int VerseNum),
+                    List<(ScriptureRef SourceRef, ScriptureRef TargetRef)>
+                >();
+
+            protected override void StartNonVerseText(UsfmParserState state, ScriptureRef scriptureRef)
+            {
+                AddSegmentRef(state.Token, scriptureRef);
+            }
+
+            protected override void StartEmbedText(UsfmParserState state, ScriptureRef scriptureRef)
+            {
+                AddSegmentRef(state.Token, scriptureRef);
+            }
+
+            private void AddSegmentRef(UsfmToken token, ScriptureRef scriptureRef)
+            {
+                if (!_tokenScriptureRefs.TryGetValue(token, out ScriptureRef sourceRef))
+                {
+                    return;
+                }
+
+                var key = (sourceRef.BookNum, sourceRef.ChapterNum, sourceRef.VerseNum);
+                bool isChapterRelocation =
+                    sourceRef.VerseNum == 0
+                    && _relocatedChapterRefs.ContainsKey((sourceRef.BookNum, sourceRef.ChapterNum));
+                bool isSegmentRelocation =
+                    _relocatedSegmentTokens.TryGetValue(key, out var relocatedSegment)
+                    && relocatedSegment.Tokens.Any(t => ReferenceEquals(t, token));
+                if (!isChapterRelocation && !isSegmentRelocation)
+                {
+                    return;
+                }
+
+                VerseRef targetVerseRef = isChapterRelocation
+                    ? _relocatedChapterRefs[(sourceRef.BookNum, sourceRef.ChapterNum)]
+                    : relocatedSegment.VerseRef;
+                var targetRef = new ScriptureRef(targetVerseRef, scriptureRef.Path);
+                if (!RelocatedSegmentRefs.TryGetValue(key, out var segmentRelocations))
+                {
+                    segmentRelocations = new List<(ScriptureRef SourceRef, ScriptureRef TargetRef)>();
+                    RelocatedSegmentRefs.Add(key, segmentRelocations);
+                }
+
+                if (
+                    !segmentRelocations.Any(relocation =>
+                        relocation.SourceRef.Equals(sourceRef) && relocation.TargetRef.Equals(targetRef)
+                    )
+                )
+                {
+                    segmentRelocations.Add((sourceRef, targetRef));
+                }
             }
         }
 
