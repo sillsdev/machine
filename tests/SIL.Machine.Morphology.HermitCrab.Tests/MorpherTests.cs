@@ -64,7 +64,7 @@ public class MorpherTests : HermitCrabTestBase
         affix.Equivalents.Add(equivalentAffix);
 
         var word = new Word(first.PrimaryAllomorph, new FeatureStruct());
-        word.MarkMorph(Array.Empty<ShapeNode>(), affix, "AFFIX");
+        word.MarkSubsumedMorph(word.Morphs.Single(), affix, "AFFIX");
         var morpher = new Morpher(TraceManager, Language, 0, 1);
 
         Word[] expansions = morpher.ExpandEquivalentAllomorphs(word).ToArray();
@@ -72,8 +72,16 @@ public class MorpherTests : HermitCrabTestBase
         Assert.That(expansions, Has.Length.EqualTo(4));
         Assert.That(expansions.Count(expansion => expansion.RootAllomorph == first.PrimaryAllomorph), Is.EqualTo(2));
         Assert.That(expansions.Count(expansion => expansion.RootAllomorph == second.PrimaryAllomorph), Is.EqualTo(2));
-        Assert.That(expansions.Count(expansion => expansion.Allomorphs.Contains(affix)), Is.EqualTo(2));
-        Assert.That(expansions.Count(expansion => expansion.Allomorphs.Contains(equivalentAffix)), Is.EqualTo(2));
+        Assert.That(
+            expansions.Count(expansion => expansion.Morphs.Any(morph => expansion.GetAllomorph(morph) == affix)),
+            Is.EqualTo(2)
+        );
+        Assert.That(
+            expansions.Count(expansion =>
+                expansion.Morphs.Any(morph => expansion.GetAllomorph(morph) == equivalentAffix)
+            ),
+            Is.EqualTo(2)
+        );
         Assert.That(word.RootAllomorph, Is.SameAs(first.PrimaryAllomorph));
         Assert.That(word.Allomorphs.Contains(affix), Is.True);
     }

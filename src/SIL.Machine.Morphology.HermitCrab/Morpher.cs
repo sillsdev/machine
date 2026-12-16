@@ -268,27 +268,28 @@ namespace SIL.Machine.Morphology.HermitCrab
 
         internal IEnumerable<Word> ExpandEquivalentAllomorphs(Word word)
         {
-            Allomorph[] allomorphs = word.Allomorphs.ToArray();
-            Allomorph[] equivalents = word.Allomorphs.ToArray();
-            return ExpandEquivalentAllomorphs(word, allomorphs, 0, equivalents);
+            Annotation<ShapeNode>[] morphs = word.Morphs.ToArray();
+            Allomorph[] equivalents = new Allomorph[morphs.Length];
+            return ExpandEquivalentAllomorphs(word, morphs, 0, equivalents);
         }
 
         private IEnumerable<Word> ExpandEquivalentAllomorphs(
             Word word,
-            Allomorph[] allomorphs,
+            Annotation<ShapeNode>[] morphs,
             int index,
             Allomorph[] equivalents
         )
         {
-            if (index == allomorphs.Length)
+            if (index == morphs.Length)
             {
                 yield return word;
                 yield break;
             }
 
-            Allomorph allomorph = allomorphs[index];
+            Annotation<ShapeNode> morph = morphs[index];
+            Allomorph allomorph = word.GetAllomorph(morph);
             equivalents[index] = allomorph;
-            foreach (Word expansion in ExpandEquivalentAllomorphs(word, allomorphs, index + 1, equivalents))
+            foreach (Word expansion in ExpandEquivalentAllomorphs(word, morphs, index + 1, equivalents))
                 yield return expansion;
             foreach (Allomorph equivalent in allomorph.Equivalents)
             {
@@ -305,11 +306,9 @@ namespace SIL.Machine.Morphology.HermitCrab
                         continue;
                 }
                 Word equivalentWord = word.Clone();
-                equivalentWord.ReplaceAllomorph(allomorph, equivalent);
+                equivalentWord.ReplaceAllomorph(word.GetMorphID(morph), allomorph, equivalent);
                 equivalents[index] = equivalent;
-                foreach (
-                    Word expansion in ExpandEquivalentAllomorphs(equivalentWord, allomorphs, index + 1, equivalents)
-                )
+                foreach (Word expansion in ExpandEquivalentAllomorphs(equivalentWord, morphs, index + 1, equivalents))
                 {
                     yield return expansion;
                 }
@@ -1042,6 +1041,13 @@ namespace SIL.Machine.Morphology.HermitCrab
                 if (allomorph.Morpheme is AffixProcessRule apRule)
                 {
                     apRule.OriginalMaxApplicationCount = apRule.MaxApplicationCount;
+                    foreach (Allomorph equivalent in allomorph.Equivalents)
+                    {
+                        if (equivalent.Morpheme is AffixProcessRule equivalentApRule)
+                        {
+                            equivalentApRule.OriginalMaxApplicationCount = equivalentApRule.MaxApplicationCount;
+                        }
+                    }
                 }
             }
             foreach (Allomorph allomorph in duplicateAllomorphs)

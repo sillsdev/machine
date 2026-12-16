@@ -524,16 +524,24 @@ namespace SIL.Machine.Morphology.HermitCrab
             return Morphs.Where(m => (string)m.FeatureStruct.GetValue(HCFeatureSystem.Allomorph) == allomorph.ID);
         }
 
-        internal void ReplaceAllomorph(Allomorph allomorph, Allomorph equivalent)
+        internal string GetMorphID(Annotation<ShapeNode> morph)
+        {
+            return (string)morph.FeatureStruct.GetValue(HCFeatureSystem.MorphID);
+        }
+
+        internal Annotation<ShapeNode> GetMorph(string morphID)
+        {
+            return Morphs.FirstOrDefault(m => morphID == GetMorphID(m));
+        }
+
+        internal void ReplaceAllomorph(string morphId, Allomorph allomorph, Allomorph equivalent)
         {
             CheckFrozen();
-            foreach (Annotation<ShapeNode> morph in Morphs.Where(m => GetAllomorph(m) == allomorph).ToArray())
-            {
-                morph.FeatureStruct.RemoveValue(HCFeatureSystem.Allomorph);
-                morph.FeatureStruct.AddValue(HCFeatureSystem.Allomorph, equivalent.ID);
-            }
 
-            _allomorphs.Remove(allomorph.ID);
+            Annotation<ShapeNode> morph = GetMorph(morphId);
+            morph.FeatureStruct.RemoveValue(HCFeatureSystem.Allomorph);
+            morph.FeatureStruct.AddValue(HCFeatureSystem.Allomorph, equivalent.ID);
+
             _allomorphs[equivalent.ID] = equivalent;
             if (_rootAllomorph == allomorph)
                 _rootAllomorph = (RootAllomorph)equivalent;
