@@ -61,6 +61,16 @@ namespace SIL.Machine.Corpora
         /// </summary>
         public int VerseOffset { get; internal set; }
 
+        /// <summary>
+        /// While the parser calls Text or OptBreak, the range in the tokenized string that the text came from, or -1.
+        /// With whitespace preserved the text has the same length as the range and equals it character for
+        /// character, except that ~ reads as a no-break space. Without it the range still covers the source of the
+        /// text, but the text may be changed. Indices count UTF-16 code units.
+        /// </summary>
+        public int TextOffset { get; internal set; } = -1;
+
+        public int TextEndOffset { get; internal set; } = -1;
+
         public int LineNumber { get; internal set; }
         public int ColumnNumber { get; internal set; }
 

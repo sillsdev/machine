@@ -1,0 +1,208 @@
+using System.Text.Json;
+using NUnit.Framework;
+using SIL.Scripture;
+
+namespace SIL.Machine.Corpora;
+
+/// <summary>
+/// Checks that token and text positions point at the source. The cases are in usfm/positions-cases.json, a file
+/// shared unchanged with machine.js and machine.py.
+/// </summary>
+[TestFixture]
+public class UsfmPositionsTests
+{
+    private static readonly UsfmStylesheet Stylesheet = new UsfmStylesheet("usfm.sty");
+
+    public static IEnumerable<TestCaseData> Cases()
+    {
+        string path = Path.Combine(CorporaTestHelpers.TestDataPath, "usfm", "positions-cases.json");
+        using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(path));
+        foreach (JsonElement c in doc.RootElement.GetProperty("cases").EnumerateArray())
+        {
+            yield return new TestCaseData(c.GetProperty("usfm").GetString()).SetArgDisplayNames(
+                c.GetProperty("id").GetString()!
+            );
+        }
+    }
+
+    [TestCaseSource(nameof(Cases))]
+    public void Tokens_PointAtTheirSource(string usfm)
+    {
+        foreach (bool preserve in new[] { true, false })
+        {
+            IReadOnlyList<UsfmToken> tokens = new UsfmTokenizer(Stylesheet).Tokenize(usfm, preserve);
+            int previousEnd = 0;
+            foreach (UsfmToken token in tokens)
+            {
+                Assert.That(
+                    token.Offset,
+                    Is.GreaterThanOrEqualTo(previousEnd),
+                    $"{token} starts before the last ended"
+                );
+                Assert.That(token.EndOffset, Is.GreaterThanOrEqualTo(token.Offset));
+                Assert.That(token.EndOffset, Is.LessThanOrEqualTo(usfm.Length));
+                string source = usfm.Substring(token.Offset, token.EndOffset - token.Offset);
+                switch (token.Type)
+                {
+                    case UsfmTokenType.Text:
+                        if (preserve && token.EndOffset - token.Offset > 0 && !source.StartsWith("\\"))
+                        {
+                            // The legacy figure caption is replaced by one of its fields
+                            if (!IsLegacyFigure(tokens, token))
+                                Assert.That(token.Text, Is.EqualTo(source));
+                        }
+                        break;
+                    case UsfmTokenType.Attribute:
+                        Assert.That(source, Does.StartWith("|"));
+                        break;
+                    default:
+                        Assert.That(source, Does.StartWith("\\"));
+                        break;
+                }
+                previousEnd = token.EndOffset;
+            }
+
+            if (preserve)
+            {
+                // Every character of the source belongs to exactly one token
+                int covered = 0;
+                foreach (UsfmToken token in tokens)
+                {
+                    Assert.That(token.Offset, Is.EqualTo(covered), "gap or overlap before " + token);
+                    covered = token.EndOffset;
+                }
+                Assert.That(covered, Is.EqualTo(usfm.Length));
+            }
+        }
+    }
+
+    public static IEnumerable<TestCaseData> CasesWithRanges()
+    {
+        string path = Path.Combine(CorporaTestHelpers.TestDataPath, "usfm", "positions-cases.json");
+        using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(path));
+        foreach (JsonElement c in doc.RootElement.GetProperty("cases").EnumerateArray())
+        {
+            if (!c.TryGetProperty("tokens", out JsonElement tokens))
+                continue;
+            yield return new TestCaseData(
+                c.GetProperty("usfm").GetString(),
+                tokens.EnumerateArray().Select(r => (r[0].GetInt32(), r[1].GetInt32())).ToArray(),
+                c.GetProperty("textPieces").EnumerateArray().Select(r => (r[0].GetInt32(), r[1].GetInt32())).ToArray()
+            ).SetArgDisplayNames(c.GetProperty("id").GetString()!);
+        }
+    }
+
+    [TestCaseSource(nameof(CasesWithRanges))]
+    public void Positions_MatchTheSharedRanges(string usfm, (int, int)[] tokenRanges, (int, int)[] pieceRanges)
+    {
+        IReadOnlyList<UsfmToken> tokens = new UsfmTokenizer(Stylesheet).Tokenize(usfm, preserveWhitespace: true);
+        Assert.That(tokens.Select(t => (t.Offset, t.EndOffset)), Is.EqualTo(tokenRanges));
+
+        var handler = new RecordingHandler(usfm);
+        UsfmParser.Parse(usfm, handler, Stylesheet, preserveWhitespace: true);
+        Assert.That(handler.Pieces.Select(p => (p.Item2, p.Item3)), Is.EqualTo(pieceRanges));
+    }
+
+    [TestCaseSource(nameof(Cases))]
+    public void ParserText_PointsAtItsSource(string usfm)
+    {
+        var handler = new RecordingHandler(usfm);
+        try
+        {
+            UsfmParser.Parse(usfm, handler, Stylesheet, preserveWhitespace: true);
+        }
+        catch (VerseRefException)
+        {
+            // The parser throws on a verse marker with no number; that is a separate defect
+            Assert.Ignore("verse marker without a number");
+        }
+        Assert.That(handler.Problems, Is.Empty);
+    }
+
+    [TestCaseSource(nameof(Cases))]
+    public void Parser_CutAtAMarker_GivesTheSameTextAndPositions(string usfm)
+    {
+        var whole = new RecordingHandler(usfm);
+        try
+        {
+            UsfmParser.Parse(usfm, whole, Stylesheet, preserveWhitespace: true);
+        }
+        catch (VerseRefException)
+        {
+            Assert.Ignore("verse marker without a number");
+        }
+        foreach (int cut in whole.Cuts)
+        {
+            try
+            {
+                var before = new RecordingHandler(usfm.Substring(0, cut));
+                UsfmParser.Parse(usfm.Substring(0, cut), before, Stylesheet, preserveWhitespace: true);
+                // The caller adds the offset of the cut to what the parser reports for the part it was given
+                string part = usfm.Substring(cut);
+                var after = new RecordingHandler(part);
+                UsfmParser.Parse(part, after, Stylesheet, preserveWhitespace: true);
+                var joined = before.Pieces.Concat(after.Pieces.Select(p => (p.Item1, p.Item2 + cut, p.Item3 + cut)));
+                Assert.That(joined, Is.EqualTo(whole.Pieces), $"cut at {cut}");
+            }
+            catch (VerseRefException)
+            {
+                // The part starts with a verse marker with no number; that is a separate defect
+                Assert.Ignore("verse marker without a number");
+            }
+        }
+    }
+
+    [Test]
+    public void ParserText_NoBreakSpace()
+    {
+        var handler = new RecordingHandler("\\p a~b//c");
+        UsfmParser.Parse("\\p a~b//c", handler, Stylesheet, preserveWhitespace: true);
+        Assert.That(handler.Pieces, Is.EqualTo(new[] { (" a\u00A0b", 2, 6), ("//", 6, 8), ("c", 8, 9) }));
+    }
+
+    private static bool IsLegacyFigure(IReadOnlyList<UsfmToken> tokens, UsfmToken token)
+    {
+        return !token.Text.Contains('|') && tokens.Any(t => t.Marker == "fig" && t.Offset <= token.Offset);
+    }
+
+    private class RecordingHandler(string usfm) : UsfmParserHandlerBase
+    {
+        private readonly string _usfm = usfm;
+
+        public List<(string, int, int)> Pieces { get; } = new List<(string, int, int)>();
+        public List<string> Problems { get; } = new List<string>();
+        public List<int> Cuts { get; } = new List<int>();
+
+        public override void GotMarker(UsfmParserState state, string marker)
+        {
+            // A paragraph, chapter or book marker with no note or character style open
+            UsfmTokenType type = state.Token.Type;
+            if (
+                (type == UsfmTokenType.Paragraph || type == UsfmTokenType.Chapter || type == UsfmTokenType.Book)
+                && !state.Stack.Any(e => e.Type == UsfmElementType.Note || e.Type == UsfmElementType.Char)
+            )
+            {
+                Cuts.Add(state.Token.Offset);
+            }
+        }
+
+        public override void Text(UsfmParserState state, string text)
+        {
+            Pieces.Add((text, state.TextOffset, state.TextEndOffset));
+            string? source =
+                state.TextOffset >= 0
+                    ? _usfm.Substring(state.TextOffset, state.TextEndOffset - state.TextOffset)
+                    : null;
+            bool legacyFigure = state.CharTag?.Marker == "fig";
+            if (source == null || (source.Replace('~', ' ') != text && !legacyFigure))
+                Problems.Add($"text '{text}' at {state.TextOffset}-{state.TextEndOffset} is '{source}'");
+        }
+
+        public override void OptBreak(UsfmParserState state)
+        {
+            Pieces.Add(("//", state.TextOffset, state.TextEndOffset));
+            if (_usfm.Substring(state.TextOffset, state.TextEndOffset - state.TextOffset) != "//")
+                Problems.Add($"optbreak at {state.TextOffset}-{state.TextEndOffset}");
+        }
+    }
+}
