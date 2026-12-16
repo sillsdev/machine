@@ -32,6 +32,12 @@ namespace SIL.Machine.Corpora
 
         public IReadOnlyList<UsfmToken> Tokens => _tokens;
 
+        public Dictionary<(int BookNum, int ChapterNum), VerseRef> RelocatedChapterRefs { get; } =
+            new Dictionary<(int BookNum, int ChapterNum), VerseRef>();
+
+        public Dictionary<(int BookNum, int ChapterNum, int VerseNum), VerseRef> RelocatedSegmentRefs { get; } =
+            new Dictionary<(int BookNum, int ChapterNum, int VerseNum), VerseRef>();
+
         public override void Chapter(
             UsfmParserState state,
             string number,
@@ -42,16 +48,28 @@ namespace SIL.Machine.Corpora
         {
             base.Chapter(state, number, marker, altNumber, pubNumber);
             ProcessTokens(state);
+            if (_prevVerseRef.IsDefault)
+                AddTrailingTokens();
             VerseRef vr = state.VerseRef;
             // The versification of verse 0 cannot properly be changed
             vr.Verse = "1";
-            if (
-                !_prevVerseRef.IsDefault
-                && (
-                    vr.ChangeVersificationWithSegments(_targetVersification).Book != _prevVerseRef.Book
-                    || vr.ChapterNum == -1
-                )
-            )
+            VerseRef targetVerseRef = vr.ChangeVersificationWithSegments(_targetVersification);
+            if (!_prevVerseRef.IsDefault && targetVerseRef.BookNum == _prevVerseRef.BookNum)
+            {
+                if (targetVerseRef.ChapterNum == _prevVerseRef.ChapterNum)
+                {
+                    RelocatedChapterRefs[(state.VerseRef.BookNum, state.VerseRef.ChapterNum)] = _prevVerseRef;
+                }
+                else if (targetVerseRef.ChapterNum != state.VerseRef.ChapterNum)
+                {
+                    RelocatedChapterRefs[(state.VerseRef.BookNum, state.VerseRef.ChapterNum)] = new VerseRef(
+                        $"{targetVerseRef.Book} {targetVerseRef.Chapter}:0",
+                        _targetVersification
+                    );
+                }
+            }
+
+            if (!_prevVerseRef.IsDefault && (targetVerseRef.Book != _prevVerseRef.Book || vr.ChapterNum == -1))
             {
                 _skip = true;
             }
@@ -76,6 +94,16 @@ namespace SIL.Machine.Corpora
                 .VerseRef.AllVerses()
                 .Select(vr => vr.ChangeVersificationWithSegments(_targetVersification))
                 .ToList();
+            if (
+                !_prevVerseRef.IsDefault
+                && _prevVerseRef.BookNum == verseRefs[0].BookNum
+                && _prevVerseRef.ChapterNum != verseRefs[0].ChapterNum
+                && _trailingVerseTokens.Count > 0
+            )
+            {
+                RelocatedSegmentRefs[(_prevVerseRef.BookNum, _prevVerseRef.ChapterNum, _prevVerseRef.VerseNum)] =
+                    new VerseRef($"{verseRefs[0].Book} {verseRefs[0].Chapter}:0", _targetVersification);
+            }
 
             if (
                 (

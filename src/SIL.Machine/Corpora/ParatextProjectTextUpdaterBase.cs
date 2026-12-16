@@ -47,19 +47,6 @@ namespace SIL.Machine.Corpora
                 usfm = reader.ReadToEnd();
             }
 
-            var handler = new UpdateUsfmParserHandler(
-                rows,
-                fullName is null ? null : $"- {fullName}",
-                textBehavior,
-                paragraphBehavior,
-                embedBehavior,
-                styleBehavior,
-                preserveParagraphStyles,
-                updateBlockHandlers,
-                remarks,
-                errorHandler,
-                compareSegments
-            );
             try
             {
                 var tokenizer = new UsfmTokenizer(_settings.Stylesheet);
@@ -79,8 +66,22 @@ namespace SIL.Machine.Corpora
                         allowInvisibleChars: _settings.AllowInvisibleChars
                     );
                     tokens = converter.Tokens;
+                    rows = RelocateRows(rows, converter.RelocatedChapterRefs, converter.RelocatedSegmentRefs);
                     parseVersification = rowsVersification;
                 }
+                var handler = new UpdateUsfmParserHandler(
+                    rows,
+                    fullName is null ? null : $"- {fullName}",
+                    textBehavior,
+                    paragraphBehavior,
+                    embedBehavior,
+                    styleBehavior,
+                    preserveParagraphStyles,
+                    updateBlockHandlers,
+                    remarks,
+                    errorHandler,
+                    compareSegments
+                );
                 UsfmParser.Parse(
                     tokens,
                     handler,
@@ -99,6 +100,56 @@ namespace SIL.Machine.Corpora
                 sb.Append($". Error: '{ex.Message}'");
                 throw new InvalidOperationException(sb.ToString(), ex);
             }
+        }
+
+        private static IReadOnlyList<UpdateUsfmRow> RelocateRows(
+            IReadOnlyList<UpdateUsfmRow> rows,
+            IReadOnlyDictionary<(int BookNum, int ChapterNum), VerseRef> relocatedChapterRefs,
+            IReadOnlyDictionary<(int BookNum, int ChapterNum, int VerseNum), VerseRef> relocatedSegmentRefs
+        )
+        {
+            if (rows == null || !rows.Any() || (!relocatedChapterRefs.Any() && !relocatedSegmentRefs.Any()))
+            {
+                return rows;
+            }
+
+            var relocatedRows = new List<UpdateUsfmRow>(rows.Count);
+            bool anyRowsRelocated = false;
+            foreach (UpdateUsfmRow row in rows)
+            {
+                bool rowRelocated = false;
+                ScriptureRef[] refs = row
+                    .Refs.Select(r =>
+                    {
+                        if (
+                            r.VerseNum == 0
+                            && relocatedChapterRefs.TryGetValue((r.BookNum, r.ChapterNum), out VerseRef verseRef)
+                        )
+                        {
+                            rowRelocated = true;
+                            return new ScriptureRef(verseRef, r.Path);
+                        }
+                        if (
+                            r.Path.Count > 0
+                            && relocatedSegmentRefs.TryGetValue(
+                                (r.BookNum, r.ChapterNum, r.VerseNum),
+                                out VerseRef segmentVerseRef
+                            )
+                        )
+                        {
+                            rowRelocated = true;
+                            return new ScriptureRef(segmentVerseRef, r.Path);
+                        }
+                        return r;
+                    })
+                    .ToArray();
+                anyRowsRelocated |= rowRelocated;
+                relocatedRows.Add(rowRelocated ? new UpdateUsfmRow(refs, row.Text, row.Metadata) : row);
+            }
+
+            return anyRowsRelocated
+                ? relocatedRows.Where(row => row.Refs.Any()).OrderBy(row => row.Refs[0]).ToList()
+                : rows;
         }
 
         /// <summary>
