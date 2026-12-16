@@ -44,14 +44,23 @@ namespace SIL.Machine.Corpora
             int index = 0; // Current position
             int lineNum = 1; // Current line number
             int previousIndex = 0;
+            int lastNewlineIndex = -1; // Index of the last '\n' before previousIndex, or -1
             while (index < usfm.Length)
             {
                 int nextMarkerIndex = (index < usfm.Length - 1) ? usfm.IndexOf('\\', index + 1) : -1;
                 if (nextMarkerIndex == -1)
                     nextMarkerIndex = usfm.Length;
 
-                lineNum += usfm.Substring(previousIndex, index - previousIndex).Count(c => c == '\n');
-                int colNum = index - usfm.LastIndexOf('\n', index);
+                for (int i = previousIndex; i < index; i++)
+                {
+                    if (usfm[i] == '\n')
+                    {
+                        lineNum++;
+                        lastNewlineIndex = i;
+                    }
+                }
+                // Same as index - usfm.LastIndexOf('\n', index), without rescanning from index on every token
+                int colNum = index - (usfm[index] == '\n' ? index : lastNewlineIndex);
                 previousIndex = index;
 
                 // If text, create text token until end or next \
