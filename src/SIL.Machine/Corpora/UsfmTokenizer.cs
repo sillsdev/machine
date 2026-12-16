@@ -127,8 +127,9 @@ namespace SIL.Machine.Corpora
                 {
                     // make sure that previous token was a milestone - have to skip space only tokens that may have been added when
                     // preserveSpace is true.
-                    UsfmToken prevToken =
-                        tokens.Count > 0 ? tokens.Last(t => t.Type != UsfmTokenType.Text || t.Text.Trim() != "") : null;
+                    UsfmToken prevToken = tokens.LastOrDefault(t =>
+                        t.Type != UsfmTokenType.Text || t.Text.Trim() != ""
+                    );
                     if (
                         prevToken != null
                         && (prevToken.Type == UsfmTokenType.Milestone || prevToken.Type == UsfmTokenType.MilestoneEnd)
@@ -671,6 +672,7 @@ namespace SIL.Machine.Corpora
 
             if (
                 expectedStartMarker == ""
+                && tokens.Count > 0
                 && (tokens.Last().Type == UsfmTokenType.Milestone || tokens.Last().Type == UsfmTokenType.MilestoneEnd)
             )
             {
