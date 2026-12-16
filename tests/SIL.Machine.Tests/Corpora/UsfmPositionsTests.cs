@@ -45,7 +45,7 @@ public class UsfmPositionsTests
                 switch (token.Type)
                 {
                     case UsfmTokenType.Text:
-                        if (preserve && token.EndOffset - token.Offset > 0 && !source.StartsWith("\\"))
+                        if (preserve && token.EndOffset - token.Offset > 0 && !IsUnclosedMilestone(token, source))
                         {
                             // The legacy figure caption is replaced by one of its fields
                             if (!IsLegacyFigure(tokens, token))
@@ -153,11 +153,36 @@ public class UsfmPositionsTests
     }
 
     [Test]
+    public void Positions_UnclosedMilestone_TextIsOneCharacterLonger()
+    {
+        string usfm = "\\p a\\ts-e\r\nb";
+        IReadOnlyList<UsfmToken> tokens = new UsfmTokenizer(Stylesheet).Tokenize(usfm, preserveWhitespace: true);
+        UsfmToken text = tokens.Single(t => t.Type == UsfmTokenType.Text && t.Text.StartsWith("\\ts-e"));
+        Assert.That(usfm.Substring(text.Offset, text.EndOffset - text.Offset), Is.Not.EqualTo(text.Text));
+        Assert.That(text.EndOffset, Is.EqualTo(usfm.Length));
+    }
+
+    [Test]
+    public void Positions_TextBeforeAnAttributeOfAMilestone_LeavesTheAttributeInNoToken()
+    {
+        string usfm = "\\ts-s a|b\\*";
+        IReadOnlyList<UsfmToken> tokens = new UsfmTokenizer(Stylesheet).Tokenize(usfm, preserveWhitespace: true);
+        int bar = usfm.IndexOf('|');
+        Assert.That(tokens.Any(t => t.Offset <= bar && bar < t.EndOffset), Is.False);
+    }
+
+    [Test]
     public void ParserText_NoBreakSpace()
     {
         var handler = new RecordingHandler("\\p a~b//c");
         UsfmParser.Parse("\\p a~b//c", handler, Stylesheet, preserveWhitespace: true);
         Assert.That(handler.Pieces, Is.EqualTo(new[] { (" a\u00A0b", 2, 6), ("//", 6, 8), ("c", 8, 9) }));
+    }
+
+    // A milestone with no closing \* is read as text that starts with its marker; a space is added after the marker
+    private static bool IsUnclosedMilestone(UsfmToken token, string source)
+    {
+        return source.StartsWith("\\") && token.Text.StartsWith("\\");
     }
 
     private static bool IsLegacyFigure(IReadOnlyList<UsfmToken> tokens, UsfmToken token)
