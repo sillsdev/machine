@@ -308,7 +308,7 @@ namespace SIL.Machine.Corpora
                         // the partially typed milestone more be reformatted to have a normal ending even if it hasn't been typed yet.
                         if (!MilestoneEnded(usfm, index))
                         {
-                            int endOfText = (index < usfm.Length - 1) ? usfm.IndexOf('\\', index + 1) : -1;
+                            int endOfText = (index < usfm.Length) ? usfm.IndexOf('\\', index) : -1;
                             if (endOfText == -1)
                                 endOfText = usfm.Length;
                             string milestoneText = usfm.Substring(index, endOfText - index);
