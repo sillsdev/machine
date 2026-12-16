@@ -81,7 +81,7 @@ namespace SIL.Machine.Corpora
 
         public string NestlessMarker
         {
-            get { return Marker != null && Marker[0] == '+' ? Marker.Substring(1) : Marker; }
+            get { return Marker != null && Marker.Length > 0 && Marker[0] == '+' ? Marker.Substring(1) : Marker; }
         }
 
         public override bool Equals(object obj)
