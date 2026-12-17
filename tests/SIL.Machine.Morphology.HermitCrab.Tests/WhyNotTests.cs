@@ -575,6 +575,83 @@ public class WhyNotTests
         Assert.That(Ids(report, "unused"), Does.Not.Contain("aDa"));
     }
 
+    private static string AdhocGrammarWith(string allomorphRules, string morphemeRules, string extraSubrule)
+    {
+        string xml = File.ReadAllText(AdhocGrammar);
+        xml = Regex.Replace(
+            xml,
+            @"<AllomorphCoOccurrenceRules>.*?</AllomorphCoOccurrenceRules>",
+            allomorphRules.Length == 0
+                ? ""
+                : "<AllomorphCoOccurrenceRules>" + allomorphRules + "</AllomorphCoOccurrenceRules>",
+            RegexOptions.Singleline
+        );
+        if (morphemeRules.Length > 0)
+        {
+            xml = xml.Replace(
+                "</Strata>",
+                "</Strata><MorphemeCoOccurrenceRules>" + morphemeRules + "</MorphemeCoOccurrenceRules>"
+            );
+        }
+        if (extraSubrule.Length > 0)
+        {
+            xml = Regex.Replace(
+                xml,
+                @"</MorphologicalSubrules>(\s*<MorphemeId>TA2)",
+                extraSubrule + "</MorphologicalSubrules>$1"
+            );
+        }
+        string grammar = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"whynot-{Guid.NewGuid():N}.xml");
+        File.WriteAllText(grammar, xml);
+        return grammar;
+    }
+
+    [Test]
+    public void AllomorphUse_ARequiredPartnerThatNeverAppearsStaysUnused()
+    {
+        // Every ta- allomorph requires aBa, which tada lacks: the owners are rejected, aBa was never reached.
+        string rules = string.Concat(
+            new[] { "subTa1a", "subTa1b", "subTa2a", "subTa2b" }.Select(id =>
+                $"<AllomorphCoOccurrenceRule type=\"require\" primaryAllomorph=\"{id}\" otherAllomorphs=\"aBa\" adjacency=\"anywhere\" />"
+            )
+        );
+
+        JsonElement report = AllomorphUseReport(AdhocGrammarWith(rules, "", ""), new[] { "tada" }, out _);
+
+        Assert.That(Ids(report, "rejected_only"), Is.EqualTo(new[] { "subTa1a", "subTa1b", "subTa2a", "subTa2b" }));
+        Assert.That(Ids(report, "unused"), Does.Contain("aBa"));
+        Assert.That(Ids(report, "unused"), Does.Not.Contain("subTa1b"));
+    }
+
+    [Test]
+    public void AllomorphUse_AMorphemeExclusionCreditsOnlyTheAllomorphInTheWord()
+    {
+        // subTa2c can never apply to tada (its stem must start with g), so it is a sibling that is not in any
+        // failed word and stays unused.
+        string sibling =
+            "<MorphologicalSubrule id=\"subTa2c\"><MorphologicalInput><PhoneticSequence id=\"stem_subTa2c\">"
+            + "<SimpleContext naturalClass=\"ncG\" /><OptionalSegmentSequence min=\"0\" max=\"-1\">"
+            + "<SimpleContext naturalClass=\"ncAny\" /></OptionalSegmentSequence></PhoneticSequence></MorphologicalInput>"
+            + "<MorphologicalOutput><InsertSegments><PhoneticShape>ta</PhoneticShape></InsertSegments>"
+            + "<CopyFromInput index=\"stem_subTa2c\" /></MorphologicalOutput></MorphologicalSubrule>";
+        string rules =
+            "<MorphemeCoOccurrenceRule type=\"exclude\" primaryMorpheme=\"eDa\" otherMorphemes=\"mrTa1\" adjacency=\"anywhere\" />"
+            + "<MorphemeCoOccurrenceRule type=\"exclude\" primaryMorpheme=\"eDa\" otherMorphemes=\"mrTa2\" adjacency=\"anywhere\" />";
+        string grammar = AdhocGrammarWith("", rules, sibling);
+        string xml = File.ReadAllText(grammar)
+            .Replace(
+                "</NaturalClasses>",
+                "<SegmentNaturalClass id=\"ncG\"><Name>G</Name><Segment segment=\"cG\" /></SegmentNaturalClass></NaturalClasses>"
+            );
+        File.WriteAllText(grammar, xml);
+
+        JsonElement report = AllomorphUseReport(grammar, new[] { "tada" }, out _);
+
+        Assert.That(Ids(report, "rejected_only"), Does.Contain("aDa"));
+        Assert.That(Ids(report, "unused"), Does.Contain("subTa2c"));
+        Assert.That(Ids(report, "rejected_only"), Does.Not.Contain("subTa2c"));
+    }
+
     private static readonly string DisjunctiveGrammar = Path.Combine(
         AppContext.BaseDirectory,
         "..",

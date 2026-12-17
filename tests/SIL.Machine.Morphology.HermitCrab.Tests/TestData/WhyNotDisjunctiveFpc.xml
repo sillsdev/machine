@@ -8,11 +8,8 @@
         <Name>root</Name>
       </PartOfSpeech>
     </PartsOfSpeech>
-    <!-- Every segment gets a UNIQUE symbol of one phonological feature: without features, a
-         SegmentNaturalClass constraint degrades to "any segment" in the Rust port (the documented
-         pre-existing Tier-1 #3 residual, hc-rules/src/bridge.rs::nat_class_lanes) - that residual
-         is NOT what this fixture probes, and letting it fire here would contaminate the
-         disjunctive-recheck rows (same fixture-authoring technique as affix-shapes/infix). -->
+    <!-- Every segment gets a unique symbol of one phonological feature, so a segment natural class selects exactly
+         its segments and the disjunctive-allomorph rows are not affected by feature-less classes. -->
     <PhonologicalFeatureSystem>
       <SymbolicFeature id="featPh">
         <Name>ph</Name>
@@ -91,14 +88,11 @@
             </MorphologicalSubrules>
             <Gloss>TA</Gloss>
           </MorphologicalRule>
-          <!-- ruleD: plain affix disjunctivity. Two disjunctive subrules (= two AffixProcessAllomorphs of
-               one rule): subrule 0 ("-za") applies only to a stem ending in k, which HCLoader writes as
-               part of the stem pattern (a suffix's left context is never an environment,
-               LoadFormAffixProcessAllomorph, HCLoader.cs:1604-1626); subrule 1 ("-da") is the elsewhere
-               case. Because subrule 0 has no environment, the synthesis loop stops after it
-               (SynthesisAffixProcessRule.cs:235-242), so "-da" is never tried on a k-final stem and the
-               final-validity re-check has nothing to reject. The re-check on an affix is pinned by
-               ruleE below, whose first subrule takes a right environment, which HCLoader can write. -->
+          <!-- ruleD: plain affix disjunctivity. Two disjunctive subrules of one rule: subrule 0 ("-za") applies only
+               to a stem ending in k, written as part of the stem pattern because a suffix's left context is not an
+               environment; subrule 1 ("-da") is the elsewhere case. Subrule 0 has no environment, so synthesis
+               stops after it and "-da" is never tried on a k-final stem: the final-validity re-check has nothing
+               to reject. ruleE pins the re-check with a right environment on its first subrule. -->
           <MorphologicalRule id="ruleD" requiredPartsOfSpeech="posRoot" outputPartOfSpeech="posRoot">
             <Name>d-suffix</Name>
             <MorphologicalSubrules>
@@ -131,13 +125,11 @@
             </MorphologicalSubrules>
             <Gloss>D</Gloss>
           </MorphologicalRule>
-          <!-- ruleE: the AFFIX disjunctivity probe, with the one environment HCLoader writes on a suffix: a
-               RIGHT environment. Subrule 0 ("-ze") requires a following t, so the synthesis loop does NOT
-               break after it (SynthesisAffixProcessRule.cs:235-242) and subrule 1 ("-de", the elsewhere
-               case) also produces an output, which records subrule 0 in its passed-over set
-               (appliedAllomorphIndices, cs:138,201-202). At final validity (Allomorph.IsWordValid's second
-               loop, Allomorph.cs:127-152) a "-de" parse is rejected whenever subrule 0's environment is ALSO
-               satisfied at the same morph position, that is, when ruleT's "-ta" follows. -->
+          <!-- ruleE: the affix disjunctivity probe, using a right environment on a suffix. Subrule 0 ("-ze") requires
+               a following t, so synthesis continues and subrule 1 ("-de", the elsewhere case) also produces an
+               output, recording subrule 0 as passed over. At final validity a "-de" parse is rejected whenever
+               subrule 0's environment is also satisfied at the same morph position, that is, when ruleT's "-ta"
+               follows. -->
           <MorphologicalRule id="ruleE" requiredPartsOfSpeech="posRoot" outputPartOfSpeech="posRoot">
             <Name>e-suffix</Name>
             <MorphologicalSubrules>
