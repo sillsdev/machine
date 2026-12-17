@@ -43,17 +43,23 @@ public class FileParatextProjectSettingsParserTests
         Assert.That(testTag.TextType, Is.EqualTo(UsfmTextType.Other));
     }
 
-    [Test]
-    public void Parse_ProjectStylesheetInProjectFolder()
+    [TestCase("usfm.sty")]
+    [TestCase("mystyle.sty")]
+    public void Parse_ProjectStylesheetInProjectFolder(string stylesheetFileName)
     {
         string projectDir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         Directory.CreateDirectory(projectDir);
         try
         {
-            foreach (string name in new[] { "Settings.xml", "Custom.vrs" })
-                File.Copy(Path.Combine(CorporaTestHelpers.UsfmTestProjectPath, name), Path.Combine(projectDir, name));
+            string settingsXml = File.ReadAllText(Path.Combine(CorporaTestHelpers.UsfmTestProjectPath, "Settings.xml"))
+                .Replace("<StyleSheet>usfm.sty</StyleSheet>", $"<StyleSheet>{stylesheetFileName}</StyleSheet>");
+            File.WriteAllText(Path.Combine(projectDir, "Settings.xml"), settingsXml);
+            File.Copy(
+                Path.Combine(CorporaTestHelpers.UsfmTestProjectPath, "Custom.vrs"),
+                Path.Combine(projectDir, "Custom.vrs")
+            );
             File.WriteAllText(
-                Path.Combine(projectDir, "usfm.sty"),
+                Path.Combine(projectDir, stylesheetFileName),
                 "\\Marker zown\n\\Name zown - project copy\n\\StyleType Character\n\\TextType Other\n"
             );
 
