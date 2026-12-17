@@ -93,6 +93,10 @@ namespace SIL.Machine.Corpora
 
                 return;
             }
+            else if (state.VerseRef.VerseNum <= 0)
+            {
+                return;
+            }
             else if (
                 VerseRef.AreOverlappingVersesRanges(verse1: verseRef.Verse, verse2: _curVerseRef.Verse)
                 && VerseRef.AreOverlappingVersesRanges(verse1: number, verse2: _curVerseRef.Verse)

@@ -23,9 +23,44 @@ public class UsfmParserTests
         Assert.That(handler.Verses, Is.EqualTo(new[] { "GEN 1:1", "GEN 1:1" }));
     }
 
+    [Test]
+    public void Parse_LeadingVerseWithoutAValidNumber_UsesVerseZeroAndEmitsText()
+    {
+        var handler = new VerseRecorder();
+        UsfmParser.Parse("\\v x a\\v 1 b", handler);
+        Assert.That(handler.VerseNums, Is.EqualTo(new[] { 0, 1 }));
+        Assert.That(handler.IsVerseTexts, Is.EqualTo(new[] { false, true }));
+        Assert.That(handler.Texts, Is.EqualTo(new[] { "a ", "b" }));
+    }
+
+    [TestCase("\\v x a")]
+    [TestCase("\\v x a\\c 1\\p\\v 1 b")]
+    [TestCase("\\p\\v x a\\v 1 b")]
+    [TestCase("\\c 1\\p\\v x a\\v 1 b")]
+    [TestCase("\\id GEN\\v x a\\c 1\\p\\v 1 b")]
+    public void UpdateUsfm_LeadingVerseWithoutAValidNumber_PreservesText(string usfm)
+    {
+        var handler = new UpdateUsfmParserHandler();
+        UsfmParser.Parse(usfm, handler);
+        string updated = handler.GetUsfm();
+        Assert.That(updated, Does.Contain("\\v x a"), $"actual: {updated}");
+        if (usfm.Contains("\\v 1 b"))
+            Assert.That(updated, Does.Contain("\\v 1 b"), $"actual: {updated}");
+        if (usfm.StartsWith("\\id GEN"))
+            Assert.That(updated, Does.Contain("\\id GEN"), $"actual: {updated}");
+
+        var refHandler = new ScriptureRefRecorder();
+        UsfmParser.Parse(usfm, refHandler);
+        Assert.That(refHandler.OpenVerseBlocks, Is.EqualTo(0));
+        Assert.That(refHandler.OpenNonVerseBlocks, Is.EqualTo(0));
+    }
+
     private class VerseRecorder : UsfmParserHandlerBase
     {
         public List<string> Verses { get; } = new List<string>();
+        public List<int> VerseNums { get; } = new List<int>();
+        public List<bool> IsVerseTexts { get; } = new List<bool>();
+        public List<string> Texts { get; } = new List<string>();
 
         public override void Verse(
             UsfmParserState state,
@@ -36,6 +71,39 @@ public class UsfmParserTests
         )
         {
             Verses.Add(state.VerseRef.ToString());
+            VerseNums.Add(state.VerseRef.VerseNum);
+            IsVerseTexts.Add(state.IsVerseText);
+        }
+
+        public override void Text(UsfmParserState state, string text)
+        {
+            Texts.Add(text);
+        }
+    }
+
+    private class ScriptureRefRecorder : ScriptureRefUsfmParserHandlerBase
+    {
+        public int OpenVerseBlocks { get; private set; }
+        public int OpenNonVerseBlocks { get; private set; }
+
+        protected override void StartVerseText(UsfmParserState state, IReadOnlyList<ScriptureRef> scriptureRefs)
+        {
+            OpenVerseBlocks++;
+        }
+
+        protected override void EndVerseText(UsfmParserState state, IReadOnlyList<ScriptureRef> scriptureRefs)
+        {
+            OpenVerseBlocks--;
+        }
+
+        protected override void StartNonVerseText(UsfmParserState state, ScriptureRef scriptureRef)
+        {
+            OpenNonVerseBlocks++;
+        }
+
+        protected override void EndNonVerseText(UsfmParserState state, ScriptureRef scriptureRef)
+        {
+            OpenNonVerseBlocks--;
         }
     }
 }
