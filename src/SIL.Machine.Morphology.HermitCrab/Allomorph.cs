@@ -182,7 +182,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                         {
                             morpher.TraceManager.Failed(
                                 morpher.Language,
-                                word,
+                                TraceWord(word, analysis),
                                 FailureReason.AllomorphCoOccurrenceRules,
                                 this,
                                 rule
@@ -208,7 +208,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                         {
                             morpher.TraceManager.Failed(
                                 morpher.Language,
-                                word,
+                                TraceWord(word, analysis),
                                 FailureReason.MorphemeCoOccurrenceRules,
                                 this,
                                 rule
@@ -220,6 +220,17 @@ namespace SIL.Machine.Morphology.HermitCrab
             }
 
             return true;
+        }
+
+        // an analysis prune sees a word that is still being built, so the trace gets a copy that says so
+        private static Word TraceWord(Word word, bool analysis)
+        {
+            if (!analysis)
+                return word;
+            Word copy = word.Clone();
+            copy.IsTerminatedEarly = true;
+            copy.Freeze();
+            return copy;
         }
 
         public int CompareTo(Allomorph other)
