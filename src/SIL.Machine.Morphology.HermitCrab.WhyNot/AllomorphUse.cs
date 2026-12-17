@@ -13,7 +13,7 @@ namespace SIL.Machine.Morphology.HermitCrab.WhyNot;
 /// A word with no parse also uses the allomorph that a DisjunctiveAllomorph failure names as the blocker, because
 /// the word was blocked by it; other failures may remain once it is deleted, as validity stops at the first
 /// failing allomorph. An allomorph that a no-parse word failed on, through its Environments or through a
-/// co-occurrence rule (the allomorph owning the rule and the allomorphs or morphemes the rule names), is only
+/// co-occurrence rule (the allomorph owning the rule, and the partners it names that the word holds), is only
 /// recorded as rejecting: deleting it leaves the word unparsed, so it is weak evidence and does not count as
 /// used. Blockers are inspected on no-parse words only, so a blocker that merely removes one reading of a word
 /// that does parse is not seen. Merely visiting an allomorph during lexical lookup is not a use.
@@ -107,17 +107,15 @@ public class AllomorphUse
             case FailureReason.Environments:
                 AddKey(keys, failed.Allomorph);
                 break;
-            case FailureReason.AllomorphCoOccurrenceRules when failed.FailureObject is AllomorphCoOccurrenceRule rule:
+            case FailureReason.AllomorphCoOccurrenceRules:
+            case FailureReason.MorphemeCoOccurrenceRules:
+                // The owner failed the rule. Partners count only when the word holds them: an absent partner of a
+                // Require rule, or a sibling allomorph of a named morpheme, was not reached.
                 AddKey(keys, failed.Allomorph);
-                foreach (Allomorph other in rule.Others)
-                    AddKey(keys, other);
-                break;
-            case FailureReason.MorphemeCoOccurrenceRules when failed.FailureObject is MorphemeCoOccurrenceRule rule:
-                AddKey(keys, failed.Allomorph);
-                foreach (Morpheme other in rule.Others)
+                foreach (var partner in WhyNotAnalyzer.CoOccurrencePartners(failed).Partners)
                 {
-                    for (int i = 0; i < other.AllomorphCount; i++)
-                        AddKey(keys, other.GetAllomorph(i));
+                    if (partner.InWord != null)
+                        AddKey(keys, partner.InWord);
                 }
                 break;
         }
