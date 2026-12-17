@@ -25,9 +25,10 @@ namespace SIL.Machine.Corpora
 
         public UsfmStylesheet CreateStylesheet(string fileName)
         {
+            string stylesheetFileName = GetFileName(fileName);
             string customStylesheetFileName = GetFileName("custom.sty");
             return new UsfmStylesheet(
-                fileName,
+                stylesheetFileName != null ? Path.Combine(_projectDir, stylesheetFileName) : fileName,
                 customStylesheetFileName != null ? Path.Combine(_projectDir, customStylesheetFileName) : null
             );
         }

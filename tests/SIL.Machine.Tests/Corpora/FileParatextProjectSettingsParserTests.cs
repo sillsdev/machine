@@ -44,6 +44,30 @@ public class FileParatextProjectSettingsParserTests
     }
 
     [Test]
+    public void Parse_ProjectStylesheetInProjectFolder()
+    {
+        string projectDir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        Directory.CreateDirectory(projectDir);
+        try
+        {
+            foreach (string name in new[] { "Settings.xml", "Custom.vrs" })
+                File.Copy(Path.Combine(CorporaTestHelpers.UsfmTestProjectPath, name), Path.Combine(projectDir, name));
+            File.WriteAllText(
+                Path.Combine(projectDir, "usfm.sty"),
+                "\\Marker zown\n\\Name zown - project copy\n\\StyleType Character\n\\TextType Other\n"
+            );
+
+            ParatextProjectSettings settings = new FileParatextProjectSettingsParser(projectDir).Parse();
+
+            Assert.That(settings.Stylesheet.GetTag("zown").StyleType, Is.EqualTo(UsfmStyleType.Character));
+        }
+        finally
+        {
+            Directory.Delete(projectDir, true);
+        }
+    }
+
+    [Test]
     public void Parse_ParentProject()
     {
         FileParatextProjectSettingsParser parser = new(CorporaTestHelpers.UsfmTestProjectPath);
