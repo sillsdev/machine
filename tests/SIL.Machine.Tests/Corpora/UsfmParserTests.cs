@@ -33,26 +33,32 @@ public class UsfmParserTests
         Assert.That(handler.Texts, Is.EqualTo(new[] { "a ", "b" }));
     }
 
-    [TestCase("\\v x a")]
-    [TestCase("\\v x a\\c 1\\p\\v 1 b")]
-    [TestCase("\\p\\v x a\\v 1 b")]
-    [TestCase("\\c 1\\p\\v x a\\v 1 b")]
-    [TestCase("\\id GEN\\v x a\\c 1\\p\\v 1 b")]
-    public void UpdateUsfm_LeadingVerseWithoutAValidNumber_PreservesText(string usfm)
+    [TestCase("\\v x a", new[] { "\\v x a" })]
+    [TestCase("\\v x a\\c 1\\p\\v 1 b", new[] { "\\v x a", "\\v 1 b" })]
+    [TestCase("\\p\\v x a\\v 1 b", new[] { "\\v x a", "\\v 1 b" })]
+    [TestCase("\\c 1\\p\\v x a\\v 1 b", new[] { "\\v x a", "\\v 1 b" })]
+    [TestCase("\\id GEN\\v x a\\c 1\\p\\v 1 b", new[] { "\\id GEN", "\\v x a", "\\v 1 b" })]
+    public void UpdateUsfm_LeadingVerseWithoutAValidNumber_PreservesText(string usfm, string[] expected)
     {
         var handler = new UpdateUsfmParserHandler();
         UsfmParser.Parse(usfm, handler);
         string updated = handler.GetUsfm();
-        Assert.That(updated, Does.Contain("\\v x a"), $"actual: {updated}");
-        if (usfm.Contains("\\v 1 b"))
-            Assert.That(updated, Does.Contain("\\v 1 b"), $"actual: {updated}");
-        if (usfm.StartsWith("\\id GEN"))
-            Assert.That(updated, Does.Contain("\\id GEN"), $"actual: {updated}");
+        foreach (string part in expected)
+            Assert.That(updated, Does.Contain(part), $"actual: {updated}");
 
         var refHandler = new ScriptureRefRecorder();
         UsfmParser.Parse(usfm, refHandler);
         Assert.That(refHandler.OpenVerseBlocks, Is.EqualTo(0));
         Assert.That(refHandler.OpenNonVerseBlocks, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void UpdateUsfm_LeadingVerseWithoutAValidNumberAfterDuplicateVerse_PreservesText()
+    {
+        var handler = new UpdateUsfmParserHandler();
+        UsfmParser.Parse("\\id GEN\\c 1\\p\\v 1 a\\v 1 b\\c 2\\p\\v x c", handler);
+        string updated = handler.GetUsfm();
+        Assert.That(updated, Does.Contain("\\v x c"), $"actual: {updated}");
     }
 
     private class VerseRecorder : UsfmParserHandlerBase

@@ -95,6 +95,7 @@ namespace SIL.Machine.Corpora
             }
             else if (state.VerseRef.VerseNum <= 0)
             {
+                DuplicateVerse = false;
                 return;
             }
             else if (
