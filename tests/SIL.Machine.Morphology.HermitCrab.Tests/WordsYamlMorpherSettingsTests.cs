@@ -147,20 +147,21 @@ public sealed class WordsYamlMorpherSettingsTests
     {
         Fixture fixture = Fixture
             .DiscoverAll(ConformanceSuite.Root())
-            .Single(f => f.Id == "edge-cases/deletion-reapplications");
-        WordRun variant = fixture.Words.Variants.Single(v => v.Name == "del-reapps-two");
+            .OrderBy(f => f.Id, StringComparer.Ordinal)
+            .First(f => f.Words.Variants.Count > 0 && f.Words.Variants.All(v => v.Words.Count > 0));
+        WordRun variant = fixture.Words.Variants[0];
         variant.Words[0].Parses[0].Signature = "deliberately-wrong";
 
         RunReport report = Runner.RunSelfCheck(
             new List<Fixture> { fixture },
             includePathological: true,
-            new HashSet<string> { "phonology", MorpherSettings.Capability },
+            new HashSet<string>(fixture.Words.Requires, StringComparer.Ordinal),
             propose: false,
             TextWriter.Null
         );
 
         FixtureResult failed = report.Results.Single(r =>
-            r.FixtureId.Contains("variant del-reapps-two", StringComparison.Ordinal)
+            r.FixtureId.Contains("variant " + variant.Name, StringComparison.Ordinal)
         );
         Assert.That(failed.Outcome, Is.EqualTo(FixtureOutcome.Failed));
         Assert.That(failed.Reason, Does.Contain("mismatched"));
@@ -171,7 +172,11 @@ public sealed class WordsYamlMorpherSettingsTests
     {
         Fixture fixture = Fixture
             .DiscoverAll(ConformanceSuite.Root())
-            .Single(f => f.Id == "edge-cases/deletion-reapplications");
+            .OrderBy(f => f.Id, StringComparer.Ordinal)
+            .First(f =>
+                !f.Words.Morpher.IsEmpty
+                && f.Words.Requires.SequenceEqual(new[] { "phonology", MorpherSettings.Capability })
+            );
 
         Assert.That(
             RequiresDerivation.Derive(fixture.GrammarPath, fixture.Words.Morpher),
