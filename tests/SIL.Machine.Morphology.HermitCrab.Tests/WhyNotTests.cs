@@ -652,6 +652,33 @@ public class WhyNotTests
         Assert.That(Ids(report, "rejected_only"), Does.Not.Contain("subTa2c"));
     }
 
+    [Test]
+    public void AllomorphUse_AStemNameThatExcludesASiblingCountsAsABlocker()
+    {
+        // tamom is inside snP1: aDefault has no stem name and is excluded by aRestricted's, so aRestricted blocks it.
+        JsonElement report = AllomorphUseReport(TestDataFile("WhyNotStemName.xml"), new[] { "tamom" }, out _);
+
+        Assert.That(Entry(report, "aDefault").GetProperty("rejecting_words").GetInt32(), Is.EqualTo(1));
+        Assert.That(Entry(report, "aRestricted").GetProperty("blocking_words").GetInt32(), Is.EqualTo(1));
+        Assert.That(Entry(report, "aRestricted").GetProperty("used").GetBoolean(), Is.True);
+        Assert.That(Ids(report, "unused"), Does.Not.Contain("aRestricted"));
+        Assert.That(Ids(report, "rejected_only"), Does.Contain("aDefault"));
+    }
+
+    [TestCase("kap", "aRestricted")]
+    [TestCase("tok", "aBound")]
+    [TestCase("tamuk", "subReq")]
+    [TestCase("tupom", "aNoun")]
+    public void AllomorphUse_AnAllomorphTheWordFailedOnIsRejectedNotUnused(string word, string allomorph)
+    {
+        // kap needs its stem name, tok is a bound root, tamuk lacks the features subReq requires, and the noun
+        // tup cannot take a verb suffix.
+        JsonElement report = AllomorphUseReport(TestDataFile("WhyNotStemName.xml"), new[] { word }, out _);
+
+        Assert.That(Ids(report, "rejected_only"), Does.Contain(allomorph));
+        Assert.That(Ids(report, "unused"), Does.Not.Contain(allomorph));
+    }
+
     private static readonly string DisjunctiveGrammar = Path.Combine(
         AppContext.BaseDirectory,
         "..",
