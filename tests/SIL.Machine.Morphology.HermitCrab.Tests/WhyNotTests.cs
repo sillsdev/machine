@@ -514,12 +514,18 @@ public class WhyNotTests
             .Select(a => a.GetProperty("allomorph").GetString()!)
             .ToArray();
         Assert.That(all, Is.EqualTo(new[] { "aBa", "aDa", "aGa", "subTa1a", "subTa1b", "subTa2a", "subTa2b" }));
-        // The a-copies need a left context that no word-initial prefix has; da and ba occur in no word.
+        // ba occurs in no word. tada fails only on the exclusion of aDa, so aDa and the prefix copies that carry
+        // the exclusion are rejected rather than unused.
         string[] unused = root.GetProperty("unused")
             .EnumerateArray()
             .Select(a => a.GetProperty("allomorph").GetString()!)
             .ToArray();
-        Assert.That(unused, Is.EqualTo(new[] { "aBa", "aDa", "subTa1a", "subTa2a" }));
+        Assert.That(unused, Is.EqualTo(new[] { "aBa" }));
+        string[] rejectedOnly = root.GetProperty("rejected_only")
+            .EnumerateArray()
+            .Select(a => a.GetProperty("allomorph").GetString()!)
+            .ToArray();
+        Assert.That(rejectedOnly, Is.EqualTo(new[] { "aDa", "subTa1a", "subTa2a" }));
         JsonElement ga = root.GetProperty("allomorphs")
             .EnumerateArray()
             .First(a => a.GetProperty("allomorph").GetString() == "aGa");
@@ -529,6 +535,44 @@ public class WhyNotTests
         string second = Path.Combine(dir, $"whynot-u-{Guid.NewGuid():N}.json");
         Assert.That(WhyNotCli.Run(new[] { "allomorph-use", AdhocGrammar, words, second }), Is.EqualTo(0));
         Assert.That(File.ReadAllText(second), Is.EqualTo(text));
+    }
+
+    [Test]
+    public void AllomorphUse_AnAdHocProhibitionRejectionIsNotUnused()
+    {
+        // tada has no parse only because subTa1a and subTa2a exclude aDa, so aDa is rejected, not unused.
+        JsonElement report = AllomorphUseReport(AdhocGrammar, new[] { "tada" }, out _);
+
+        Assert.That(Entry(report, "aDa").GetProperty("rejecting_words").GetInt32(), Is.EqualTo(1));
+        Assert.That(Entry(report, "aDa").GetProperty("used").GetBoolean(), Is.False);
+        Assert.That(Ids(report, "rejected_only"), Does.Contain("aDa"));
+        Assert.That(Ids(report, "unused"), Does.Not.Contain("aDa"));
+    }
+
+    [Test]
+    public void AllomorphUse_AMorphemeProhibitionRejectionIsNotUnused()
+    {
+        string xml = File.ReadAllText(AdhocGrammar);
+        xml = Regex.Replace(
+            xml,
+            @"<AllomorphCoOccurrenceRules>.*?</AllomorphCoOccurrenceRules>",
+            "",
+            RegexOptions.Singleline
+        );
+        xml = xml.Replace(
+            "</Strata>",
+            "</Strata><MorphemeCoOccurrenceRules>"
+                + "<MorphemeCoOccurrenceRule type=\"exclude\" primaryMorpheme=\"mrTa1\" otherMorphemes=\"eDa\" adjacency=\"anywhere\" />"
+                + "<MorphemeCoOccurrenceRule type=\"exclude\" primaryMorpheme=\"mrTa2\" otherMorphemes=\"eDa\" adjacency=\"anywhere\" />"
+                + "</MorphemeCoOccurrenceRules>"
+        );
+        string grammar = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"whynot-{Guid.NewGuid():N}.xml");
+        File.WriteAllText(grammar, xml);
+
+        JsonElement report = AllomorphUseReport(grammar, new[] { "tada" }, out _);
+
+        Assert.That(Ids(report, "rejected_only"), Does.Contain("aDa"));
+        Assert.That(Ids(report, "unused"), Does.Not.Contain("aDa"));
     }
 
     private static readonly string DisjunctiveGrammar = Path.Combine(
@@ -722,6 +766,21 @@ public class WhyNotTests
         Assert.That(skipped.GetProperty("word").GetString(), Is.EqualTo("pit#?"));
         Assert.That(skipped.GetProperty("error").GetString(), Is.Not.Empty);
         Assert.That(report.GetProperty("words").GetInt32(), Is.EqualTo(2));
+    }
+
+    [Test]
+    public void AllomorphUse_MaxRootsSetsTheStemCount()
+    {
+        // kata is a compound of two roots: it parses with two stems and has no parse with one.
+        string grammar = TestDataFile("WhyNotCompound.xml");
+
+        JsonElement two = AllomorphUseReport(grammar, new[] { "kata" }, out _, "--max-roots", "2");
+        JsonElement one = AllomorphUseReport(grammar, new[] { "kata" }, out _, "--max-roots", "1");
+
+        Assert.That(Entry(two, "aKa").GetProperty("parsed_words").GetInt32(), Is.EqualTo(1));
+        Assert.That(Ids(two, "unused"), Is.Empty);
+        Assert.That(Entry(one, "aKa").GetProperty("parsed_words").GetInt32(), Is.EqualTo(0));
+        Assert.That(Ids(one, "unused"), Is.EqualTo(new[] { "aKa", "aTa" }));
     }
 
     [Test]

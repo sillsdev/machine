@@ -11,7 +11,9 @@ namespace SIL.Machine.Morphology.HermitCrab.WhyNot;
 /// Counts, per allomorph, how many words use it. Allomorphs are keyed by the id of their element in the grammar
 /// file, so no MorphemeId is needed. A word uses the allomorphs of each of its successful parses.
 /// A word with no parse also uses the allomorph that a DisjunctiveAllomorph failure names as the blocker, because
-/// deleting that blocker lets the word parse. An allomorph whose Environments rejected a no-parse word is only
+/// the word was blocked by it; other failures may remain once it is deleted, as validity stops at the first
+/// failing allomorph. An allomorph that a no-parse word failed on, through its Environments or through a
+/// co-occurrence rule (the allomorph owning the rule and the allomorphs or morphemes the rule names), is only
 /// recorded as rejecting: deleting it leaves the word unparsed, so it is weak evidence and does not count as
 /// used. Blockers are inspected on no-parse words only, so a blocker that merely removes one reading of a word
 /// that does parse is not seen. Merely visiting an allomorph during lexical lookup is not a use.
@@ -86,8 +88,8 @@ public class AllomorphUse
             {
                 if (failed.Reason == FailureReason.DisjunctiveAllomorph && failed.FailureObject is Allomorph blocker)
                     AddKey(blockedHere, blocker);
-                else if (failed.Reason == FailureReason.Environments && failed.Allomorph != null)
-                    AddKey(rejectedHere, failed.Allomorph);
+                else if (failed.Allomorph != null)
+                    AddRejected(rejectedHere, failed);
             }
         }
         foreach (string key in parsedHere)
@@ -96,6 +98,29 @@ public class AllomorphUse
             _blocked[key] = _blocked.GetValueOrDefault(key) + 1;
         foreach (string key in rejectedHere)
             _rejected[key] = _rejected.GetValueOrDefault(key) + 1;
+    }
+
+    private static void AddRejected(HashSet<string> keys, FailedEvent failed)
+    {
+        switch (failed.Reason)
+        {
+            case FailureReason.Environments:
+                AddKey(keys, failed.Allomorph);
+                break;
+            case FailureReason.AllomorphCoOccurrenceRules when failed.FailureObject is AllomorphCoOccurrenceRule rule:
+                AddKey(keys, failed.Allomorph);
+                foreach (Allomorph other in rule.Others)
+                    AddKey(keys, other);
+                break;
+            case FailureReason.MorphemeCoOccurrenceRules when failed.FailureObject is MorphemeCoOccurrenceRule rule:
+                AddKey(keys, failed.Allomorph);
+                foreach (Morpheme other in rule.Others)
+                {
+                    for (int i = 0; i < other.AllomorphCount; i++)
+                        AddKey(keys, other.GetAllomorph(i));
+                }
+                break;
+        }
     }
 
     // An allomorph with no grammar-file id cannot be reported; it is listed under "unmapped" when it is part of

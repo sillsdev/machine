@@ -41,7 +41,7 @@ namespace SIL.Machine.Morphology.HermitCrab
 
         /// <summary>
         /// Gets the id attribute of the allomorph's element in the grammar file, or null when the allomorph was not
-        /// loaded from XML.
+        /// loaded from XML. A guessed root carries the id of the lexical pattern it was guessed from.
         /// </summary>
         public string XmlId { get; internal set; }
 
