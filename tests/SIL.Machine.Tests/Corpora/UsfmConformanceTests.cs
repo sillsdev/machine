@@ -14,7 +14,7 @@ public class UsfmConformanceTests
 {
     private const string EnvironmentVariable = "USFM_TCDOCS_DIR";
 
-    private static readonly Regex WhiteSpaceRegex = new(@"[\s ​-‏  ﻿]+");
+    private static readonly Regex WhiteSpaceRegex = new(@"[\s\u00a0\u200b-\u200f\u2028\u2029\ufeff]+");
     private static readonly Regex MarkerRegex = new(@"\\\+?[A-Za-z0-9\-]+\*?");
     private static readonly Regex AttributeRegex = new(@"\|[^\\\n]*");
 
@@ -80,7 +80,7 @@ public class UsfmConformanceTests
     {
         Match validated = Regex.Match(metadata, "<validated>(.*?)</validated>", RegexOptions.Singleline);
         bool shouldPass = validated.Success && validated.Groups[1].Value.Trim() == "pass";
-        string usfm = new UTF8Encoding(false, false).GetString(File.ReadAllBytes(usfmFile)).TrimStart('﻿');
+        string usfm = new UTF8Encoding(false, false).GetString(File.ReadAllBytes(usfmFile)).TrimStart('\ufeff');
 
         var handler = new RecordingHandler();
         try
