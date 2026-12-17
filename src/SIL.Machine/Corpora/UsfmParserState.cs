@@ -65,9 +65,11 @@ namespace SIL.Machine.Corpora
         /// While the parser calls Text or OptBreak, the range in the tokenized string that the text came from, or -1.
         /// With whitespace preserved the text has the same length as the range and equals it character for
         /// character, except that ~ reads as a no-break space and except for the cases listed at UsfmToken.Offset
-        /// (the legacy figure caption and the unclosed milestone). A caller that needs the exact source should check
-        /// that the slice equals the text. Without whitespace preserved the range still covers the source of the
-        /// text, but the text may be changed. Indices count UTF-16 code units.
+        /// (the legacy figure caption and the unclosed milestone). When the text of an unclosed milestone has a space
+        /// added and contains //, every piece handed to Text and OptBreak, including the OptBreak, gets the range of
+        /// the whole token. A caller that
+        /// needs the exact source should check that the slice equals the text. Without whitespace preserved the
+        /// range still covers the source of the text, but the text may be changed. Indices count UTF-16 code units.
         /// </summary>
         public int TextOffset { get; internal set; } = -1;
 
