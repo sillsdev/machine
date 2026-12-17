@@ -8,6 +8,10 @@ namespace SIL.Machine.Corpora;
 /// <summary>
 /// Runs the official USFM test cases (https://github.com/usfm-bible/tcdocs, folder "tests") through the parser and
 /// compares each result with the committed baseline. Skipped unless USFM_TCDOCS_DIR names a local copy of tcdocs.
+/// The baseline belongs to tcdocs commit 48a991e (main, a 3.2 draft): git clone https://github.com/usfm-bible/tcdocs,
+/// git -C tcdocs checkout 48a991e, then set USFM_TCDOCS_DIR to the clone. Another commit may report differences.
+/// To update the baseline, run the test with the variable set, then copy the lines it reports as "regression" or
+/// "changed" into baseline.tsv (with a one-line reason) and delete the lines it reports as "unexpected improvement".
 /// </summary>
 [TestFixture]
 public class UsfmConformanceTests
