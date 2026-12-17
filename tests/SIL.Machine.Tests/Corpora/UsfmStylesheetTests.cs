@@ -1,5 +1,6 @@
-using System.Text;
+﻿using System.Text;
 using NUnit.Framework;
+using SIL.Machine.Utils;
 
 namespace SIL.Machine.Corpora;
 
@@ -197,8 +198,9 @@ public class UsfmStylesheetTests
     [Test]
     public void Constructor_ProjectSheetWinsOverBundledSheet()
     {
-        using var folder = new TempFolder();
-        string projectSheet = folder.Write(
+        using var folder = new TempDirectory("UsfmStylesheetTests-" + Path.GetRandomFileName());
+        string projectSheet = WriteFile(
+            folder,
             "usfm.sty",
             @"\Marker p
 \Name p - Paragraph
@@ -226,8 +228,9 @@ public class UsfmStylesheetTests
     [Test]
     public void Constructor_CustomSheetOverridesAddedEntries()
     {
-        using var folder = new TempFolder();
-        string customSheet = folder.Write(
+        using var folder = new TempDirectory("UsfmStylesheetTests-" + Path.GetRandomFileName());
+        string customSheet = WriteFile(
+            folder,
             "custom.sty",
             @"\Marker ef
 \TextType VerseText
@@ -256,6 +259,13 @@ public class UsfmStylesheetTests
         Assert.That(stylesheet.GetTag("zproject").StyleType, Is.EqualTo(UsfmStyleType.Paragraph));
     }
 
+    private static string WriteFile(TempDirectory folder, string fileName, string contents)
+    {
+        string file = Path.Combine(folder.Path, fileName);
+        File.WriteAllText(file, contents);
+        return file;
+    }
+
     private static IReadOnlyList<UsfmToken> Tokenize(string usfm) => new UsfmTokenizer().Tokenize(usfm);
 
     private static TextRow[] GetRows(string usfm)
@@ -267,21 +277,5 @@ public class UsfmStylesheetTests
             usfm.Trim().ReplaceLineEndings("\r\n") + "\r\n"
         );
         return [.. text.GetRows()];
-    }
-
-    private sealed class TempFolder : IDisposable
-    {
-        private readonly string _path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
-
-        public TempFolder() => Directory.CreateDirectory(_path);
-
-        public string Write(string fileName, string contents)
-        {
-            string file = Path.Combine(_path, fileName);
-            File.WriteAllText(file, contents);
-            return file;
-        }
-
-        public void Dispose() => Directory.Delete(_path, true);
     }
 }

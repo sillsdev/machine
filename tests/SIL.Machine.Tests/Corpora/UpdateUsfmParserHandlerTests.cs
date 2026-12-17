@@ -968,6 +968,146 @@ public class UpdateUsfmParserHandlerTests
     }
 
     [Test]
+    public void UpdateBlock_ExtendedFootnote_PreserveEmbeds()
+    {
+        List<UpdateUsfmRow> rows = [new UpdateUsfmRow(ScrRef("MAT 1:1"), "Update 1")];
+        string usfm =
+            @"\id MAT - Test
+\c 1
+\v 1 verse\ef \fr 1.1 \ft Some note \ef* 1
+";
+        var usfmUpdateBlockHandler = new TestUsfmUpdateBlockHandler();
+        string target = UpdateUsfm(
+            rows,
+            usfm,
+            embedBehavior: UpdateUsfmMarkerBehavior.Preserve,
+            usfmUpdateBlockHandlers: [usfmUpdateBlockHandler]
+        );
+
+        Assert.That(usfmUpdateBlockHandler.Blocks, Has.Count.EqualTo(1));
+        AssertUpdateBlockEquals(
+            usfmUpdateBlockHandler.Blocks[0],
+            ["MAT 1:1"],
+            (UsfmUpdateBlockElementType.Text, "Update 1 ", false),
+            (UsfmUpdateBlockElementType.Text, "verse", true),
+            (UsfmUpdateBlockElementType.Embed, "\\ef \\fr 1.1 \\ft Some note \\ef*", false),
+            (UsfmUpdateBlockElementType.Text, " 1 ", true)
+        );
+        AssertUsfmEquals(
+            target,
+            @"\id MAT - Test
+\c 1
+\v 1 Update 1 \ef \fr 1.1 \ft Some note \ef*
+"
+        );
+    }
+
+    [Test]
+    public void UpdateBlock_ExtendedFootnote_StripEmbeds()
+    {
+        List<UpdateUsfmRow> rows = [new UpdateUsfmRow(ScrRef("MAT 1:1"), "Update 1")];
+        string usfm =
+            @"\id MAT - Test
+\c 1
+\v 1 verse\ef \fr 1.1 \ft Some note \ef* 1
+";
+        var usfmUpdateBlockHandler = new TestUsfmUpdateBlockHandler();
+        string target = UpdateUsfm(
+            rows,
+            usfm,
+            embedBehavior: UpdateUsfmMarkerBehavior.Strip,
+            usfmUpdateBlockHandlers: [usfmUpdateBlockHandler]
+        );
+
+        Assert.That(usfmUpdateBlockHandler.Blocks, Has.Count.EqualTo(1));
+        AssertUpdateBlockEquals(
+            usfmUpdateBlockHandler.Blocks[0],
+            ["MAT 1:1"],
+            (UsfmUpdateBlockElementType.Text, "Update 1 ", false),
+            (UsfmUpdateBlockElementType.Text, "verse", true),
+            (UsfmUpdateBlockElementType.Embed, "\\ef \\fr 1.1 \\ft Some note \\ef*", true),
+            (UsfmUpdateBlockElementType.Text, " 1 ", true)
+        );
+        AssertUsfmEquals(
+            target,
+            @"\id MAT - Test
+\c 1
+\v 1 Update 1
+"
+        );
+    }
+
+    [Test]
+    public void UpdateBlock_ExtendedCrossReference_PreserveEmbeds()
+    {
+        List<UpdateUsfmRow> rows = [new UpdateUsfmRow(ScrRef("MAT 1:1"), "Update 1")];
+        string usfm =
+            @"\id MAT - Test
+\c 1
+\v 1 verse\ex - \xo 1.1 \xt Gen 1:1 \ex* 1
+";
+        var usfmUpdateBlockHandler = new TestUsfmUpdateBlockHandler();
+        string target = UpdateUsfm(
+            rows,
+            usfm,
+            embedBehavior: UpdateUsfmMarkerBehavior.Preserve,
+            usfmUpdateBlockHandlers: [usfmUpdateBlockHandler]
+        );
+
+        Assert.That(usfmUpdateBlockHandler.Blocks, Has.Count.EqualTo(1));
+        AssertUpdateBlockEquals(
+            usfmUpdateBlockHandler.Blocks[0],
+            ["MAT 1:1"],
+            (UsfmUpdateBlockElementType.Text, "Update 1 ", false),
+            (UsfmUpdateBlockElementType.Text, "verse", true),
+            (UsfmUpdateBlockElementType.Embed, "\\ex - \\xo 1.1 \\xt Gen 1:1 \\ex*", false),
+            (UsfmUpdateBlockElementType.Text, " 1 ", true)
+        );
+        AssertUsfmEquals(
+            target,
+            @"\id MAT - Test
+\c 1
+\v 1 Update 1 \ex - \xo 1.1 \xt Gen 1:1 \ex*
+"
+        );
+    }
+
+    [Test]
+    public void UpdateBlock_ExtendedCrossReference_StripEmbeds()
+    {
+        List<UpdateUsfmRow> rows = [new UpdateUsfmRow(ScrRef("MAT 1:1"), "Update 1")];
+        string usfm =
+            @"\id MAT - Test
+\c 1
+\v 1 verse\ex - \xo 1.1 \xt Gen 1:1 \ex* 1
+";
+        var usfmUpdateBlockHandler = new TestUsfmUpdateBlockHandler();
+        string target = UpdateUsfm(
+            rows,
+            usfm,
+            embedBehavior: UpdateUsfmMarkerBehavior.Strip,
+            usfmUpdateBlockHandlers: [usfmUpdateBlockHandler]
+        );
+
+        Assert.That(usfmUpdateBlockHandler.Blocks, Has.Count.EqualTo(1));
+        AssertUpdateBlockEquals(
+            usfmUpdateBlockHandler.Blocks[0],
+            ["MAT 1:1"],
+            (UsfmUpdateBlockElementType.Text, "Update 1 ", false),
+            (UsfmUpdateBlockElementType.Text, "verse", true),
+            (UsfmUpdateBlockElementType.Embed, "\\ex - \\xo 1.1 \\xt Gen 1:1 \\ex*", true),
+            (UsfmUpdateBlockElementType.Text, " 1 ", true)
+        );
+        AssertUsfmEquals(
+            target,
+            @"\id MAT - Test
+\c 1
+\v 1 Update 1
+"
+        );
+    }
+
+    [Test]
     public void UpdateBlock_NonVerse()
     {
         List<UpdateUsfmRow> rows = [new UpdateUsfmRow(ScrRef("MAT 1:0/1:s"), "Updated section Header")];
