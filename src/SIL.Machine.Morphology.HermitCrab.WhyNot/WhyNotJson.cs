@@ -51,7 +51,7 @@ public static class WhyNotJson
         if (failure != null && incomplete == null)
         {
             w.WritePropertyName("failure");
-            WriteFailure(w, failure, ids, notes);
+            WriteFailure(w, failure, result.Results[0].Partial, ids, notes);
             w.WriteNumber("alternatives", result.Results.Count - 1);
         }
 
@@ -84,7 +84,7 @@ public static class WhyNotJson
         for (int i = 0; i < f.Morphs.Count; i++)
         {
             MorphRef m = f.Morphs[i];
-            if (partnerMayLackAllomorph && i == 1)
+            if (partnerMayLackAllomorph && i >= 1)
                 continue;
             if (m.AllomorphIndex < 0 || ids.AllomorphId(m.MorphemeId, m.AllomorphIndex) == null)
                 return $"failure morph '{m.MorphemeId}' has no allomorph id in the grammar file";
@@ -104,12 +104,14 @@ public static class WhyNotJson
         return null;
     }
 
-    private static void WriteFailure(Utf8JsonWriter w, Failure f, GrammarIds ids, List<string> notes)
+    private static void WriteFailure(Utf8JsonWriter w, Failure f, bool partial, GrammarIds ids, List<string> notes)
     {
         w.WriteStartObject();
         w.WriteString("kind", f.Kind);
         w.WriteString("hc_reason", f.HcReason);
         w.WriteString("plain", f.Plain);
+        if (partial)
+            w.WriteBoolean("partial", true);
         if (f.Position is int position)
             w.WriteNumber("position", position);
         w.WriteString("provenance", f.Provenance);

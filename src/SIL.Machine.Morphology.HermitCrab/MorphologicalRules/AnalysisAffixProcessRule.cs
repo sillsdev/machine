@@ -95,8 +95,7 @@ namespace SIL.Machine.Morphology.HermitCrab.MorphologicalRules
                         _morpher.TraceManager.MorphologicalRuleNotUnapplied(_rule, i, input);
                     continue;
                 }
-                // a trace must show co-occurrence failures on the synthesized word, which names every morph
-                if (!_morpher.TraceManager.IsTracing && !IsAnalysisWordValid(input, _rule.Allomorphs[i]))
+                if (!IsAnalysisWordValid(input, _rule.Allomorphs[i]))
                 {
                     if (_morpher.TraceManager.IsTracing)
                         _morpher.TraceManager.MorphologicalRuleNotUnapplied(_rule, i, input);
