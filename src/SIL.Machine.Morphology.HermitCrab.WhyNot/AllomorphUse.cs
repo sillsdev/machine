@@ -8,19 +8,18 @@ using System.Text.Json;
 namespace SIL.Machine.Morphology.HermitCrab.WhyNot;
 
 /// <summary>
-/// Counts, per allomorph, how many words use it. Allomorphs are keyed by the id of their element in the grammar
-/// file, so no MorphemeId is needed. A word uses the allomorphs of each of its successful parses.
-/// A word with no parse also uses the allomorph that blocked another one, because the word was blocked by it: the
-/// DisjunctiveAllomorph named by a failure, or the sibling root allomorphs whose stem name excludes the failed
-/// one. Other failures may remain once a blocker is deleted, as validity stops at the first failing allomorph.
-/// An allomorph that a no-parse word failed on is only recorded as rejecting: deleting it leaves the word
-/// unparsed, so it is weak evidence and does not count as used. That covers the allomorph a blocker blocked,
-/// its Environments, a co-occurrence
-/// rule (the owner, and the partners the rule names that the word holds), a bound root standing alone, a required
-/// or excluded stem name, required syntactic features, and a lexical lookup whose features do not unify. Failures
-/// raised with no allomorph (partial parse, obligatory features, surface form mismatch) are not counted. Blockers
-/// are inspected on no-parse words only, so a blocker that merely removes one reading of a word
-/// that does parse is not seen. Merely visiting an allomorph during lexical lookup is not a use.
+/// Counts, per allomorph, how many words use it. Allomorphs are keyed by the id of their element in the grammar file,
+/// so no MorphemeId is needed. A word uses the allomorphs of each of its successful parses. A word with no parse also
+/// uses the allomorph that blocked another one, because the word was blocked by it: the DisjunctiveAllomorph named by a
+/// failure, or the sibling root allomorphs whose stem name excludes the failed one. Other failures may remain once a
+/// blocker is deleted, as validity stops at the first failing allomorph. An allomorph that a no-parse word failed on is
+/// only recorded as rejecting: deleting it leaves the word unparsed, so it is weak evidence and does not count as used.
+/// That covers the allomorph a blocker blocked, its Environments, a co-occurrence rule (the owner, and the partners the
+/// rule names that the word holds), a bound root standing alone, a required or excluded stem name, required syntactic
+/// features, and a lexical lookup whose features do not unify. Failures raised with no allomorph (partial parse,
+/// obligatory features, surface form mismatch) are not counted. Blockers are inspected on no-parse words only, so a
+/// blocker that merely removes one reading of a word that does parse is not seen. Merely visiting an allomorph during
+/// lexical lookup is not a use.
 /// </summary>
 public class AllomorphUse
 {
