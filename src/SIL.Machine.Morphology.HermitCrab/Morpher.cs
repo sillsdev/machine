@@ -640,7 +640,11 @@ namespace SIL.Machine.Morphology.HermitCrab
                             continue;
                         shapeSet.Add(shapeString);
                         // Create a root allomorph for the guess.
-                        var root = new RootAllomorph(new Segments(table, shapeString)) { Guessed = true };
+                        var root = new RootAllomorph(new Segments(table, shapeString))
+                        {
+                            Guessed = true,
+                            XmlId = lexicalPattern.XmlId,
+                        };
                         root.AllomorphCoOccurrenceRules.AddRange(lexicalPattern.AllomorphCoOccurrenceRules);
                         root.Environments.AddRange(lexicalPattern.Environments);
                         root.Properties.AddRange(lexicalPattern.Properties);

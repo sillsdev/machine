@@ -40,6 +40,12 @@ namespace SIL.Machine.Morphology.HermitCrab
         public Morpheme Morpheme { get; internal set; }
 
         /// <summary>
+        /// Gets the id attribute of the allomorph's element in the grammar file, or null when the allomorph was not
+        /// loaded from XML. A guessed root carries the id of the lexical pattern it was guessed from.
+        /// </summary>
+        public string XmlId { get; internal set; }
+
+        /// <summary>
         /// Gets or sets the index of this allomorph in the morpheme.
         /// </summary>
         /// <value>The index.</value>

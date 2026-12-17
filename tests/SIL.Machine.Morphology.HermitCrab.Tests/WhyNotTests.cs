@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using SIL.Machine.Annotations;
 using SIL.Machine.FeatureModel;
@@ -491,6 +492,409 @@ public class WhyNotTests
         Assert.That(rows[2].GetProperty("expect")[0].GetProperty("allomorph").GetString(), Is.EqualTo("nope"));
         Assert.That(rows[3].GetProperty("stop").GetProperty("reason").GetString(), Does.StartWith("error:"));
         Assert.That(rows[4].GetProperty("stop").GetProperty("reason").GetString(), Does.StartWith("error:"));
+    }
+
+    [Test]
+    public void Cli_AllomorphUseListsTheAllomorphsNoWordReaches()
+    {
+        string dir = TestContext.CurrentContext.WorkDirectory;
+        string words = Path.Combine(dir, $"whynot-w-{Guid.NewGuid():N}.txt");
+        string output = Path.Combine(dir, $"whynot-u-{Guid.NewGuid():N}.json");
+        File.WriteAllLines(words, new[] { "ga", "", "taga", "tada" });
+
+        int exit = WhyNotCli.Run(new[] { "allomorph-use", AdhocGrammar, words, output });
+
+        Assert.That(exit, Is.EqualTo(0));
+        string text = File.ReadAllText(output);
+        JsonElement root = JsonDocument.Parse(text).RootElement;
+        Assert.That(root.GetProperty("schema").GetString(), Is.EqualTo("allomorph-use.v1"));
+        Assert.That(root.GetProperty("words").GetInt32(), Is.EqualTo(3));
+        string[] all = root.GetProperty("allomorphs")
+            .EnumerateArray()
+            .Select(a => a.GetProperty("allomorph").GetString()!)
+            .ToArray();
+        Assert.That(all, Is.EqualTo(new[] { "aBa", "aDa", "aGa", "subTa1a", "subTa1b", "subTa2a", "subTa2b" }));
+        // ba occurs in no word. tada fails only on the exclusion of aDa, so aDa and the prefix copies that carry
+        // the exclusion are rejected rather than unused.
+        string[] unused = root.GetProperty("unused")
+            .EnumerateArray()
+            .Select(a => a.GetProperty("allomorph").GetString()!)
+            .ToArray();
+        Assert.That(unused, Is.EqualTo(new[] { "aBa" }));
+        string[] rejectedOnly = root.GetProperty("rejected_only")
+            .EnumerateArray()
+            .Select(a => a.GetProperty("allomorph").GetString()!)
+            .ToArray();
+        Assert.That(rejectedOnly, Is.EqualTo(new[] { "aDa", "subTa1a", "subTa2a" }));
+        JsonElement ga = root.GetProperty("allomorphs")
+            .EnumerateArray()
+            .First(a => a.GetProperty("allomorph").GetString() == "aGa");
+        Assert.That(ga.GetProperty("parsed_words").GetInt32(), Is.EqualTo(2));
+        Assert.That(ga.GetProperty("used").GetBoolean(), Is.True);
+
+        string second = Path.Combine(dir, $"whynot-u-{Guid.NewGuid():N}.json");
+        Assert.That(WhyNotCli.Run(new[] { "allomorph-use", AdhocGrammar, words, second }), Is.EqualTo(0));
+        Assert.That(File.ReadAllText(second), Is.EqualTo(text));
+    }
+
+    [Test]
+    public void AllomorphUse_AnAdHocProhibitionRejectionIsNotUnused()
+    {
+        // tada has no parse only because subTa1a and subTa2a exclude aDa, so aDa is rejected, not unused.
+        JsonElement report = AllomorphUseReport(AdhocGrammar, new[] { "tada" }, out _);
+
+        Assert.That(Entry(report, "aDa").GetProperty("rejecting_words").GetInt32(), Is.EqualTo(1));
+        Assert.That(Entry(report, "aDa").GetProperty("used").GetBoolean(), Is.False);
+        Assert.That(Ids(report, "rejected_only"), Does.Contain("aDa"));
+        Assert.That(Ids(report, "unused"), Does.Not.Contain("aDa"));
+    }
+
+    [Test]
+    public void AllomorphUse_AMorphemeProhibitionRejectionIsNotUnused()
+    {
+        string xml = File.ReadAllText(AdhocGrammar);
+        xml = Regex.Replace(
+            xml,
+            @"<AllomorphCoOccurrenceRules>.*?</AllomorphCoOccurrenceRules>",
+            "",
+            RegexOptions.Singleline
+        );
+        xml = xml.Replace(
+            "</Strata>",
+            "</Strata><MorphemeCoOccurrenceRules>"
+                + "<MorphemeCoOccurrenceRule type=\"exclude\" primaryMorpheme=\"mrTa1\" otherMorphemes=\"eDa\" adjacency=\"anywhere\" />"
+                + "<MorphemeCoOccurrenceRule type=\"exclude\" primaryMorpheme=\"mrTa2\" otherMorphemes=\"eDa\" adjacency=\"anywhere\" />"
+                + "</MorphemeCoOccurrenceRules>"
+        );
+        string grammar = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"whynot-{Guid.NewGuid():N}.xml");
+        File.WriteAllText(grammar, xml);
+
+        JsonElement report = AllomorphUseReport(grammar, new[] { "tada" }, out _);
+
+        Assert.That(Ids(report, "rejected_only"), Does.Contain("aDa"));
+        Assert.That(Ids(report, "unused"), Does.Not.Contain("aDa"));
+    }
+
+    private static string AdhocGrammarWith(string allomorphRules, string morphemeRules, string extraSubrule)
+    {
+        string xml = File.ReadAllText(AdhocGrammar);
+        xml = Regex.Replace(
+            xml,
+            @"<AllomorphCoOccurrenceRules>.*?</AllomorphCoOccurrenceRules>",
+            allomorphRules.Length == 0
+                ? ""
+                : "<AllomorphCoOccurrenceRules>" + allomorphRules + "</AllomorphCoOccurrenceRules>",
+            RegexOptions.Singleline
+        );
+        if (morphemeRules.Length > 0)
+        {
+            xml = xml.Replace(
+                "</Strata>",
+                "</Strata><MorphemeCoOccurrenceRules>" + morphemeRules + "</MorphemeCoOccurrenceRules>"
+            );
+        }
+        if (extraSubrule.Length > 0)
+        {
+            xml = Regex.Replace(
+                xml,
+                @"</MorphologicalSubrules>(\s*<MorphemeId>TA2)",
+                extraSubrule + "</MorphologicalSubrules>$1"
+            );
+        }
+        string grammar = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"whynot-{Guid.NewGuid():N}.xml");
+        File.WriteAllText(grammar, xml);
+        return grammar;
+    }
+
+    [Test]
+    public void AllomorphUse_ARequiredPartnerThatNeverAppearsStaysUnused()
+    {
+        // Every ta- allomorph requires aBa, which tada lacks: the owners are rejected, aBa was never reached.
+        string rules = string.Concat(
+            new[] { "subTa1a", "subTa1b", "subTa2a", "subTa2b" }.Select(id =>
+                $"<AllomorphCoOccurrenceRule type=\"require\" primaryAllomorph=\"{id}\" otherAllomorphs=\"aBa\" adjacency=\"anywhere\" />"
+            )
+        );
+
+        JsonElement report = AllomorphUseReport(AdhocGrammarWith(rules, "", ""), new[] { "tada" }, out _);
+
+        Assert.That(Ids(report, "rejected_only"), Is.EqualTo(new[] { "subTa1a", "subTa1b", "subTa2a", "subTa2b" }));
+        Assert.That(Ids(report, "unused"), Does.Contain("aBa"));
+        Assert.That(Ids(report, "unused"), Does.Not.Contain("subTa1b"));
+    }
+
+    [Test]
+    public void AllomorphUse_AMorphemeExclusionCreditsOnlyTheAllomorphInTheWord()
+    {
+        // subTa2c can never apply to tada (its stem must start with g), so it is a sibling that is not in any
+        // failed word and stays unused.
+        string sibling =
+            "<MorphologicalSubrule id=\"subTa2c\"><MorphologicalInput><PhoneticSequence id=\"stem_subTa2c\">"
+            + "<SimpleContext naturalClass=\"ncG\" /><OptionalSegmentSequence min=\"0\" max=\"-1\">"
+            + "<SimpleContext naturalClass=\"ncAny\" /></OptionalSegmentSequence></PhoneticSequence></MorphologicalInput>"
+            + "<MorphologicalOutput><InsertSegments><PhoneticShape>ta</PhoneticShape></InsertSegments>"
+            + "<CopyFromInput index=\"stem_subTa2c\" /></MorphologicalOutput></MorphologicalSubrule>";
+        string rules =
+            "<MorphemeCoOccurrenceRule type=\"exclude\" primaryMorpheme=\"eDa\" otherMorphemes=\"mrTa1\" adjacency=\"anywhere\" />"
+            + "<MorphemeCoOccurrenceRule type=\"exclude\" primaryMorpheme=\"eDa\" otherMorphemes=\"mrTa2\" adjacency=\"anywhere\" />";
+        string grammar = AdhocGrammarWith("", rules, sibling);
+        string xml = File.ReadAllText(grammar)
+            .Replace(
+                "</NaturalClasses>",
+                "<SegmentNaturalClass id=\"ncG\"><Name>G</Name><Segment segment=\"cG\" /></SegmentNaturalClass></NaturalClasses>"
+            );
+        File.WriteAllText(grammar, xml);
+
+        JsonElement report = AllomorphUseReport(grammar, new[] { "tada" }, out _);
+
+        Assert.That(Ids(report, "rejected_only"), Does.Contain("aDa"));
+        Assert.That(Ids(report, "unused"), Does.Contain("subTa2c"));
+        Assert.That(Ids(report, "rejected_only"), Does.Not.Contain("subTa2c"));
+    }
+
+    [Test]
+    public void AllomorphUse_AStemNameThatExcludesASiblingCountsAsABlocker()
+    {
+        // tamom is inside snP1: aDefault has no stem name and is excluded by aRestricted's, so aRestricted blocks it.
+        JsonElement report = AllomorphUseReport(TestDataFile("WhyNotStemName.xml"), new[] { "tamom" }, out _);
+
+        Assert.That(Entry(report, "aDefault").GetProperty("rejecting_words").GetInt32(), Is.EqualTo(1));
+        Assert.That(Entry(report, "aRestricted").GetProperty("blocking_words").GetInt32(), Is.EqualTo(1));
+        Assert.That(Entry(report, "aRestricted").GetProperty("used").GetBoolean(), Is.True);
+        Assert.That(Ids(report, "unused"), Does.Not.Contain("aRestricted"));
+        Assert.That(Ids(report, "rejected_only"), Does.Contain("aDefault"));
+    }
+
+    [TestCase("kap", "aRestricted")]
+    [TestCase("tok", "aBound")]
+    [TestCase("tamuk", "subReq")]
+    [TestCase("tupom", "aNoun")]
+    public void AllomorphUse_AnAllomorphTheWordFailedOnIsRejectedNotUnused(string word, string allomorph)
+    {
+        // kap needs its stem name, tok is a bound root, tamuk lacks the features subReq requires, and the noun
+        // tup cannot take a verb suffix.
+        JsonElement report = AllomorphUseReport(TestDataFile("WhyNotStemName.xml"), new[] { word }, out _);
+
+        Assert.That(Ids(report, "rejected_only"), Does.Contain(allomorph));
+        Assert.That(Ids(report, "unused"), Does.Not.Contain(allomorph));
+    }
+
+    private static readonly string DisjunctiveGrammar = Path.Combine(
+        AppContext.BaseDirectory,
+        "..",
+        "..",
+        "..",
+        "TestData",
+        "WhyNotDisjunctive.xml"
+    );
+
+    private static JsonElement AllomorphUseReport(string grammar, string[] words, out int exit, params string[] extra)
+    {
+        string dir = TestContext.CurrentContext.WorkDirectory;
+        string wordsPath = Path.Combine(dir, $"whynot-w-{Guid.NewGuid():N}.txt");
+        string output = Path.Combine(dir, $"whynot-u-{Guid.NewGuid():N}.json");
+        File.WriteAllLines(wordsPath, words);
+        exit = WhyNotCli.Run(new[] { "allomorph-use", grammar, wordsPath, output }.Concat(extra).ToArray());
+        return JsonDocument.Parse(File.ReadAllText(output)).RootElement;
+    }
+
+    private static JsonElement Entry(JsonElement report, string allomorph) =>
+        report
+            .GetProperty("allomorphs")
+            .EnumerateArray()
+            .First(a => a.GetProperty("allomorph").GetString() == allomorph);
+
+    private static string[] Ids(JsonElement report, string list) =>
+        report.GetProperty(list).EnumerateArray().Select(a => a.GetProperty("allomorph").GetString()!).ToArray();
+
+    [Test]
+    public void AllomorphUse_ADisjunctiveBlockerCountsAsUsedWithoutAParse()
+    {
+        // wakta has no parse because aWok, passed over, would also have matched before -ta.
+        JsonElement report = AllomorphUseReport(DisjunctiveGrammar, new[] { "wakta" }, out int exit);
+
+        Assert.That(exit, Is.EqualTo(0));
+        JsonElement wok = Entry(report, "aWok");
+        Assert.That(wok.GetProperty("parsed_words").GetInt32(), Is.EqualTo(0));
+        Assert.That(wok.GetProperty("blocking_words").GetInt32(), Is.EqualTo(1));
+        Assert.That(wok.GetProperty("used").GetBoolean(), Is.True);
+        Assert.That(Ids(report, "unused"), Does.Not.Contain("aWok"));
+        Assert.That(Ids(report, "rejected_only"), Does.Not.Contain("aWok"));
+        // The allomorph that aWok blocked is rejected, as a stem-name-blocked allomorph is.
+        Assert.That(Ids(report, "rejected_only"), Does.Contain("aWak"));
+        Assert.That(Ids(report, "unused"), Does.Not.Contain("aWak"));
+    }
+
+    [Test]
+    public void AllomorphUse_AnEnvironmentRejectionAloneIsNotUse()
+    {
+        // wok has no parse: aWok needs a following t. That rejection must not make aWok look used.
+        JsonElement report = AllomorphUseReport(DisjunctiveGrammar, new[] { "wok" }, out _);
+
+        JsonElement wok = Entry(report, "aWok");
+        Assert.That(wok.GetProperty("rejecting_words").GetInt32(), Is.EqualTo(1));
+        Assert.That(wok.GetProperty("blocking_words").GetInt32(), Is.EqualTo(0));
+        Assert.That(wok.GetProperty("used").GetBoolean(), Is.False);
+        Assert.That(Ids(report, "rejected_only"), Is.EqualTo(new[] { "aWok" }));
+        Assert.That(Ids(report, "unused"), Does.Not.Contain("aWok"));
+        Assert.That(Ids(report, "unused"), Does.Contain("aPit"));
+    }
+
+    private static string WithoutMorphemeIds()
+    {
+        string xml = Regex.Replace(File.ReadAllText(DisjunctiveGrammar), @"\s*<MorphemeId>\w+</MorphemeId>", "");
+        string grammar = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"whynot-{Guid.NewGuid():N}.xml");
+        File.WriteAllText(grammar, xml);
+        return grammar;
+    }
+
+    [Test]
+    public void AllomorphUse_NeedsNoMorphemeId()
+    {
+        string grammar = WithoutMorphemeIds();
+
+        JsonElement report = AllomorphUseReport(grammar, new[] { "wakta", "pit", "grey" }, out int exit);
+
+        Assert.That(exit, Is.EqualTo(0));
+        Assert.That(report.GetProperty("unmapped").GetArrayLength(), Is.EqualTo(0));
+        Assert.That(
+            report.GetProperty("allomorphs").EnumerateArray().Any(a => a.TryGetProperty("morpheme", out _)),
+            Is.False
+        );
+        JsonElement wok = Entry(report, "aWok");
+        Assert.That(wok.GetProperty("blocking_words").GetInt32(), Is.EqualTo(1));
+        Assert.That(wok.GetProperty("used").GetBoolean(), Is.True);
+        Assert.That(Entry(report, "aPit").GetProperty("parsed_words").GetInt32(), Is.EqualTo(1));
+        Assert.That(Entry(report, "aGrey").GetProperty("used").GetBoolean(), Is.True);
+        Assert.That(Ids(report, "unused"), Does.Contain("aPak"));
+        Assert.That(Ids(report, "unused"), Does.Not.Contain("aPit"));
+        Assert.That(Ids(report, "unused"), Does.Not.Contain("aWok"));
+
+        JsonElement rejected = AllomorphUseReport(grammar, new[] { "wok" }, out _);
+        Assert.That(Ids(rejected, "rejected_only"), Is.EqualTo(new[] { "aWok" }));
+        Assert.That(Entry(rejected, "aWok").GetProperty("used").GetBoolean(), Is.False);
+    }
+
+    [Test]
+    public void AllomorphUse_NamesTheMorphemeWhenItHasAnId()
+    {
+        JsonElement report = AllomorphUseReport(DisjunctiveGrammar, new[] { "pit" }, out _);
+
+        Assert.That(Entry(report, "aPit").GetProperty("morpheme").GetString(), Is.EqualTo("PIT"));
+    }
+
+    private static string TestDataFile(string name) =>
+        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "TestData", name);
+
+    [Test]
+    public void AllomorphUse_RealFpcGrammarWithoutMorphemeIdsIsComplete()
+    {
+        // fpc edge-cases/disjunctive-recheck/grammar.xml, unchanged: it has no MorphemeId at all.
+        JsonElement report = AllomorphUseReport(
+            TestDataFile("WhyNotDisjunctiveFpc.xml"),
+            new[] { "wokta", "wakta", "wok", "pit", "grey" },
+            out int exit
+        );
+
+        Assert.That(exit, Is.EqualTo(0));
+        Assert.That(report.GetProperty("unmapped").GetArrayLength(), Is.EqualTo(0));
+        JsonElement wok = Entry(report, "aWok");
+        Assert.That(wok.GetProperty("parsed_words").GetInt32(), Is.EqualTo(1));
+        Assert.That(wok.GetProperty("blocking_words").GetInt32(), Is.EqualTo(1));
+        Assert.That(wok.GetProperty("rejecting_words").GetInt32(), Is.EqualTo(1));
+        Assert.That(Ids(report, "unused"), Does.Contain("aPak"));
+        Assert.That(Ids(report, "unused"), Does.Not.Contain("aWok"));
+    }
+
+    [Test]
+    public void AllomorphUse_GuessedRootCreditsTheLexicalPatternAllomorph()
+    {
+        // fpc edge-cases/guess-roots-settings: takuvuq has no lexical root, only the pattern entry can guess it.
+        string grammar = TestDataFile("WhyNotGuessRoots.xml");
+
+        JsonElement without = AllomorphUseReport(grammar, new[] { "takuvuq" }, out int exitWithout);
+        JsonElement with = AllomorphUseReport(grammar, new[] { "takuvuq" }, out int exitWith, "--guess-roots");
+
+        Assert.That(exitWithout, Is.EqualTo(0));
+        Assert.That(Ids(without, "unused"), Does.Contain("aGuessPat"));
+        Assert.That(exitWith, Is.EqualTo(0));
+        Assert.That(Entry(with, "aGuessPat").GetProperty("used").GetBoolean(), Is.True);
+        Assert.That(Ids(with, "unused"), Does.Not.Contain("aGuessPat"));
+    }
+
+    [Test]
+    public void XmlId_IsSetOnRootAffixAndRealizationalAllomorphs()
+    {
+        Language lang = XmlLanguageLoader.Load(TestDataFile("XmlLanguageSerializationTests.xml"));
+        var morphemes = new List<Morpheme>();
+        foreach (Stratum stratum in lang.Strata)
+        {
+            morphemes.AddRange(stratum.Entries);
+            morphemes.AddRange(stratum.MorphologicalRules.OfType<Morpheme>());
+            morphemes.AddRange(stratum.AffixTemplates.SelectMany(t => t.Slots).SelectMany(sl => sl.Rules));
+        }
+        Allomorph[] all = morphemes
+            .Distinct()
+            .SelectMany(m => Enumerable.Range(0, m.AllomorphCount).Select(m.GetAllomorph))
+            .ToArray();
+
+        Assert.That(all.Select(a => a.XmlId), Has.None.Null);
+        Assert.That(all.OfType<RootAllomorph>(), Is.Not.Empty);
+        Assert.That(all.Where(a => a.Morpheme is AffixProcessRule).Select(a => a.XmlId), Does.Contain("msubrule1"));
+        Assert.That(
+            all.Where(a => a.Morpheme is RealizationalAffixProcessRule).Select(a => a.XmlId),
+            Does.Contain("msubrule2")
+        );
+    }
+
+    [Test]
+    public void AllomorphUse_AHandBuiltLanguageHasNoGrammarIdsAndIsIncomplete()
+    {
+        LanguageFixture f = NewLanguageFixture();
+        f.AddEntry("e1", f.Verb(), "kat");
+
+        var use = new AllomorphUse(f.Language);
+        use.AddWord("kat");
+        JsonElement report = JsonDocument.Parse(use.ToJson()).RootElement;
+
+        Assert.That(use.Complete, Is.False);
+        Assert.That(report.GetProperty("allomorphs").GetArrayLength(), Is.EqualTo(0));
+        Assert.That(report.GetProperty("unmapped").GetArrayLength(), Is.EqualTo(1));
+    }
+
+    [Test]
+    public void AllomorphUse_AWordThatThrowsIsListedAsSkippedAndFailsTheRun()
+    {
+        // A segment outside the character definition table makes the morpher throw.
+        JsonElement report = AllomorphUseReport(DisjunctiveGrammar, new[] { "pit", "pit#?" }, out int exit);
+
+        Assert.That(exit, Is.EqualTo(3));
+        JsonElement skipped = report.GetProperty("skipped").EnumerateArray().Single();
+        Assert.That(skipped.GetProperty("word").GetString(), Is.EqualTo("pit#?"));
+        Assert.That(skipped.GetProperty("error").GetString(), Is.Not.Empty);
+        Assert.That(report.GetProperty("words").GetInt32(), Is.EqualTo(2));
+    }
+
+    [Test]
+    public void AllomorphUse_MaxRootsSetsTheStemCount()
+    {
+        // kata is a compound of two roots: it parses with two stems and has no parse with one.
+        string grammar = TestDataFile("WhyNotCompound.xml");
+
+        JsonElement two = AllomorphUseReport(grammar, new[] { "kata" }, out _, "--max-roots", "2");
+        JsonElement one = AllomorphUseReport(grammar, new[] { "kata" }, out _, "--max-roots", "1");
+
+        Assert.That(Entry(two, "aKa").GetProperty("parsed_words").GetInt32(), Is.EqualTo(1));
+        Assert.That(Ids(two, "unused"), Is.Empty);
+        Assert.That(Entry(one, "aKa").GetProperty("parsed_words").GetInt32(), Is.EqualTo(0));
+        Assert.That(Ids(one, "unused"), Is.EqualTo(new[] { "aKa", "aTa" }));
+    }
+
+    [Test]
+    public void AllomorphUse_BadMaxRootsIsABadArgument()
+    {
+        int exit = WhyNotCli.Run(new[] { "allomorph-use", DisjunctiveGrammar, "w.txt", "o.json", "--max-roots", "0" });
+        Assert.That(exit, Is.EqualTo(2));
     }
 
     [Test]

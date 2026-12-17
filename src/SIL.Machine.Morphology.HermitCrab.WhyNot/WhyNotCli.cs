@@ -15,7 +15,21 @@ public static class WhyNotCli
         + "  object is written per query. Exit 0 when the batch ran, 2 for bad arguments, 1 for an unreadable grammar\n"
         + "  or queries file or an unwritable output file.\n"
         + "       hc-whynot <grammar.xml> <word> --expect <morpheme[:allomorph],...>\n"
-        + "  Prints one whynot.v1 object for a single word.";
+        + "  Prints one whynot.v1 object for a single word.\n"
+        + "       hc-whynot allomorph-use <grammar.xml> <words.txt> <output.json> [--max-roots N] [--guess-roots]\n"
+        + "  words.txt holds one word per line; a word listed twice counts twice. Writes one allomorph-use.v1 object\n"
+        + "  listing every allomorph by grammar id with parsed_words (words that parse through it), blocking_words\n"
+        + "  (no-parse words where it blocks another allomorph: the DisjunctiveAllomorph blocker, or a root allomorph whose\n"
+        + "  stem name excludes a sibling; blockers are not looked for on words that parse) and rejecting_words (no-parse\n"
+        + "  words it failed on: being blocked, Environments, a co-occurrence rule or a partner of one present in the word,\n"
+        + "  bound root, stem name, required syntactic features, lexical lookup features). used = parsed or blocking.\n"
+        + "  \"unused\" lists allomorphs with no evidence at all, \"rejected_only\" those with only rejections.\n"
+        + "  --max-roots N sets the morpher's MaxStemCount (default 2, as in the conformance run settings); match\n"
+        + "  the fixture's setting or compounding allomorphs read as unused. --guess-roots parses with root guessing,\n"
+        + "  crediting a lexical-pattern allomorph that guesses a root. Words that throw go in \"skipped\" and\n"
+        + "  the exit code is then 3. Allomorphs are keyed by the id of their element in the grammar file, so no\n"
+        + "  MorphemeId is needed (\"morpheme\" is printed when present). An allomorph with no such id goes in\n"
+        + "  \"unmapped\" and the exit code is 3 too. \"unused\" is not authoritative while either is non-empty.";
 
     public static int Run(string[] args)
     {
@@ -26,6 +40,33 @@ public static class WhyNotCli
         }
         if (args.Length == 4 && args[0] == "why-not")
             return Batch(args[1], args[2], args[3]);
+        if (args.Length >= 4 && args[0] == "allomorph-use")
+        {
+            int roots = 2;
+            bool guess = false;
+            for (int i = 4; i < args.Length; i++)
+            {
+                bool rootsOption =
+                    args[i] == "--max-roots"
+                    && i + 1 < args.Length
+                    && int.TryParse(args[i + 1], out roots)
+                    && roots >= 1;
+                if (rootsOption)
+                {
+                    i++;
+                }
+                else if (args[i] == "--guess-roots")
+                {
+                    guess = true;
+                }
+                else
+                {
+                    Console.Error.WriteLine(Usage);
+                    return 2;
+                }
+            }
+            return AllomorphUseReport(args[1], args[2], args[3], roots, guess);
+        }
         if (args.Length == 4 && args[2] == "--expect")
             return Single(args[0], args[1], args[3]);
         Console.Error.WriteLine(Usage);
@@ -110,6 +151,58 @@ public static class WhyNotCli
             return 1;
         }
         return 0;
+    }
+
+    private static int AllomorphUseReport(
+        string grammar,
+        string wordsPath,
+        string outputPath,
+        int maxRoots,
+        bool guessRoots
+    )
+    {
+        Language language;
+        try
+        {
+            language = XmlLanguageLoader.Load(grammar);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Console.Error.WriteLine($"cannot load grammar: {e.Message}");
+            return 1;
+        }
+        string[] words;
+        try
+        {
+            words = File.ReadAllLines(wordsPath).Select(l => l.Trim()).Where(l => l.Length > 0).ToArray();
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"cannot read words: {e.Message}");
+            return 1;
+        }
+        AllomorphUse use;
+        try
+        {
+            use = new AllomorphUse(language, maxRoots, guessRoots);
+        }
+        catch (CompileException e)
+        {
+            Console.Error.WriteLine($"cannot compile grammar: {e.Message}");
+            return 1;
+        }
+        foreach (string word in words)
+            use.AddWord(word);
+        try
+        {
+            File.WriteAllText(outputPath, use.ToJson() + "\n", new UTF8Encoding(false));
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"cannot write output: {e.Message}");
+            return 1;
+        }
+        return use.Complete ? 0 : 3;
     }
 
     private static string AnswerLine(WhyNotSession session, GrammarIds ids, string line)

@@ -501,7 +501,11 @@ namespace SIL.Machine.Morphology.HermitCrab
             Segments segments = new Segments(table, shapeStr, true);
             if (segments.Shape.All(n => n.Type() == HCFeatureSystem.Boundary))
                 throw new InvalidShapeException(shapeStr, 0);
-            var allomorph = new RootAllomorph(segments) { IsBound = (bool?)alloElem.Attribute("isBound") ?? false };
+            var allomorph = new RootAllomorph(segments)
+            {
+                IsBound = (bool?)alloElem.Attribute("isBound") ?? false,
+                XmlId = (string)alloElem.Attribute("id"),
+            };
 
             allomorph.Environments.AddRange(
                 LoadAllomorphEnvironments(alloElem.Element("RequiredEnvironments"), ConstraintType.Require, table)
@@ -1020,7 +1024,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             CharacterDefinitionTable defaultTable
         )
         {
-            var allomorph = new AffixProcessAllomorph();
+            var allomorph = new AffixProcessAllomorph { XmlId = (string)msubruleElem.Attribute("id") };
 
             allomorph.Environments.AddRange(
                 LoadAllomorphEnvironments(
