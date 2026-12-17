@@ -21,7 +21,7 @@ public static class WhyNotCli
         + "  listing every allomorph by grammar id with parsed_words (words that parse through it), blocking_words\n"
         + "  (no-parse words where it is the DisjunctiveAllomorph blocker; blockers are not looked for on words that\n"
         + "  parse) and rejecting_words (no-parse words it failed on through its Environments or a co-occurrence\n"
-        + "  rule, or that a co-occurrence rule names). used = parsed or blocking.\n"
+        + "  rule, or a partner of that rule present in the word). used = parsed or blocking.\n"
         + "  \"unused\" lists allomorphs with no evidence at all, \"rejected_only\" those with only rejections.\n"
         + "  --max-roots N sets the morpher's MaxStemCount (default 2, as in the conformance run settings); match\n"
         + "  the fixture's setting or compounding allomorphs read as unused. --guess-roots parses with root guessing,\n"
