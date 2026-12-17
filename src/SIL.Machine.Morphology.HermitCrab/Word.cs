@@ -244,6 +244,13 @@ namespace SIL.Machine.Morphology.HermitCrab
             return analysis ? Shape.ToRegexString(table, true) : Shape.ToString(table, true);
         }
 
+        /// <summary>
+        /// True on the copy of a word that analysis passed to <see cref="ITraceManager.Failed"/> when it pruned the
+        /// word before it was complete. Such a word holds only the morphs found so far, possibly out of order, so it
+        /// does not describe a whole derivation. False for every failure raised while synthesizing.
+        /// </summary>
+        public bool IsTerminatedEarly { get; internal set; }
+
         public bool IsPartial
         {
             get { return _isPartial; }

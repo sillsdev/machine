@@ -26,7 +26,11 @@ public record Failure(
     IReadOnlyList<FeatureMismatch> Features
 );
 
-public record DerivationResult(IReadOnlyList<MorphRef> Morphs, Failure Failure, int Rank);
+/// <summary>
+/// <paramref name="Partial"/> is true when analysis pruned the word before it was complete. <paramref name="Morphs"/>
+/// then lists only the morphs the failed rule involves, not a whole derivation.
+/// </summary>
+public record DerivationResult(IReadOnlyList<MorphRef> Morphs, Failure Failure, int Rank, bool Partial = false);
 
 public record WhyNotResult(
     string Word,
@@ -40,7 +44,8 @@ public record WhyNotResult(
 /// <summary>
 /// Runs a normal parse with a capturing trace manager, then reports the first validity failure of each derivation
 /// whose morphs are exactly the expected ones. HermitCrab short-circuits validity, so only one failing check per
-/// derivation is visible. Failures raised before a word is fully synthesized (rule gates) are not attributed.
+/// derivation is visible. Failures raised before a word is fully synthesized (rule gates) are not attributed, except
+/// the co-occurrence prohibitions that analysis checks on a partial word (see <see cref="PartialRejection"/>).
 /// </summary>
 public static class WhyNotAnalyzer
 {
@@ -74,12 +79,19 @@ public static class WhyNotAnalyzer
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var results = new List<DerivationResult>();
-        foreach (FailedEvent failed in trace.Failures.Where(f => !IsHalfBuilt(f) && Matches(f.Morphs, expected)))
+        foreach (FailedEvent failed in trace.Failures)
         {
-            Failure failure = Classify(failed);
-            string key = string.Join("|", failed.Morphs) + "#" + failure.HcReason + "#" + failure.Plain;
+            DerivationResult result = IsPartial(failed) ? PartialRejection(failed, expected) : null;
+            if (result == null && !IsPartial(failed) && !IsHalfBuilt(failed) && Matches(failed.Morphs, expected))
+            {
+                Failure failure = Classify(failed);
+                result = new DerivationResult(failed.Morphs, failure, Rank(failed));
+            }
+            if (result == null)
+                continue;
+            string key = string.Join("|", result.Morphs) + "#" + result.Failure.HcReason + "#" + result.Failure.Plain;
             if (seen.Add(key))
-                results.Add(new DerivationResult(failed.Morphs, failure, Rank(failed)));
+                results.Add(result);
         }
 
         if (results.Count == 0)
@@ -99,6 +111,76 @@ public static class WhyNotAnalyzer
             .ThenBy(r => string.Join(",", r.Morphs.Select(m => m.MorphemeId)), StringComparer.Ordinal)
             .ToList();
         return new WhyNotResult(word, expected, WhyNotOutcome.Rejected, null, results, null);
+    }
+
+    private static bool IsPartial(FailedEvent failed) => failed.Word.IsTerminatedEarly;
+
+    /// <summary>
+    /// Analysis prunes a word that holds only some of the morphs, and the one that triggers the prune may not be in it
+    /// yet, so the event cannot be matched against the expected morphs by comparing lists. It does not need to be:
+    /// analysis prunes only an Exclude rule with Anywhere adjacency, which fails once the key and every other morph
+    /// of the rule are in the word. Adding morphs cannot undo that, so it holds for every completion. The expected
+    /// analysis is rejected if it contains the key and all the others; otherwise the event says nothing about it.
+    /// </summary>
+    private static DerivationResult PartialRejection(FailedEvent failed, IReadOnlyList<ExpectedMorph> expected)
+    {
+        (ConstraintType type, MorphCoOccurrenceAdjacency adjacency, List<MorphRef> involved, bool exact) = Involved(
+            failed
+        );
+        if (type != ConstraintType.Exclude || adjacency != MorphCoOccurrenceAdjacency.Anywhere)
+            return null;
+
+        var unused = expected.ToList();
+        int? position = null;
+        foreach (MorphRef morph in involved)
+        {
+            // An allomorph-level rule names allomorphs; a morpheme-level rule holds for all of a morpheme's.
+            bool Fits(ExpectedMorph e) =>
+                string.Equals(e.MorphemeId, morph.MorphemeId, StringComparison.Ordinal)
+                && (!exact || e.AllomorphIndex == null || e.AllomorphIndex == morph.AllomorphIndex);
+            ExpectedMorph match =
+                unused.FirstOrDefault(e => Fits(e) && e.AllomorphIndex != null) ?? unused.FirstOrDefault(Fits);
+            if (match == null)
+                return null;
+            unused.Remove(match);
+            // the expected morphs are in morph order, like Word.AllomorphsInMorphOrder
+            position ??= expected.ToList().IndexOf(match);
+        }
+
+        MorphRef culprit = involved[0];
+        string verb = string.Join(" and ", involved.Skip(1).Select(Label));
+        string plain =
+            $"{Label(culprit)} excludes {verb} ({adjacency}) in this word. Analysis stopped early, so the morphs listed are "
+            + "only those the rule involves.";
+        string reason = failed.Reason.ToString();
+        var failure = new Failure(
+            "adhoc_prohibition",
+            plain,
+            position,
+            reason,
+            "hc_reported",
+            involved,
+            null,
+            null,
+            Array.Empty<FeatureMismatch>()
+        );
+        return new DerivationResult(involved, failure, 5, true);
+    }
+
+    private static (ConstraintType, MorphCoOccurrenceAdjacency, List<MorphRef>, bool) Involved(FailedEvent failed)
+    {
+        var morphs = new List<MorphRef> { RefOf(failed.Allomorph) };
+        switch (failed.FailureObject)
+        {
+            case AllomorphCoOccurrenceRule rule:
+                morphs.AddRange(rule.Others.Select(RefOf));
+                return (rule.Type, rule.Adjacency, morphs, true);
+            case MorphemeCoOccurrenceRule rule:
+                morphs.AddRange(rule.Others.Select(o => new MorphRef(MorphemeIds.Of(o), -1, o.Gloss)));
+                return (rule.Type, rule.Adjacency, morphs, false);
+            default:
+                throw new InvalidOperationException("Unexpected co-occurrence failure object.");
+        }
     }
 
     public static bool Matches(IReadOnlyList<MorphRef> morphs, IReadOnlyList<ExpectedMorph> expected)
