@@ -8,7 +8,7 @@ public class UsfmParserTests
     [TestCase("\\v")]
     [TestCase("\\v ")]
     [TestCase("\\v x y")]
-    [TestCase("\\p\\v ‎2‎-‎1 x")]
+    [TestCase("\\p\\v \u200e2\u200e-\u200e1 x")]
     [TestCase("\\c 1\\p\\v 1 a\\v x b")]
     public void Parse_VerseWithoutAValidNumber_DoesNotThrow(string usfm)
     {
