@@ -56,6 +56,25 @@ namespace SIL.Machine.Corpora
 
         public string Data { get; }
 
+        /// <summary>
+        /// The index in the tokenized string where the source of this token starts, or -1 if unknown. Indices count
+        /// UTF-16 code units. A marker token covers the marker and the data and white space the tokenizer reads
+        /// with it; a milestone covers its attributes and closing \*. A token the tokenizer adds that has no source
+        /// of its own has Offset equal to EndOffset. Offsets are not part of equality.
+        /// With whitespace preserved the tokens tile the source and the text of a token equals the slice it covers,
+        /// except that ~ reads as a no-break space, and except for three cases: the legacy figure
+        /// \fig caption|src|size|loc|copy|text|ref\fig*, whose parts are re-ordered into attributes; a milestone
+        /// that is never closed with \*, which is read as text with a space added after its marker; and the text
+        /// between a milestone's marker and its |, which is read as text and leaves the | and what follows it in no
+        /// token. A caller that needs the exact source should check that the slice equals the text.
+        /// </summary>
+        public int Offset { get; internal set; } = -1;
+
+        /// <summary>The index just after the source of this token, or -1 if unknown.</summary>
+        public int EndOffset { get; internal set; } = -1;
+
+        internal bool IsVerbatim { get; set; }
+
         public int LineNumber { get; internal set; } = -1;
         public int ColumnNumber { get; internal set; } = -1;
         public IReadOnlyList<UsfmAttribute> Attributes { get; private set; }

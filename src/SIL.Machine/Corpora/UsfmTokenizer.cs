@@ -51,6 +51,9 @@ namespace SIL.Machine.Corpora
                 if (nextMarkerIndex == -1)
                     nextMarkerIndex = usfm.Length;
 
+                int tokenStart = index;
+                int tokenCountBefore = tokens.Count;
+
                 for (int i = previousIndex; i < index; i++)
                 {
                     if (usfm[i] == '\n')
@@ -71,6 +74,7 @@ namespace SIL.Machine.Corpora
                     if (!preserveWhitespace)
                         text = RegularizeSpaces(text);
 
+                    string textBeforeAttributes = text;
                     UsfmToken attributeToken = HandleAttributes(
                         usfm,
                         preserveWhitespace,
@@ -80,20 +84,37 @@ namespace SIL.Machine.Corpora
                         lineNum,
                         colNum
                     );
+                    // HandleAttributes replaces the text only when it takes the attributes that follow a '|'
+                    int textEnd = ReferenceEquals(text, textBeforeAttributes)
+                        ? nextMarkerIndex
+                        : usfm.IndexOf('|', index, nextMarkerIndex - index);
 
                     if (text.Length > 0)
                     {
+                        bool isVerbatim =
+                            (preserveWhitespace && ReferenceEquals(text, textBeforeAttributes))
+                            || (
+                                textEnd - index == text.Length
+                                && string.CompareOrdinal(usfm, index, text, 0, text.Length) == 0
+                            );
                         tokens.Add(
                             new UsfmToken(UsfmTokenType.Text, null, text, null)
                             {
                                 LineNumber = lineNum,
                                 ColumnNumber = colNum,
+                                Offset = index,
+                                EndOffset = textEnd,
+                                IsVerbatim = isVerbatim,
                             }
                         );
                     }
 
                     if (attributeToken != null)
+                    {
+                        attributeToken.Offset = textEnd;
+                        attributeToken.EndOffset = nextMarkerIndex;
                         tokens.Add(attributeToken);
+                    }
 
                     index = nextMarkerIndex;
                     continue;
@@ -146,6 +167,8 @@ namespace SIL.Machine.Corpora
                         // if the last item is an empty text token, remove it so we don't get extra space.
                         if (tokens.Last().Type == UsfmTokenType.Text)
                             tokens.RemoveAt(tokens.Count - 1);
+                        // The milestone covers its attributes and the closing \*
+                        prevToken.EndOffset = index;
                         continue;
                     }
                 }
@@ -324,11 +347,15 @@ namespace SIL.Machine.Corpora
                             // add back space that was removed after marker
                             if (milestoneText.Length > 0 && milestoneText[0] != ' ' && milestoneText[0] != '|')
                                 milestoneText = " " + milestoneText;
+                            string text = @"\" + marker + milestoneText;
                             tokens.Add(
-                                new UsfmToken(UsfmTokenType.Text, null, @"\" + marker + milestoneText, null)
+                                new UsfmToken(UsfmTokenType.Text, null, text, null)
                                 {
                                     LineNumber = lineNum,
                                     ColumnNumber = colNum,
+                                    IsVerbatim =
+                                        endOfText - tokenStart == text.Length
+                                        && string.CompareOrdinal(usfm, tokenStart, text, 0, text.Length) == 0,
                                 }
                             );
                             index = endOfText;
@@ -355,6 +382,13 @@ namespace SIL.Machine.Corpora
                         }
 
                         break;
+                }
+
+                // Everything this marker added covers the marker and what it read with it
+                for (int i = tokenCountBefore; i < tokens.Count; i++)
+                {
+                    tokens[i].Offset = tokenStart;
+                    tokens[i].EndOffset = index;
                 }
             }
 
@@ -389,7 +423,10 @@ namespace SIL.Machine.Corpora
                         if (tokens[i - 1].Type == UsfmTokenType.Text)
                         {
                             if (!tokens[i - 1].Text.EndsWith(" ", StringComparison.Ordinal))
+                            {
                                 tokens[i - 1].Text = tokens[i - 1].Text + " ";
+                                tokens[i - 1].IsVerbatim = false;
+                            }
                         }
                         else if (tokens[i - 1].Type == UsfmTokenType.End)
                         {
@@ -410,6 +447,9 @@ namespace SIL.Machine.Corpora
                                 {
                                     LineNumber = lineNum,
                                     ColumnNumber = colNum,
+                                    // No source of its own: an empty range where the next token starts
+                                    Offset = tokens[i].Offset,
+                                    EndOffset = tokens[i].Offset,
                                 }
                             );
                             i++;
