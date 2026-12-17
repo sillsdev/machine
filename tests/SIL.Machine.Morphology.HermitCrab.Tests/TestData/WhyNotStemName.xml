@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE HermitCrabInput SYSTEM "HermitCrabInput.dtd">
+<!-- Two root allomorphs of one entry, one restricted to a stem name, plus a bound root, a noun root and an affix that requires features. -->
+<HermitCrabInput>
+  <Language>
+    <Name>StemNameRestrictedRootAllomorph</Name>
+    <PartsOfSpeech>
+      <PartOfSpeech id="posV"><Name>v</Name></PartOfSpeech>
+      <PartOfSpeech id="posN"><Name>n</Name></PartOfSpeech>
+    </PartsOfSpeech>
+    <HeadFeatures>
+      <SymbolicFeature id="featPers"><Name>pers</Name><Symbols><Symbol id="symP1">1</Symbol><Symbol id="symP2">2</Symbol></Symbols></SymbolicFeature>
+      <SymbolicFeature id="featNum"><Name>num</Name><Symbols><Symbol id="symSg">sg</Symbol><Symbol id="symPl">pl</Symbol></Symbols></SymbolicFeature>
+    </HeadFeatures>
+    <StemNames>
+      <StemName id="snP1" partsOfSpeech="posV">
+        <Name>PrincipalPartP1</Name>
+        <Regions>
+          <Region><AssignedHeadFeatures><FeatureValue feature="featPers" symbolValues="symP1" /></AssignedHeadFeatures></Region>
+          <Region><AssignedHeadFeatures><FeatureValue feature="featNum" symbolValues="symPl" /></AssignedHeadFeatures></Region>
+        </Regions>
+      </StemName>
+      <StemName id="snP2" partsOfSpeech="posV">
+        <Name>PrincipalPartP1Other</Name>
+        <Regions>
+          <Region><AssignedHeadFeatures><FeatureValue feature="featPers" symbolValues="symP1" /></AssignedHeadFeatures></Region>
+        </Regions>
+      </StemName>
+    </StemNames>
+    <CharacterDefinitionTable id="t1">
+      <Name>Main</Name>
+      <SegmentDefinitions>
+        <SegmentDefinition id="ct"><Representations><Representation>t</Representation></Representations></SegmentDefinition>
+        <SegmentDefinition id="ca"><Representations><Representation>a</Representation></Representations></SegmentDefinition>
+        <SegmentDefinition id="cm"><Representations><Representation>m</Representation></Representations></SegmentDefinition>
+        <SegmentDefinition id="ck"><Representations><Representation>k</Representation></Representations></SegmentDefinition>
+        <SegmentDefinition id="cp"><Representations><Representation>p</Representation></Representations></SegmentDefinition>
+        <SegmentDefinition id="co"><Representations><Representation>o</Representation></Representations></SegmentDefinition>
+        <SegmentDefinition id="cu"><Representations><Representation>u</Representation></Representations></SegmentDefinition>
+        <SegmentDefinition id="cr"><Representations><Representation>r</Representation></Representations></SegmentDefinition>
+      </SegmentDefinitions>
+    </CharacterDefinitionTable>
+    <NaturalClasses>
+      <FeatureNaturalClass id="ncAny"><Name>Any</Name></FeatureNaturalClass>
+    </NaturalClasses>
+    <Strata>
+      <Stratum characterDefinitionTable="t1" morphologicalRuleOrder="unordered" morphologicalRules="mrPers1 mrPers2 mrPlural mrNeedsP mrReq">
+        <Name>S</Name>
+        <MorphologicalRuleDefinitions>
+          <MorphologicalRule id="mrPers1" requiredPartsOfSpeech="posV" outputPartOfSpeech="posV">
+            <Name>pers1</Name>
+            <MorphologicalSubrules>
+              <MorphologicalSubrule id="subPers1">
+                <MorphologicalInput><PhoneticSequence id="p1stem"><OptionalSegmentSequence min="1" max="-1"><SimpleContext naturalClass="ncAny" /></OptionalSegmentSequence></PhoneticSequence></MorphologicalInput>
+                <MorphologicalOutput><CopyFromInput index="p1stem" /><InsertSegments><PhoneticShape>om</PhoneticShape></InsertSegments></MorphologicalOutput>
+              </MorphologicalSubrule>
+            </MorphologicalSubrules>
+            <OutputHeadFeatures><FeatureValue feature="featPers" symbolValues="symP1" /></OutputHeadFeatures>
+            <MorphemeId>PERS1</MorphemeId>
+          </MorphologicalRule>
+          <MorphologicalRule id="mrPers2" requiredPartsOfSpeech="posV" outputPartOfSpeech="posV">
+            <Name>pers2</Name>
+            <MorphologicalSubrules>
+              <MorphologicalSubrule id="subPers2">
+                <MorphologicalInput><PhoneticSequence id="p2stem"><OptionalSegmentSequence min="1" max="-1"><SimpleContext naturalClass="ncAny" /></OptionalSegmentSequence></PhoneticSequence></MorphologicalInput>
+                <MorphologicalOutput><CopyFromInput index="p2stem" /><InsertSegments><PhoneticShape>ur</PhoneticShape></InsertSegments></MorphologicalOutput>
+              </MorphologicalSubrule>
+            </MorphologicalSubrules>
+            <OutputHeadFeatures><FeatureValue feature="featPers" symbolValues="symP2" /></OutputHeadFeatures>
+            <MorphemeId>PERS2</MorphemeId>
+          </MorphologicalRule>
+          <MorphologicalRule id="mrPlural" requiredPartsOfSpeech="posV" outputPartOfSpeech="posV">
+            <Name>plural</Name>
+            <MorphologicalSubrules>
+              <MorphologicalSubrule id="subPlural">
+                <MorphologicalInput><PhoneticSequence id="stemPlural"><OptionalSegmentSequence min="1" max="-1"><SimpleContext naturalClass="ncAny" /></OptionalSegmentSequence></PhoneticSequence></MorphologicalInput>
+                <MorphologicalOutput><CopyFromInput index="stemPlural" /><InsertSegments><PhoneticShape>at</PhoneticShape></InsertSegments></MorphologicalOutput>
+              </MorphologicalSubrule>
+            </MorphologicalSubrules>
+            <OutputHeadFeatures><FeatureValue feature="featNum" symbolValues="symPl" /></OutputHeadFeatures>
+            <MorphemeId>PLURAL</MorphemeId>
+          </MorphologicalRule>
+          <MorphologicalRule id="mrNeedsP" requiredPartsOfSpeech="posV" outputPartOfSpeech="posV" requiredStemName="snP1">
+            <Name>needsP</Name>
+            <MorphologicalSubrules>
+              <MorphologicalSubrule id="subNeedsP">
+                <MorphologicalInput><PhoneticSequence id="stemNeedsP"><OptionalSegmentSequence min="1" max="-1"><SimpleContext naturalClass="ncAny" /></OptionalSegmentSequence></PhoneticSequence></MorphologicalInput>
+                <MorphologicalOutput><CopyFromInput index="stemNeedsP" /><InsertSegments><PhoneticShape>ak</PhoneticShape></InsertSegments></MorphologicalOutput>
+              </MorphologicalSubrule>
+            </MorphologicalSubrules>
+            <OutputHeadFeatures><FeatureValue feature="featPers" symbolValues="symP1" /></OutputHeadFeatures>
+            <MorphemeId>NEEDSP</MorphemeId>
+          </MorphologicalRule>
+        <MorphologicalRule id="mrReq" requiredPartsOfSpeech="posV" outputPartOfSpeech="posV">
+            <Name>req</Name>
+            <MorphologicalSubrules>
+              <MorphologicalSubrule id="subReq">
+                <MorphologicalInput><PhoneticSequence id="stemReq"><OptionalSegmentSequence min="1" max="-1"><SimpleContext naturalClass="ncAny" /></OptionalSegmentSequence></PhoneticSequence></MorphologicalInput>
+                <MorphologicalOutput><CopyFromInput index="stemReq" /><InsertSegments><PhoneticShape>uk</PhoneticShape></InsertSegments></MorphologicalOutput>
+                <RequiredHeadFeatures><FeatureValue feature="featNum" symbolValues="symPl" /></RequiredHeadFeatures>
+              </MorphologicalSubrule>
+            </MorphologicalSubrules>
+            <MorphemeId>REQ</MorphemeId>
+          </MorphologicalRule>
+        </MorphologicalRuleDefinitions>
+        <LexicalEntries>
+          <LexicalEntry id="eRoot" partOfSpeech="posV">
+            <Allomorphs>
+              <Allomorph id="aDefault"><PhoneticShape>tam</PhoneticShape></Allomorph>
+              <Allomorph id="aRestricted" stemName="snP1"><PhoneticShape>kap</PhoneticShape></Allomorph>
+            </Allomorphs>
+            <MorphemeId>ROOT</MorphemeId>
+            <Gloss>root</Gloss>
+          </LexicalEntry>
+          <LexicalEntry id="eMop" partOfSpeech="posV">
+            <Allomorphs>
+              <Allomorph id="aMop" stemName="snP2"><PhoneticShape>mop</PhoneticShape></Allomorph>
+            </Allomorphs>
+            <MorphemeId>MOP</MorphemeId>
+            <Gloss>mop</Gloss>
+          </LexicalEntry>
+        <LexicalEntry id="eBound" partOfSpeech="posV">
+            <Allomorphs><Allomorph id="aBound" isBound="true"><PhoneticShape>tok</PhoneticShape></Allomorph></Allomorphs>
+            <MorphemeId>BOUND</MorphemeId>
+          </LexicalEntry>
+          <LexicalEntry id="eNoun" partOfSpeech="posN">
+            <Allomorphs><Allomorph id="aNoun"><PhoneticShape>tup</PhoneticShape></Allomorph></Allomorphs>
+            <MorphemeId>NOUN</MorphemeId>
+          </LexicalEntry>
+        </LexicalEntries>
+      </Stratum>
+    </Strata>
+  </Language>
+</HermitCrabInput>

@@ -10,12 +10,15 @@ namespace SIL.Machine.Morphology.HermitCrab.WhyNot;
 /// <summary>
 /// Counts, per allomorph, how many words use it. Allomorphs are keyed by the id of their element in the grammar
 /// file, so no MorphemeId is needed. A word uses the allomorphs of each of its successful parses.
-/// A word with no parse also uses the allomorph that a DisjunctiveAllomorph failure names as the blocker, because
-/// the word was blocked by it; other failures may remain once it is deleted, as validity stops at the first
-/// failing allomorph. An allomorph that a no-parse word failed on, through its Environments or through a
-/// co-occurrence rule (the allomorph owning the rule, and the partners it names that the word holds), is only
-/// recorded as rejecting: deleting it leaves the word unparsed, so it is weak evidence and does not count as
-/// used. Blockers are inspected on no-parse words only, so a blocker that merely removes one reading of a word
+/// A word with no parse also uses the allomorph that blocked another one, because the word was blocked by it: the
+/// DisjunctiveAllomorph named by a failure, or the sibling root allomorphs whose stem name excludes the failed
+/// one. Other failures may remain once a blocker is deleted, as validity stops at the first failing allomorph.
+/// An allomorph that a no-parse word failed on is only recorded as rejecting: deleting it leaves the word
+/// unparsed, so it is weak evidence and does not count as used. That covers its Environments, a co-occurrence
+/// rule (the owner, and the partners the rule names that the word holds), a bound root standing alone, a required
+/// or excluded stem name, required syntactic features, and a lexical lookup whose features do not unify. Failures
+/// raised with no allomorph (partial parse, obligatory features, surface form mismatch) are not counted. Blockers
+/// are inspected on no-parse words only, so a blocker that merely removes one reading of a word
 /// that does parse is not seen. Merely visiting an allomorph during lexical lookup is not a use.
 /// </summary>
 public class AllomorphUse
@@ -87,9 +90,19 @@ public class AllomorphUse
             foreach (FailedEvent failed in _trace.Failures)
             {
                 if (failed.Reason == FailureReason.DisjunctiveAllomorph && failed.FailureObject is Allomorph blocker)
+                {
                     AddKey(blockedHere, blocker);
+                }
                 else if (failed.Allomorph != null)
+                {
                     AddRejected(rejectedHere, failed);
+                    if (failed.Reason == FailureReason.ExcludedStemName && failed.FailureObject is StemName stemName)
+                    {
+                        // The siblings whose stem name excluded this allomorph block it, as a disjunctive one does.
+                        foreach (Allomorph sibling in StemNameBlockers(failed.Allomorph, stemName))
+                            AddKey(blockedHere, sibling);
+                    }
+                }
             }
         }
         foreach (string key in parsedHere)
@@ -100,11 +113,27 @@ public class AllomorphUse
             _rejected[key] = _rejected.GetValueOrDefault(key) + 1;
     }
 
+    private static IEnumerable<Allomorph> StemNameBlockers(Allomorph blocked, StemName stemName)
+    {
+        return Enumerable
+            .Range(0, blocked.Morpheme.AllomorphCount)
+            .Select(blocked.Morpheme.GetAllomorph)
+            .OfType<RootAllomorph>()
+            .Where(a => a != blocked && a.StemName == stemName);
+    }
+
+    // Each reason raised against an allomorph fails that owner. Reasons raised with no allomorph say nothing
+    // about one and are not counted.
     private static void AddRejected(HashSet<string> keys, FailedEvent failed)
     {
         switch (failed.Reason)
         {
             case FailureReason.Environments:
+            case FailureReason.BoundRoot:
+            case FailureReason.RequiredStemName:
+            case FailureReason.ExcludedStemName:
+            case FailureReason.RequiredSyntacticFeatureStruct:
+            case FailureReason.LexicalLookupFeatures:
                 AddKey(keys, failed.Allomorph);
                 break;
             case FailureReason.AllomorphCoOccurrenceRules:
@@ -114,8 +143,8 @@ public class AllomorphUse
                 AddKey(keys, failed.Allomorph);
                 foreach (var partner in WhyNotAnalyzer.CoOccurrencePartners(failed).Partners)
                 {
-                    if (partner.InWord != null)
-                        AddKey(keys, partner.InWord);
+                    foreach (Allomorph inWord in partner.InWord)
+                        AddKey(keys, inWord);
                 }
                 break;
         }

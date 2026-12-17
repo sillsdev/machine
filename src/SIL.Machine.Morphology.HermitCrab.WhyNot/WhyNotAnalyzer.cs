@@ -340,25 +340,25 @@ public static class WhyNotAnalyzer
         );
     }
 
-    // The rule's type and adjacency, and per named partner the allomorph of the failed word that fills it, or
-    // null when none does.
+    // The rule's type and adjacency, and per named partner every allomorph of the failed word that fills it
+    // (empty when none does).
     internal static (
         ConstraintType Type,
         MorphCoOccurrenceAdjacency Adjacency,
-        List<(Allomorph Named, Morpheme NamedMorpheme, Allomorph InWord)> Partners
+        List<(Allomorph Named, Morpheme NamedMorpheme, IReadOnlyList<Allomorph> InWord)> Partners
     ) CoOccurrencePartners(FailedEvent failed)
     {
         IReadOnlyList<Allomorph> inWord = failed.Word.AllomorphsInMorphOrder.ToList();
-        var partners = new List<(Allomorph, Morpheme, Allomorph)>();
+        var partners = new List<(Allomorph, Morpheme, IReadOnlyList<Allomorph>)>();
         switch (failed.FailureObject)
         {
             case AllomorphCoOccurrenceRule rule:
                 foreach (Allomorph other in rule.Others)
-                    partners.Add((other, null, inWord.Contains(other) ? other : null));
+                    partners.Add((other, null, inWord.Where(a => a == other).ToList()));
                 return (rule.Type, rule.Adjacency, partners);
             case MorphemeCoOccurrenceRule rule:
                 foreach (Morpheme other in rule.Others)
-                    partners.Add((null, other, inWord.FirstOrDefault(a => a.Morpheme == other)));
+                    partners.Add((null, other, inWord.Where(a => a.Morpheme == other).ToList()));
                 return (rule.Type, rule.Adjacency, partners);
             default:
                 throw new InvalidOperationException("Unexpected co-occurrence failure object.");
@@ -372,8 +372,9 @@ public static class WhyNotAnalyzer
         (ConstraintType type, MorphCoOccurrenceAdjacency adjacency, var partners) = CoOccurrencePartners(failed);
         var others = new List<MorphRef>();
         var present = new List<bool>();
-        foreach ((Allomorph named, Morpheme namedMorpheme, Allomorph inWord) in partners)
+        foreach ((Allomorph named, Morpheme namedMorpheme, IReadOnlyList<Allomorph> all) in partners)
         {
+            Allomorph inWord = all.FirstOrDefault();
             if (named != null)
             {
                 others.Add(RefOf(named));
