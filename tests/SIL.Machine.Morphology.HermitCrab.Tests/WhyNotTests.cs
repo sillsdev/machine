@@ -720,6 +720,9 @@ public class WhyNotTests
         Assert.That(wok.GetProperty("used").GetBoolean(), Is.True);
         Assert.That(Ids(report, "unused"), Does.Not.Contain("aWok"));
         Assert.That(Ids(report, "rejected_only"), Does.Not.Contain("aWok"));
+        // The allomorph that aWok blocked is rejected, as a stem-name-blocked allomorph is.
+        Assert.That(Ids(report, "rejected_only"), Does.Contain("aWak"));
+        Assert.That(Ids(report, "unused"), Does.Not.Contain("aWak"));
     }
 
     [Test]
