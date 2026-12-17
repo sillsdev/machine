@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using NUnit.Framework;
 using SIL.Scripture;
 
@@ -169,6 +169,19 @@ public class UsfmPositionsTests
         IReadOnlyList<UsfmToken> tokens = new UsfmTokenizer(Stylesheet).Tokenize(usfm, preserveWhitespace: true);
         int bar = usfm.IndexOf('|');
         Assert.That(tokens.Any(t => t.Offset <= bar && bar < t.EndOffset), Is.False);
+    }
+
+    [Test]
+    public void ParserText_UnclosedMilestoneWithOptBreak_EveryPieceGetsTheWholeRange()
+    {
+        string usfm = "\\p a\\ts-e\nb//c";
+        var handler = new RecordingHandler(usfm);
+        UsfmParser.Parse(usfm, handler, Stylesheet, preserveWhitespace: true);
+        // The first piece is the text before the milestone
+        var pieces = handler.Pieces.Skip(1).ToList();
+        Assert.That(pieces.Count, Is.GreaterThan(1));
+        Assert.That(pieces.Select(p => (p.Item2, p.Item3)).Distinct().Count(), Is.EqualTo(1));
+        Assert.That(pieces.Any(p => p.Item1 == "//"), Is.True);
     }
 
     [Test]
