@@ -14,7 +14,8 @@ namespace SIL.Machine.Morphology.HermitCrab.WhyNot;
 /// DisjunctiveAllomorph named by a failure, or the sibling root allomorphs whose stem name excludes the failed
 /// one. Other failures may remain once a blocker is deleted, as validity stops at the first failing allomorph.
 /// An allomorph that a no-parse word failed on is only recorded as rejecting: deleting it leaves the word
-/// unparsed, so it is weak evidence and does not count as used. That covers its Environments, a co-occurrence
+/// unparsed, so it is weak evidence and does not count as used. That covers the allomorph a blocker blocked,
+/// its Environments, a co-occurrence
 /// rule (the owner, and the partners the rule names that the word holds), a bound root standing alone, a required
 /// or excluded stem name, required syntactic features, and a lexical lookup whose features do not unify. Failures
 /// raised with no allomorph (partial parse, obligatory features, surface form mismatch) are not counted. Blockers
@@ -92,6 +93,7 @@ public class AllomorphUse
                 if (failed.Reason == FailureReason.DisjunctiveAllomorph && failed.FailureObject is Allomorph blocker)
                 {
                     AddKey(blockedHere, blocker);
+                    AddKey(rejectedHere, failed.Allomorph);
                 }
                 else if (failed.Allomorph != null)
                 {
