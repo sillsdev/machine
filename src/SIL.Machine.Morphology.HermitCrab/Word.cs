@@ -275,6 +275,16 @@ namespace SIL.Machine.Morphology.HermitCrab
             return curRule == rule || (curRule == null && rule is CompoundingRule);
         }
 
+        internal IEnumerable<Allomorph> UnappliedAllomorphs
+        {
+            get
+            {
+                if (_allomorphApps.Count() == _mruleAppIndex + 1)
+                    return _allomorphApps;
+                return _allomorphApps.Take(_mruleAppIndex + 1);
+            }
+        }
+
         internal bool IsAllomorphApplicable(Allomorph allomorph)
         {
             if (_mruleAppIndex < 0)
@@ -506,6 +516,25 @@ namespace SIL.Machine.Morphology.HermitCrab
             }
 
             return false;
+        }
+
+        internal bool CheckAnalysisCoOccurrenceRules(Morpher morpher, Allomorph newAllomorph = null)
+        {
+            if (
+                RootAllomorph != null
+                && !RootAllomorph.CheckCoOccurrenceRules(morpher, RootAllomorph, this, true, newAllomorph)
+            )
+                return false;
+
+            foreach (Allomorph allomorph in UnappliedAllomorphs)
+            {
+                if (
+                    allomorph != null
+                    && !allomorph.CheckCoOccurrenceRules(morpher, allomorph, this, true, newAllomorph)
+                )
+                    return false;
+            }
+            return true;
         }
 
         internal void ResetDirty()
