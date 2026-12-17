@@ -474,8 +474,9 @@ namespace SIL.Machine.Corpora
                     vref.TrySetVerseUnicode(token.Data);
                     if (vref.VerseNum == 0) // This token is \v 0
                         State.ChapterHasVerseZero = true;
-                    else if (vref.VerseNum == -1) // Ignore invalid verse numbers
-                        vref.VerseNum = State.VerseRef.VerseNum;
+                    // Ignore invalid verse numbers; default to 0 when there is no earlier verse
+                    else if (vref.VerseNum == -1)
+                        vref.VerseNum = State.VerseRef.VerseNum >= 0 ? State.VerseRef.VerseNum : 0;
                     State.VerseRef = vref;
                     State.VerseOffset = 0;
 
