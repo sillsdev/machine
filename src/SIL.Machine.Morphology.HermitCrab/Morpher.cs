@@ -1018,11 +1018,17 @@ namespace SIL.Machine.Morphology.HermitCrab
             var duplicateAllomorphs = new HashSet<Allomorph>();
             foreach (Morpheme morpheme in _morphemes)
             {
+                if (morpheme is AffixProcessRule apRule)
+                {
+                    apRule.OriginalMaxApplicationCount = apRule.MaxApplicationCount;
+                }
                 if (otherMorphemes.Contains(morpheme))
                     continue;
                 for (int i = 0; i < morpheme.AllomorphCount; i++)
                 {
                     Allomorph allomorph = morpheme.GetAllomorph(i);
+                    if (IsFreeFluctuation(allomorph))
+                        continue;
                     if (otherAllomorphs.Contains(allomorph))
                         continue;
                     if (equivalentAllomorph.TryGetValue(allomorph, out Allomorph equivalent))
@@ -1040,20 +1046,6 @@ namespace SIL.Machine.Morphology.HermitCrab
             {
                 if (allomorph.Morpheme is AffixProcessRule apRule)
                 {
-                    apRule.OriginalMaxApplicationCount = apRule.MaxApplicationCount;
-                    foreach (Allomorph equivalent in allomorph.Equivalents)
-                    {
-                        if (equivalent.Morpheme is AffixProcessRule equivalentApRule)
-                        {
-                            equivalentApRule.OriginalMaxApplicationCount = equivalentApRule.MaxApplicationCount;
-                        }
-                    }
-                }
-            }
-            foreach (Allomorph allomorph in duplicateAllomorphs)
-            {
-                if (allomorph.Morpheme is AffixProcessRule apRule)
-                {
                     var morphemes = new HashSet<Morpheme> { apRule };
                     foreach (Allomorph equivalent in allomorph.Equivalents)
                     {
@@ -1062,6 +1054,23 @@ namespace SIL.Machine.Morphology.HermitCrab
                     apRule.MaxApplicationCount = Math.Max(morphemes.Count, apRule.MaxApplicationCount);
                 }
             }
+        }
+
+        private bool IsFreeFluctuation(Allomorph allomorph)
+        {
+            if (allomorph.Index > 0)
+            {
+                Allomorph previous = allomorph.Morpheme.GetAllomorph(allomorph.Index - 1);
+                if (previous.FreeFluctuatesWith(allomorph))
+                    return true;
+            }
+            if (allomorph.Index < allomorph.Morpheme.AllomorphCount - 1)
+            {
+                Allomorph next = allomorph.Morpheme.GetAllomorph(allomorph.Index + 1);
+                if (next.FreeFluctuatesWith(allomorph))
+                    return true;
+            }
+            return false;
         }
     }
 }
