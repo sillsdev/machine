@@ -1,0 +1,23 @@
+# case	result	known difference (written for this repository; one line per case that is not an exact match)
+advanced/periph	differs: verse text	attribute value edge case: escaped quote, empty value or line break inside the attributes
+biblica/CrossRefWithPipe	differs: verse text	the \usfm version line is read as text; the official result keeps it as an attribute
+paratextTests/NoErrorsPartiallyEmptyBook	differs: verse text	the source has an empty \rem followed by \h and \mt1 on later lines; the official result keeps them as the text \h\mt1 of the \rem, we start empty \h and \mt1 paragraphs; which is right is not decided here
+specExamples/chapter-verse	differs: verse text	alternate or published chapter/verse numbers are read as text; the official result keeps them as attributes
+specExamples/cross-ref	differs: verse text	the \usfm version line is read as text; the official result keeps it as an attribute
+special-cases/empty-attributes	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+special-cases/figure_with_quotes_in_desc	differs: verse text	attribute value edge case: escaped quote, empty value or line break inside the attributes
+usfmjsTests/57-TIT.greek	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/57-TIT.partial	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/acts-1-20.aligned	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/acts_1_11.aligned	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/acts_1_4.aligned	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/acts_1_milestone	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/heb1-1_multi_alignment	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/mat-4-6	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/mat-4-6.whitespace	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/tit1-1_alignment	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/tit1-1_alignment_strongs	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/tit_1_12.alignment	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/tw_words	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/tw_words_chunk	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/usfmBodyTestD	differs: verse text	the \usfm version line is read as text; the official result keeps it as an attribute
