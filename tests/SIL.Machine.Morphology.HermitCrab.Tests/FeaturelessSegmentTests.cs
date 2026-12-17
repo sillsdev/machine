@@ -5,8 +5,8 @@ namespace SIL.Machine.Morphology.HermitCrab;
 [TestFixture]
 public class FeaturelessSegmentTests
 {
-    // A segment with no <FeatureValue> must be loaded the way HCLoader loads a featureless phoneme (fs = null,
-    // HCLoader.cs:2725-2727), so the table keys it by its own spelling (StrRep) and two such letters stay distinct.
+    // A segment with no <FeatureValue> must load as HCLoader loads a featureless phoneme (fs = null,
+    // HCLoader.cs:2725-2727): keyed by its own spelling (StrRep), so two such letters stay distinct.
     private const string Xml =
         @"<?xml version=""1.0"" encoding=""utf-8""?>
 <HermitCrabInput>
