@@ -148,7 +148,11 @@ public sealed class WordsYamlMorpherSettingsTests
         Fixture fixture = Fixture
             .DiscoverAll(ConformanceSuite.Root())
             .OrderBy(f => f.Id, StringComparer.Ordinal)
-            .First(f => f.Words.Variants.Count > 0 && f.Words.Variants.All(v => v.Words.Count > 0));
+            .First(f =>
+                f.Words.Variants.Count > 0
+                && f.Words.Variants[0].Words.Count > 0
+                && f.Words.Variants[0].Words[0].Parses.Count > 0
+            );
         WordRun variant = fixture.Words.Variants[0];
         variant.Words[0].Parses[0].Signature = "deliberately-wrong";
 
@@ -161,7 +165,7 @@ public sealed class WordsYamlMorpherSettingsTests
         );
 
         FixtureResult failed = report.Results.Single(r =>
-            r.FixtureId.Contains("variant " + variant.Name, StringComparison.Ordinal)
+            string.Equals(r.FixtureId, $"{fixture.Id} [variant {variant.Name}]", StringComparison.Ordinal)
         );
         Assert.That(failed.Outcome, Is.EqualTo(FixtureOutcome.Failed));
         Assert.That(failed.Reason, Does.Contain("mismatched"));
