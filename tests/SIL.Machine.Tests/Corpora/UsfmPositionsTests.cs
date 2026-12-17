@@ -147,7 +147,7 @@ public class UsfmPositionsTests
             catch (VerseRefException)
             {
                 // The part starts with a verse marker with no number; that is a separate defect
-                Assert.Ignore("verse marker without a number");
+                continue;
             }
         }
     }
@@ -192,6 +192,38 @@ public class UsfmPositionsTests
         Assert.That(handler.Pieces, Is.EqualTo(new[] { (" a\u00A0b", 2, 6), ("//", 6, 8), ("c", 8, 9) }));
     }
 
+    [Test]
+    public void ParserText_PreserveWhitespaceFalse_SameLengthNormalizedTextWithOptBreak_GetsWholeTokenRange()
+    {
+        // "a  b//c" (length 7) collapses to "a b//c" (length 6) and gets a trailing space before \v 2 (length 7).
+        // Because the text was modified, every piece gets the whole token range instead of shifted slices.
+        string usfm = "\\v 1 a  b//c\\v 2";
+        var handler = new RecordingHandler(usfm);
+        UsfmParser.Parse(usfm, handler, Stylesheet, preserveWhitespace: false);
+        Assert.That(handler.Pieces, Is.EqualTo(new[] { ("a b", 5, 12), ("//", 5, 12), ("c ", 5, 12) }));
+    }
+
+    [Test]
+    public void ParserText_LegacyFigureSameLengthCaptionWithOptBreak_GetsWholeTokenRange()
+    {
+        // UsfmToken.SetAttributes enters its legacy figure branch when there are 6 '|' after the first '|'.
+        string usfm = "\\p \\fig 12345|s|z|l|c|a//bc|r|\\fig*";
+        var handler = new RecordingHandler(usfm);
+        UsfmParser.Parse(usfm, handler, Stylesheet, preserveWhitespace: true);
+        // The caption token spans " 12345" (offsets 7..13) and is replaced by " a//bc" (also length 6).
+        Assert.That(handler.Pieces.Skip(1), Is.EqualTo(new[] { (" a", 7, 13), ("//", 7, 13), ("bc", 7, 13) }));
+    }
+
+    [Test]
+    public void ParserText_TextOffsetsResetOutsideTextAndOptBreak()
+    {
+        string usfm = "\\p \\v 1 \\nd a//b\\nd*\\v 2";
+        var handler = new RecordingHandler(usfm);
+        UsfmParser.Parse(usfm, handler, Stylesheet, preserveWhitespace: true);
+        Assert.That(handler.OutsideTextOffsets, Is.Not.Empty);
+        Assert.That(handler.OutsideTextOffsets, Has.All.EqualTo((-1, -1)));
+    }
+
     // A milestone with no closing \* is read as text that starts with its marker; a space is added after the marker
     private static bool IsUnclosedMilestone(UsfmToken token, string source)
     {
@@ -210,6 +242,7 @@ public class UsfmPositionsTests
         public List<(string, int, int)> Pieces { get; } = new List<(string, int, int)>();
         public List<string> Problems { get; } = new List<string>();
         public List<int> Cuts { get; } = new List<int>();
+        public List<(int, int)> OutsideTextOffsets { get; } = new List<(int, int)>();
 
         public override void GotMarker(UsfmParserState state, string marker)
         {
@@ -232,8 +265,39 @@ public class UsfmPositionsTests
                     ? _usfm.Substring(state.TextOffset, state.TextEndOffset - state.TextOffset)
                     : null;
             bool legacyFigure = state.CharTag?.Marker == "fig";
-            if (source == null || (source.Replace('~', ' ') != text && !legacyFigure))
+            if (source == null || (source.Replace('~', '\u00A0') != text && !legacyFigure))
                 Problems.Add($"text '{text}' at {state.TextOffset}-{state.TextEndOffset} is '{source}'");
+        }
+
+        public override void StartPara(
+            UsfmParserState state,
+            string marker,
+            bool unknown,
+            IReadOnlyList<UsfmAttribute> attributes
+        )
+        {
+            OutsideTextOffsets.Add((state.TextOffset, state.TextEndOffset));
+        }
+
+        public override void Verse(
+            UsfmParserState state,
+            string number,
+            string marker,
+            string altNumber,
+            string pubNumber
+        )
+        {
+            OutsideTextOffsets.Add((state.TextOffset, state.TextEndOffset));
+        }
+
+        public override void EndChar(
+            UsfmParserState state,
+            string marker,
+            IReadOnlyList<UsfmAttribute> attributes,
+            bool closed
+        )
+        {
+            OutsideTextOffsets.Add((state.TextOffset, state.TextEndOffset));
         }
 
         public override void OptBreak(UsfmParserState state)

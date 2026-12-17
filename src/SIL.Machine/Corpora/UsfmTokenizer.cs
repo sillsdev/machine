@@ -91,6 +91,12 @@ namespace SIL.Machine.Corpora
 
                     if (text.Length > 0)
                     {
+                        bool isVerbatim =
+                            (preserveWhitespace && ReferenceEquals(text, textBeforeAttributes))
+                            || (
+                                textEnd - index == text.Length
+                                && string.CompareOrdinal(usfm, index, text, 0, text.Length) == 0
+                            );
                         tokens.Add(
                             new UsfmToken(UsfmTokenType.Text, null, text, null)
                             {
@@ -98,6 +104,7 @@ namespace SIL.Machine.Corpora
                                 ColumnNumber = colNum,
                                 Offset = index,
                                 EndOffset = textEnd,
+                                IsVerbatim = isVerbatim,
                             }
                         );
                     }
@@ -340,11 +347,15 @@ namespace SIL.Machine.Corpora
                             // add back space that was removed after marker
                             if (milestoneText.Length > 0 && milestoneText[0] != ' ' && milestoneText[0] != '|')
                                 milestoneText = " " + milestoneText;
+                            string text = @"\" + marker + milestoneText;
                             tokens.Add(
-                                new UsfmToken(UsfmTokenType.Text, null, @"\" + marker + milestoneText, null)
+                                new UsfmToken(UsfmTokenType.Text, null, text, null)
                                 {
                                     LineNumber = lineNum,
                                     ColumnNumber = colNum,
+                                    IsVerbatim =
+                                        endOfText - tokenStart == text.Length
+                                        && string.CompareOrdinal(usfm, tokenStart, text, 0, text.Length) == 0,
                                 }
                             );
                             index = endOfText;
@@ -412,7 +423,10 @@ namespace SIL.Machine.Corpora
                         if (tokens[i - 1].Type == UsfmTokenType.Text)
                         {
                             if (!tokens[i - 1].Text.EndsWith(" ", StringComparison.Ordinal))
+                            {
                                 tokens[i - 1].Text = tokens[i - 1].Text + " ";
+                                tokens[i - 1].IsVerbatim = false;
+                            }
                         }
                         else if (tokens[i - 1].Type == UsfmTokenType.End)
                         {

@@ -62,7 +62,8 @@ namespace SIL.Machine.Corpora
         public int VerseOffset { get; internal set; }
 
         /// <summary>
-        /// While the parser calls Text or OptBreak, the range in the tokenized string that the text came from, or -1.
+        /// While the parser calls Text or OptBreak, the range in the tokenized string that the text came from, or -1
+        /// outside those calls or when unknown.
         /// With whitespace preserved the text has the same length as the range and equals it character for
         /// character, except that ~ reads as a no-break space and except for the cases listed at UsfmToken.Offset
         /// (the legacy figure caption and the unclosed milestone). When the text of an unclosed milestone has a space

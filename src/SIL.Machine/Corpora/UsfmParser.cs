@@ -639,21 +639,29 @@ namespace SIL.Machine.Corpora
                         if (!AllowInvisibleChars)
                             text = text.Replace('~', '\u00A0');
 
-                        // The text is a slice of the source when it is as long as the source range. Then
-                        // each piece below has its own range; otherwise every piece gets the whole token range.
-                        bool verbatim = token.Offset >= 0 && token.EndOffset - token.Offset == token.Text.Length;
+                        // Each piece gets its own range only when the tokenizer kept the token verbatim;
+                        // otherwise every piece gets the whole token range.
+                        bool verbatim = token.IsVerbatim;
                         int pieceStart = 0;
 
-                        // Replace // with <optbreak/>
-                        foreach (string str in OptBreakSplitter.Split(text))
+                        try
                         {
-                            State.TextOffset = verbatim ? token.Offset + pieceStart : token.Offset;
-                            State.TextEndOffset = verbatim ? State.TextOffset + str.Length : token.EndOffset;
-                            pieceStart += str.Length;
-                            if (str == "//")
-                                Handler.OptBreak(State);
-                            else
-                                Handler.Text(State, str);
+                            // Replace // with <optbreak/>
+                            foreach (string str in OptBreakSplitter.Split(text))
+                            {
+                                State.TextOffset = verbatim ? token.Offset + pieceStart : token.Offset;
+                                State.TextEndOffset = verbatim ? State.TextOffset + str.Length : token.EndOffset;
+                                pieceStart += str.Length;
+                                if (str == "//")
+                                    Handler.OptBreak(State);
+                                else
+                                    Handler.Text(State, str);
+                            }
+                        }
+                        finally
+                        {
+                            State.TextOffset = -1;
+                            State.TextEndOffset = -1;
                         }
                     }
                     break;
