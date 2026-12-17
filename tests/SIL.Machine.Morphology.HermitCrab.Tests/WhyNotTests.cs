@@ -40,7 +40,13 @@ public class WhyNotTests
             return entry;
         }
 
-        public AffixProcessRule AddSuffix(string id, string text)
+        public AffixProcessRule AddSuffix(string id, string text) =>
+            AddAffix(id, new CopyFromInput("1"), new InsertSegments(Table, "+" + text));
+
+        public AffixProcessRule AddPrefix(string id, string text) =>
+            AddAffix(id, new InsertSegments(Table, text + "+"), new CopyFromInput("1"));
+
+        private AffixProcessRule AddAffix(string id, params MorphologicalOutputAction[] rhs)
         {
             var any = FeatureStruct.New().Symbol(HCFeatureSystem.Segment).Value;
             var rule = new AffixProcessRule
@@ -50,13 +56,13 @@ public class WhyNotTests
                 Gloss = id,
                 RequiredSyntacticFeatureStruct = Verb(),
             };
-            rule.Allomorphs.Add(
-                new AffixProcessAllomorph
-                {
-                    Lhs = { Pattern<Word, ShapeNode>.New("1").Annotation(any).OneOrMore.Value },
-                    Rhs = { new CopyFromInput("1"), new InsertSegments(Table, "+" + text) },
-                }
-            );
+            var allomorph = new AffixProcessAllomorph
+            {
+                Lhs = { Pattern<Word, ShapeNode>.New("1").Annotation(any).OneOrMore.Value },
+            };
+            foreach (MorphologicalOutputAction action in rhs)
+                allomorph.Rhs.Add(action);
+            rule.Allomorphs.Add(allomorph);
             Stratum.MorphologicalRules.Add(rule);
             return rule;
         }
@@ -138,6 +144,260 @@ public class WhyNotTests
         Assert.That(failure.Morphs.Select(m => m.MorphemeId), Is.EqualTo(new[] { "kat", "PL" }));
         Assert.That(failure.Position, Is.EqualTo(0));
     }
+
+    private static MorphemeCoOccurrenceRule Excludes(Morpheme other) =>
+        new MorphemeCoOccurrenceRule(ConstraintType.Exclude, new[] { other }, MorphCoOccurrenceAdjacency.Anywhere);
+
+    private static void AssertProhibitionRejects(WhyNotResult result, params string[] morphs)
+    {
+        Assert.That(result.Outcome, Is.EqualTo(WhyNotOutcome.Rejected));
+        Failure failure = result.Results[0].Failure;
+        Assert.That(failure.HcReason, Is.EqualTo("MorphemeCoOccurrenceRules"));
+        Assert.That(failure.Morphs.Select(m => m.MorphemeId), Is.EqualTo(morphs));
+        Assert.That(result.Results[0].Partial, Is.True);
+        Assert.That(failure.Plain, Does.Contain("stopped early"));
+    }
+
+    private static LanguageFixture RootExcludingOuterSuffix()
+    {
+        LanguageFixture g = NewLanguageFixture();
+        LexEntry kat = g.AddEntry("kat", g.Verb(), "kat");
+        g.AddSuffix("DIM", "a");
+        kat.MorphemeCoOccurrenceRules.Add(Excludes(g.AddSuffix("PL", "s")));
+        return g;
+    }
+
+    private static LanguageFixture RootExcludingPrefix()
+    {
+        LanguageFixture g = NewLanguageFixture();
+        LexEntry kat = g.AddEntry("kat", g.Verb(), "kat");
+        kat.MorphemeCoOccurrenceRules.Add(Excludes(g.AddPrefix("PFX", "s")));
+        return g;
+    }
+
+    private static LanguageFixture SuffixExcludingSuffix()
+    {
+        LanguageFixture g = NewLanguageFixture();
+        g.AddEntry("kat", g.Verb(), "kat");
+        AffixProcessRule diminutive = g.AddSuffix("DIM", "a");
+        g.AddSuffix("PL", "s").MorphemeCoOccurrenceRules.Add(Excludes(diminutive));
+        return g;
+    }
+
+    [Test]
+    public void MorphemeCoOccurrence_RootExcludingTheOuterOfTwoSuffixesIsRejected()
+    {
+        LanguageFixture g = RootExcludingOuterSuffix();
+
+        WhyNotResult result = Why(
+            g,
+            "katas",
+            new ExpectedMorph("kat", null),
+            new ExpectedMorph("DIM", null),
+            new ExpectedMorph("PL", null)
+        );
+
+        AssertProhibitionRejects(result, "kat", "PL");
+    }
+
+    [Test]
+    public void MorphemeCoOccurrence_RootExcludingAPrefixIsRejected()
+    {
+        LanguageFixture g = RootExcludingPrefix();
+
+        WhyNotResult result = Why(g, "skat", new ExpectedMorph("PFX", null), new ExpectedMorph("kat", null));
+
+        AssertProhibitionRejects(result, "kat", "PFX");
+    }
+
+    [Test]
+    public void MorphemeCoOccurrence_SuffixExcludingAnotherSuffixIsRejected()
+    {
+        LanguageFixture g = SuffixExcludingSuffix();
+
+        WhyNotResult result = Why(
+            g,
+            "katas",
+            new ExpectedMorph("kat", null),
+            new ExpectedMorph("DIM", null),
+            new ExpectedMorph("PL", null)
+        );
+
+        AssertProhibitionRejects(result, "PL", "DIM");
+    }
+
+    [Test]
+    public void MorphemeCoOccurrence_PartialFailureIsNotTheReasonForADifferentAnalysis()
+    {
+        LanguageFixture g = SuffixExcludingSuffix();
+
+        // PL excludes DIM prunes the word before DIM is known to be absent from this analysis, so the failure
+        // belongs to analyses that hold both. This one holds only PL.
+        WhyNotResult result = Why(g, "katas", new ExpectedMorph("kat", null), new ExpectedMorph("PL", null));
+
+        Assert.That(result.Outcome, Is.EqualTo(WhyNotOutcome.Unknown));
+        Assert.That(result.Results, Is.Empty);
+    }
+
+    [Test]
+    public void AllomorphCoOccurrence_PartialFailureNeedsTheNamedAllomorphs()
+    {
+        LanguageFixture g = NewLanguageFixture();
+        LexEntry kat = g.AddEntry("kat", g.Verb(), "kat", "kat");
+        AffixProcessRule diminutive = g.AddSuffix("DIM", "a");
+        g.AddSuffix("PL", "s");
+        kat.Allomorphs[1]
+            .AllomorphCoOccurrenceRules.Add(
+                new AllomorphCoOccurrenceRule(
+                    ConstraintType.Exclude,
+                    new[] { diminutive.Allomorphs[0] },
+                    MorphCoOccurrenceAdjacency.Anywhere
+                )
+            );
+
+        WhyNotResult rejected = Why(
+            g,
+            "katas",
+            new ExpectedMorph("kat", 1),
+            new ExpectedMorph("DIM", 0),
+            new ExpectedMorph("PL", 0)
+        );
+        WhyNotResult otherAllomorph = Why(
+            g,
+            "katas",
+            new ExpectedMorph("kat", 0),
+            new ExpectedMorph("DIM", 0),
+            new ExpectedMorph("PL", 0)
+        );
+
+        Assert.That(rejected.Outcome, Is.EqualTo(WhyNotOutcome.Rejected));
+        Assert.That(rejected.Results[0].Partial, Is.True);
+        Assert.That(rejected.Results[0].Failure.HcReason, Is.EqualTo("AllomorphCoOccurrenceRules"));
+        Assert.That(otherAllomorph.Outcome, Is.EqualTo(WhyNotOutcome.Accepted));
+    }
+
+    [Test]
+    public void MorphemeCoOccurrence_AnalysisPruneKeepsItsReasonAndIsMarkedPartial()
+    {
+        LanguageFixture g = RootExcludingOuterSuffix();
+        var trace = new CapturingTraceManager();
+
+        new Morpher(trace, g.Language, 1).ParseWord("katas").ToList();
+
+        FailedEvent[] failures = trace
+            .Failures.Where(f => f.Reason == FailureReason.MorphemeCoOccurrenceRules)
+            .ToArray();
+        Assert.That(failures, Is.Not.Empty);
+        Assert.That(failures.All(f => f.Word.IsTerminatedEarly), Is.True);
+    }
+
+    [Test]
+    public void MorphemeCoOccurrence_SynthesisFailureIsNotMarkedPartial()
+    {
+        LanguageFixture g = NewLanguageFixture();
+        LexEntry kat = g.AddEntry("kat", g.Verb(), "kat");
+        AffixProcessRule other = g.AddSuffix("OTHER", "t");
+        g.AddSuffix("PL", "s");
+        kat.MorphemeCoOccurrenceRules.Add(
+            new MorphemeCoOccurrenceRule(ConstraintType.Require, new[] { other }, MorphCoOccurrenceAdjacency.Anywhere)
+        );
+        var trace = new CapturingTraceManager();
+
+        new Morpher(trace, g.Language, 1).ParseWord("kats").ToList();
+
+        FailedEvent[] failures = trace
+            .Failures.Where(f => f.Reason == FailureReason.MorphemeCoOccurrenceRules)
+            .ToArray();
+        Assert.That(failures, Is.Not.Empty);
+        Assert.That(failures.Any(f => f.Word.IsTerminatedEarly), Is.False);
+    }
+
+    [Test]
+    public void Json_PartialFailureSaysSo()
+    {
+        var failure = new Failure(
+            "adhoc_prohibition",
+            "x",
+            null,
+            "MorphemeCoOccurrenceRules",
+            "hc_reported",
+            Array.Empty<MorphRef>(),
+            null,
+            null,
+            Array.Empty<FeatureMismatch>()
+        );
+        var result = new WhyNotResult(
+            "w",
+            new[] { new ExpectedMorph("a", null) },
+            WhyNotOutcome.Rejected,
+            null,
+            new[] { new DerivationResult(Array.Empty<MorphRef>(), failure, 0, true) },
+            null
+        );
+
+        using JsonDocument doc = JsonDocument.Parse(WhyNotJson.Serialize(result, GrammarIds.Empty));
+
+        Assert.That(doc.RootElement.GetProperty("failure").GetProperty("partial").GetBoolean(), Is.True);
+    }
+
+    [Test]
+    public void MorphemeCoOccurrence_TracedAndUntracedParsesAgree()
+    {
+        (Func<LanguageFixture> Build, string Word, bool Prunes)[] cases =
+        {
+            (RootExcludingOuterSuffix, "katas", true),
+            (RootExcludingOuterSuffix, "kata", false),
+            (RootExcludingPrefix, "skat", true),
+            (RootExcludingPrefix, "kat", false),
+            (SuffixExcludingSuffix, "katas", true),
+            // the PL rule is pruned before its pattern is tried, because DIM is already unapplied
+            (SuffixExcludingSuffix, "kata", true),
+        };
+        foreach ((Func<LanguageFixture> build, string word, bool prunes) in cases)
+        {
+            foreach (int degree in new[] { 1, 0 })
+            {
+                var untraced = new Morpher(new TraceManager(), build().Language, degree);
+                var capture = new CapturingTraceManager();
+                var traced = new Morpher(capture, build().Language, degree);
+
+                string[] expected = untraced.ParseWord(word).Select(Describe).OrderBy(d => d).ToArray();
+                string[] actual = traced.ParseWord(word).Select(Describe).OrderBy(d => d).ToArray();
+
+                Assert.That(actual, Is.EqualTo(expected), $"{word}, degree {degree}");
+                // a traced run that skipped the prune would show no event for the word it should have cut short
+                bool pruned = capture.Failures.Any(f => f.Word.IsTerminatedEarly);
+                Assert.That(pruned, Is.EqualTo(prunes), $"{word}, degree {degree}");
+            }
+        }
+    }
+
+    [Test]
+    public void MorphemeCoOccurrence_RepeatedMorphemeIsRejectedByTheRuleItBreaks()
+    {
+        LanguageFixture g = NewLanguageFixture();
+        LexEntry kat = g.AddEntry("kat", g.Verb(), "kat");
+        AffixProcessRule plural = g.AddSuffix("PL", "s");
+        plural.MaxApplicationCount = 2;
+        kat.MorphemeCoOccurrenceRules.Add(Excludes(plural));
+
+        WhyNotResult result = Why(
+            g,
+            "katss",
+            new ExpectedMorph("kat", null),
+            new ExpectedMorph("PL", null),
+            new ExpectedMorph("PL", null)
+        );
+
+        Assert.That(result.Outcome, Is.EqualTo(WhyNotOutcome.Rejected));
+        Assert.That(result.Results[0].Partial, Is.True);
+        Assert.That(result.Results[0].Failure.Morphs.Select(m => m.MorphemeId), Is.EqualTo(new[] { "kat", "PL" }));
+    }
+
+    private static string Describe(Word word) =>
+        string.Join("+", CapturingTraceManager.MorphsOf(word).Select(m => m.MorphemeId))
+        + " "
+        + word.Shape.ToString(word.Stratum.CharacterDefinitionTable, true);
 
     [Test]
     public void AllomorphCoOccurrence_ReportsTheRequiredPartnerThatIsMissing()
