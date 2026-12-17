@@ -73,6 +73,8 @@ namespace SIL.Machine.Corpora
         /// <summary>The index just after the source of this token, or -1 if unknown.</summary>
         public int EndOffset { get; internal set; } = -1;
 
+        internal bool IsVerbatim { get; set; }
+
         public int LineNumber { get; internal set; } = -1;
         public int ColumnNumber { get; internal set; } = -1;
         public IReadOnlyList<UsfmAttribute> Attributes { get; private set; }
