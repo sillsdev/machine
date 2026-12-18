@@ -497,7 +497,6 @@
             <MorphemeId>U_copy-u</MorphemeId>
             <Gloss>U</Gloss>
           </MorphologicalRule>
-          <!-- case A: truncate a trailing segment matched by LITERAL identity (Segment, not SimpleContext) -->
           <!-- case B: truncate a leading segment matched by a NATURAL CLASS (fricative) -->
           <MorphologicalRule id="mruleTruncLead_subsumption" requiredPartsOfSpeech="posV_subsumption">
             <Name>truncate_lead_class_subsumption</Name>
