@@ -1,0 +1,281 @@
+﻿using System.Text;
+using NUnit.Framework;
+using SIL.Machine.Utils;
+
+namespace SIL.Machine.Corpora;
+
+[TestFixture]
+public class UsfmStylesheetTests
+{
+    [TestCase("ef", "ef*")]
+    [TestCase("efe", "efe*")]
+    [TestCase("ex", "ex*")]
+    public void GetTag_ExtendedNote(string marker, string endMarker)
+    {
+        foreach (string sheet in new[] { "usfm.sty", "usfm_sb.sty" })
+        {
+            UsfmTag tag = new UsfmStylesheet(sheet).GetTag(marker);
+            Assert.That(tag.StyleType, Is.EqualTo(UsfmStyleType.Note), sheet);
+            Assert.That(tag.TextType, Is.EqualTo(UsfmTextType.NoteText), sheet);
+            Assert.That(tag.EndMarker, Is.EqualTo(endMarker), sheet);
+        }
+    }
+
+    [TestCase("efm")]
+    [TestCase("cat")]
+    public void GetTag_ExtendedCharacter(string marker)
+    {
+        foreach (string sheet in new[] { "usfm.sty", "usfm_sb.sty" })
+        {
+            UsfmTag tag = new UsfmStylesheet(sheet).GetTag(marker);
+            Assert.That(tag.StyleType, Is.EqualTo(UsfmStyleType.Character), sheet);
+            Assert.That(tag.EndMarker, Is.EqualTo(marker + "*"), sheet);
+        }
+    }
+
+    [TestCase("esb")]
+    [TestCase("esbe")]
+    [TestCase("ipc")]
+    [TestCase("mi1")]
+    [TestCase("mi2")]
+    [TestCase("mi3")]
+    [TestCase("mi4")]
+    public void GetTag_ExtendedParagraph(string marker)
+    {
+        foreach (string sheet in new[] { "usfm.sty", "usfm_sb.sty" })
+            Assert.That(new UsfmStylesheet(sheet).GetTag(marker).StyleType, Is.EqualTo(UsfmStyleType.Paragraph), sheet);
+    }
+
+    [Test]
+    public void GetTag_CentredIntroductionAndMarginParagraphTextTypes()
+    {
+        var stylesheet = new UsfmStylesheet("usfm.sty");
+        Assert.That(stylesheet.GetTag("ipc").TextType, Is.EqualTo(UsfmTextType.Other));
+        Assert.That(stylesheet.GetTag("mi3").TextType, Is.EqualTo(UsfmTextType.VerseText));
+        Assert.That(stylesheet.GetTag("esb").TextType, Is.EqualTo(UsfmTextType.Other));
+    }
+
+    [Test]
+    public void GetTag_TableCellsSixToTwelve()
+    {
+        foreach (string sheet in new[] { "usfm.sty", "usfm_sb.sty" })
+        {
+            var stylesheet = new UsfmStylesheet(sheet);
+            foreach (string family in new[] { "th", "thr", "thc", "tc", "tcr", "tcc" })
+            {
+                for (int column = 6; column <= 12; column++)
+                {
+                    UsfmTag tag = stylesheet.GetTag(family + column);
+                    Assert.That(tag.StyleType, Is.EqualTo(UsfmStyleType.Character), sheet + " " + family + column);
+                    Assert.That(tag.TextType, Is.EqualTo(UsfmTextType.VerseText), sheet + " " + family + column);
+                }
+            }
+        }
+    }
+
+    [Test]
+    public void GetTag_Milestones()
+    {
+        foreach (string sheet in new[] { "usfm.sty", "usfm_sb.sty" })
+        {
+            var stylesheet = new UsfmStylesheet(sheet);
+            Assert.That(stylesheet.GetTag("ts").StyleType, Is.EqualTo(UsfmStyleType.Milestone), sheet);
+            UsfmTag start = stylesheet.GetTag("ts-s");
+            Assert.That(start.StyleType, Is.EqualTo(UsfmStyleType.Milestone), sheet);
+            Assert.That(start.EndMarker, Is.EqualTo("ts-e"), sheet);
+            Assert.That(
+                start.Attributes.Select(a => a.Name).Distinct(),
+                Is.EquivalentTo(new[] { "sid", "eid" }),
+                sheet
+            );
+            UsfmTag quote = stylesheet.GetTag("qt3-s");
+            Assert.That(quote.EndMarker, Is.EqualTo("qt3-e"), sheet);
+            Assert.That(quote.DefaultAttributeName, Is.EqualTo("who"), sheet);
+            Assert.That(
+                quote.Attributes.Select(a => a.Name).Distinct(),
+                Is.EquivalentTo(new[] { "who", "sid", "eid" }),
+                sheet
+            );
+        }
+    }
+
+    [Test]
+    public void Tokenize_ExtendedNotesCloseExplicitly()
+    {
+        IReadOnlyList<UsfmToken> tokens = Tokenize(
+            @"\p \v 1 Before \ef + \fr 1.1 \ft Study text\ef* middle \ex - \xo 1.1 \xt Gen 1.2\ex* after"
+        );
+
+        UsfmToken[] notes = [.. tokens.Where(t => t.Type == UsfmTokenType.Note)];
+        Assert.That(notes.Select(t => t.Marker), Is.EqualTo(new[] { "ef", "ex" }));
+        Assert.That(notes.Select(t => t.EndMarker), Is.EqualTo(new[] { "ef*", "ex*" }));
+        Assert.That(tokens.Where(t => t.Type == UsfmTokenType.End).Select(t => t.Marker), Does.Contain("ef*"));
+        Assert.That(tokens.Where(t => t.Type == UsfmTokenType.End).Select(t => t.Marker), Does.Contain("ex*"));
+    }
+
+    [Test]
+    public void GetRows_ExtendedNoteTextIsNotVerseText()
+    {
+        TextRow[] rows = GetRows(
+            @"\id MAT - Test
+\c 1
+\p
+\v 1 Before \ef + \fr 1.1 \ft Study text\ef* middle \efe - \ft Study end text\efe* \ex + \xo 1.1 \xt Gen 1.2\ex* after
+"
+        );
+
+        Assert.That(rows, Has.Length.EqualTo(1));
+        Assert.That(rows[0].Text, Is.EqualTo("Before middle after"));
+    }
+
+    [Test]
+    public void GetRows_MilestonesWithAttributes()
+    {
+        TextRow[] rows = GetRows(
+            @"\id MAT - Test
+\c 1
+\p
+\v 1 \ts-s |sid=""t1""\*First \qt2-s |sid=""q1"" who=""Jesus""\*said\qt2-e |eid=""q1""\* it.\ts-e |eid=""t1""\*
+\ts\*
+\v 2 Second.
+"
+        );
+
+        Assert.That(rows.Select(r => r.Text), Is.EqualTo(new[] { "First said it.", "Second." }));
+
+        IReadOnlyList<UsfmToken> tokens = Tokenize(
+            @"\p \v 1 \qt2-s |sid=""q1"" who=""Jesus""\*said\qt2-e |eid=""q1""\* \ts\*"
+        );
+        UsfmToken start = tokens.Single(t => t.Marker == "qt2-s");
+        Assert.That(start.Type, Is.EqualTo(UsfmTokenType.Milestone));
+        Assert.That(start.Attributes.Select(a => a.Name + "=" + a.Value), Is.EqualTo(new[] { "sid=q1", "who=Jesus" }));
+        Assert.That(tokens.Single(t => t.Marker == "qt2-e").Type, Is.EqualTo(UsfmTokenType.MilestoneEnd));
+        Assert.That(tokens.Single(t => t.Marker == "ts").Type, Is.EqualTo(UsfmTokenType.Milestone));
+    }
+
+    [Test]
+    public void GetRows_Sidebar()
+    {
+        TextRow[] rows = GetRows(
+            @"\id MAT - Test
+\c 1
+\p
+\v 1 Verse text.
+\esb \cat people\cat*
+\ms Sidebar heading
+\p Sidebar text.
+\esbe
+\p
+\v 2 More text.
+"
+        );
+
+        Assert.That(rows.Select(r => r.Text), Is.EqualTo(new[] { "Verse text.", "More text." }));
+    }
+
+    [Test]
+    public void GetRows_TableCellsSixToTwelve()
+    {
+        TextRow[] rows = GetRows(
+            @"\id MAT - Test
+\c 1
+\p
+\v 1 Intro
+\tr \th6 a \thr7 b \thc8 c \th12 d
+\tr \tc6 e \tcr9 f \tcc10 g \tc11 h \tcc12 i
+\p
+\v 2 Next
+"
+        );
+
+        Assert.That(rows.Select(r => r.Text), Is.EqualTo(new[] { "Intro a b c d e f g h i", "Next" }));
+        Assert.That(
+            Tokenize(@"\tr \th6 a \tc12 b").Where(t => t.Type == UsfmTokenType.Character).Select(t => t.Marker),
+            Is.EqualTo(new[] { "th6", "tc12" })
+        );
+    }
+
+    [Test]
+    public void Constructor_ProjectSheetWinsOverBundledSheet()
+    {
+        using var folder = new TempDirectory("UsfmStylesheetTests-" + Path.GetRandomFileName());
+        string projectSheet = WriteFile(
+            folder,
+            "usfm.sty",
+            @"\Marker p
+\Name p - Paragraph
+\StyleType Paragraph
+\TextType VerseText
+\TextProperties paragraph publishable vernacular
+
+\Marker ef
+\Endmarker ef*
+\Name ef - project copy
+\StyleType Character
+\TextType VerseText
+\TextProperties publishable vernacular
+"
+        );
+
+        var stylesheet = new UsfmStylesheet(projectSheet);
+
+        Assert.That(stylesheet.GetTag("ef").StyleType, Is.EqualTo(UsfmStyleType.Character));
+        Assert.That(stylesheet.GetTag("ef").TextType, Is.EqualTo(UsfmTextType.VerseText));
+        Assert.That(stylesheet.GetTag("esb").StyleType, Is.EqualTo(UsfmStyleType.Unknown));
+        Assert.That(stylesheet.GetTag("th6").StyleType, Is.EqualTo(UsfmStyleType.Unknown));
+    }
+
+    [Test]
+    public void Constructor_CustomSheetOverridesAddedEntries()
+    {
+        using var folder = new TempDirectory("UsfmStylesheetTests-" + Path.GetRandomFileName());
+        string customSheet = WriteFile(
+            folder,
+            "custom.sty",
+            @"\Marker ef
+\TextType VerseText
+
+\Marker mi1 -
+
+\Marker esb
+\StyleType Character
+\Endmarker esb*
+
+\Marker zproject
+\StyleType Paragraph
+\TextType Other
+"
+        );
+
+        var stylesheet = new UsfmStylesheet("usfm.sty", customSheet);
+
+        UsfmTag ef = stylesheet.GetTag("ef");
+        Assert.That(ef.TextType, Is.EqualTo(UsfmTextType.VerseText));
+        Assert.That(ef.StyleType, Is.EqualTo(UsfmStyleType.Note));
+        Assert.That(ef.EndMarker, Is.EqualTo("ef*"));
+        Assert.That(stylesheet.GetTag("mi1").StyleType, Is.EqualTo(UsfmStyleType.Unknown));
+        Assert.That(stylesheet.GetTag("esb").StyleType, Is.EqualTo(UsfmStyleType.Character));
+        Assert.That(stylesheet.GetTag("mi2").StyleType, Is.EqualTo(UsfmStyleType.Paragraph));
+        Assert.That(stylesheet.GetTag("zproject").StyleType, Is.EqualTo(UsfmStyleType.Paragraph));
+    }
+
+    private static string WriteFile(TempDirectory folder, string fileName, string contents)
+    {
+        string file = Path.Combine(folder.Path, fileName);
+        File.WriteAllText(file, contents);
+        return file;
+    }
+
+    private static IReadOnlyList<UsfmToken> Tokenize(string usfm) => new UsfmTokenizer().Tokenize(usfm);
+
+    private static TextRow[] GetRows(string usfm)
+    {
+        var text = new UsfmMemoryText(
+            new UsfmStylesheet("usfm.sty"),
+            Encoding.UTF8,
+            "MAT",
+            usfm.Trim().ReplaceLineEndings("\r\n") + "\r\n"
+        );
+        return [.. text.GetRows()];
+    }
+}
