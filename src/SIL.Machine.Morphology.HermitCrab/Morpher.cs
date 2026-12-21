@@ -280,6 +280,28 @@ namespace SIL.Machine.Morphology.HermitCrab
             Allomorph[] equivalents
         )
         {
+            if (index > 0)
+            {
+                // Check OriginalMaxApplicationCount on previous AffixProcessRule.
+                Allomorph previous = equivalents[index - 1];
+                if (previous.Morpheme is AffixProcessRule apRule)
+                {
+                    int morphemeCount = 0;
+                    bool hasEquivalent = false;
+                    for (int i = 0; i < index; i++)
+                    {
+                        if (equivalents[i] != null && equivalents[i].Morpheme == previous.Morpheme)
+                        {
+                            morphemeCount++;
+                            if (equivalents[i].Equivalent != null || equivalents[i].Equivalents.Count > 0)
+                                hasEquivalent = true;
+                        }
+                    }
+                    if (hasEquivalent && morphemeCount > apRule.OriginalMaxApplicationCount)
+                        yield break;
+                }
+            }
+
             if (index == morphs.Length)
             {
                 yield return word;
@@ -293,18 +315,6 @@ namespace SIL.Machine.Morphology.HermitCrab
                 yield return expansion;
             foreach (Allomorph equivalent in allomorph.Equivalents)
             {
-                if (equivalent.Morpheme is AffixProcessRule apRule && apRule.OriginalMaxApplicationCount > 0)
-                {
-                    // Check apRule.OriginalMaxApplicationCount.
-                    int morphemeCount = 0;
-                    for (int i = 0; i < index; i++)
-                    {
-                        if (equivalents[i] != null && equivalents[i].Morpheme == equivalent.Morpheme)
-                            morphemeCount++;
-                    }
-                    if (morphemeCount >= apRule.OriginalMaxApplicationCount)
-                        continue;
-                }
                 Word equivalentWord = word.Clone();
                 equivalentWord.ReplaceAllomorph(word.GetMorphID(morph), allomorph, equivalent);
                 equivalents[index] = equivalent;
@@ -1027,7 +1037,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                 for (int i = 0; i < morpheme.AllomorphCount; i++)
                 {
                     Allomorph allomorph = morpheme.GetAllomorph(i);
-                    if (IsFreeFluctuation(allomorph))
+                    if (IsDisjunctiveAllomorph(allomorph))
                         continue;
                     if (otherAllomorphs.Contains(allomorph))
                         continue;
@@ -1056,19 +1066,16 @@ namespace SIL.Machine.Morphology.HermitCrab
             }
         }
 
-        private bool IsFreeFluctuation(Allomorph allomorph)
+        private bool IsDisjunctiveAllomorph(Allomorph allomorph)
         {
-            if (allomorph.Index > 0)
+            if (allomorph is AffixProcessAllomorph)
             {
-                Allomorph previous = allomorph.Morpheme.GetAllomorph(allomorph.Index - 1);
-                if (previous.FreeFluctuatesWith(allomorph))
-                    return true;
-            }
-            if (allomorph.Index < allomorph.Morpheme.AllomorphCount - 1)
-            {
-                Allomorph next = allomorph.Morpheme.GetAllomorph(allomorph.Index + 1);
-                if (next.FreeFluctuatesWith(allomorph))
-                    return true;
+                for (int i = 0; i < allomorph.Morpheme.AllomorphCount; i++)
+                {
+                    Allomorph other = allomorph.Morpheme.GetAllomorph(i);
+                    if (other != allomorph && !other.FreeFluctuatesWith(allomorph))
+                        return true;
+                }
             }
             return false;
         }

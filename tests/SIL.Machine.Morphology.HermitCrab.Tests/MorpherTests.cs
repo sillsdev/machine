@@ -57,6 +57,7 @@ public class MorpherTests : HermitCrabTestBase
         first.PrimaryAllomorph.Equivalents.Add(second.PrimaryAllomorph);
 
         var affixRule = new AffixProcessRule();
+        affixRule.OriginalMaxApplicationCount = 1;
         var affix = new AffixProcessAllomorph();
         var equivalentAffix = new AffixProcessAllomorph();
         affixRule.Allomorphs.Add(affix);
