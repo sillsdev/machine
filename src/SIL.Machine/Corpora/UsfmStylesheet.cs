@@ -111,6 +111,18 @@ namespace SIL.Machine.Corpora
             return false;
         }
 
+        private static readonly Dictionary<string, string> BundledStylesheets = new Dictionary<string, string>(
+            StringComparer.Ordinal
+        )
+        {
+            { "usfm.sty", "usfm.sty" },
+            { "usfm_sb.sty", "usfm_sb.sty" },
+            { "usfm3_1.sty", "usfm.sty" },
+            { "usfm_sb3_1.sty", "usfm_sb.sty" },
+        };
+
+        internal static bool IsBundledName(string fileName) => BundledStylesheets.ContainsKey(fileName);
+
         private static IEnumerable<string> GetEmbeddedStylesheet(string fileName)
         {
             using (
@@ -135,8 +147,8 @@ namespace SIL.Machine.Corpora
             else
             {
                 string fileName = Path.GetFileName(stylesheetFileName);
-                if (fileName == "usfm.sty" || fileName == "usfm_sb.sty")
-                    lines = GetEmbeddedStylesheet(fileName);
+                if (BundledStylesheets.TryGetValue(fileName, out string resourceName))
+                    lines = GetEmbeddedStylesheet(resourceName);
                 else
                     throw new ArgumentException("The stylesheet does not exist.", nameof(stylesheetFileName));
             }

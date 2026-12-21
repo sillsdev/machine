@@ -46,6 +46,15 @@ public class UsfmStylesheetTests
             Assert.That(new UsfmStylesheet(sheet).GetTag(marker).StyleType, Is.EqualTo(UsfmStyleType.Paragraph), sheet);
     }
 
+    [TestCase("usfm3_1.sty", "liv5", true)]
+    [TestCase("usfm3_1.sty", "erq", false)]
+    [TestCase("usfm_sb3_1.sty", "erq", true)]
+    [TestCase("usfm_sb3_1.sty", "liv5", false)]
+    public void Constructor_Usfm31NameLoadsBundledSheet(string sheet, string marker, bool expected)
+    {
+        Assert.That(new UsfmStylesheet(sheet).GetTag(marker).StyleType != UsfmStyleType.Unknown, Is.EqualTo(expected));
+    }
+
     [Test]
     public void GetTag_CentredIntroductionAndMarginParagraphTextTypes()
     {

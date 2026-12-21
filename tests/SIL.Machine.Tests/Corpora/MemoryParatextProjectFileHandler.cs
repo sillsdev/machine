@@ -7,7 +7,7 @@ public class MemoryParatextProjectFileHandler(IDictionary<string, string>? files
     public IDictionary<string, string> Files { get; } = files ?? new Dictionary<string, string>();
 
     public UsfmStylesheet CreateStylesheet(string fileName) =>
-        fileName is "usfm.sty" or "usfm_sb.sty" ? new UsfmStylesheet(fileName) : throw new NotImplementedException();
+        UsfmStylesheet.IsBundledName(fileName) ? new UsfmStylesheet(fileName) : throw new NotImplementedException();
 
     public bool Exists(string fileName)
     {
