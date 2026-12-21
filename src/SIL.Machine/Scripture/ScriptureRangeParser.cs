@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using SIL.Extensions;
+using SIL.Machine.Corpora;
 using SIL.Scripture;
 
 namespace SIL.Machine.Scripture
@@ -10,6 +11,7 @@ namespace SIL.Machine.Scripture
     public class ScriptureRangeParser
     {
         private readonly Dictionary<string, int> _bookLengths = new Dictionary<string, int>();
+        private readonly ScrVers _versification;
 
         private static readonly Regex CommaSeparatedBooks = new Regex(
             @"^([A-Z\d]{3}|OT|NT)(, ?([A-Z\d]{3}|OT|NT))*$",
@@ -38,6 +40,7 @@ namespace SIL.Machine.Scripture
         {
             if (versification == null)
                 versification = ScrVers.Original;
+            _versification = versification;
             foreach ((string bookId, int bookNum) in Canon.AllBookIds.Zip(Canon.AllBookNumbers))
             {
                 _bookLengths[bookId] = versification.GetLastChapter(bookNum);
@@ -166,6 +169,81 @@ namespace SIL.Machine.Scripture
             }
 
             return chaptersPerBook;
+        }
+
+        /// <summary>
+        /// Changes a dictionary of books and chapters to the specified versification.
+        /// </summary>
+        /// <param name="chapters">The books and chapters to change.</param>
+        /// <param name="versification">The versification to change the <paramref name="chapters"/> to.</param>
+        /// <returns>The books and chapters in the new versification.</returns>
+        /// <exception cref="ArgumentNullException">The chapters or versification are <c>null</c>.</exception>
+        public Dictionary<string, List<int>> ChangeVersification(
+            Dictionary<string, List<int>> chapters,
+            ScrVers versification
+        )
+        {
+            if (chapters == null)
+                throw new ArgumentNullException(nameof(chapters));
+            if (versification == null)
+                throw new ArgumentNullException(nameof(versification));
+            if (versification == _versification)
+                return chapters;
+
+            var newChapters = new Dictionary<string, SortedSet<int>>();
+            foreach (KeyValuePair<string, List<int>> selection in chapters)
+            {
+                string bookId = selection.Key;
+                List<int> chapterNumbers = selection.Value;
+                int bookNum = Canon.BookIdToNumber(bookId);
+                IEnumerable<int> chaptersToConvert =
+                    chapterNumbers.Count == 0 ? Enumerable.Range(1, _bookLengths[bookId]) : chapterNumbers;
+                foreach (int chapterNum in chaptersToConvert)
+                {
+                    for (int verseNum = 1; verseNum <= _versification.GetLastVerse(bookNum, chapterNum); verseNum++)
+                    {
+                        var verseRef = new VerseRef(bookNum, chapterNum, verseNum, _versification);
+                        if (_versification.IsExcluded(verseRef.BBBCCCVVV))
+                            continue;
+
+                        VerseRef convertedVerseRef = verseRef.ChangeVersificationWithSegments(versification);
+                        foreach (VerseRef mappedVerseRef in convertedVerseRef.AllVerses())
+                        {
+                            if (mappedVerseRef.ChapterNum <= 0)
+                                continue;
+
+                            string mappedBookId = Canon.BookNumberToId(mappedVerseRef.BookNum);
+                            if (!newChapters.TryGetValue(mappedBookId, out SortedSet<int> mappedChapters))
+                            {
+                                mappedChapters = new SortedSet<int>();
+                                newChapters[mappedBookId] = mappedChapters;
+                            }
+
+                            mappedChapters.Add(mappedVerseRef.ChapterNum);
+                        }
+                    }
+                }
+            }
+
+            // Both EST and DAN have an issue when converting to a versification with ESG or DAG, where the first verse
+            // of DAN 1 will remain DAN 1, but the other verses (such as DAN 1:2) will convert correctly.
+            // This will result in an extra "DAN 1" entry being added to the new chapters, when it shouldn't.
+            var replacementBooks = new List<(string, string)> { ("EST", "ESG"), ("DAN", "DAG") };
+            foreach ((string oldBookId, string newBookId) in replacementBooks)
+            {
+                if (
+                    newChapters.TryGetValue(newBookId, out SortedSet<int> newBookChapters)
+                    && newBookChapters.Contains(1)
+                    && newChapters.TryGetValue(oldBookId, out SortedSet<int> oldBookChapters)
+                    && oldBookChapters.Contains(1)
+                    && oldBookChapters.Count == 1
+                )
+                {
+                    newChapters.Remove(oldBookId);
+                }
+            }
+
+            return newChapters.ToDictionary(c => c.Key, c => new List<int>(c.Value));
         }
 
         public Dictionary<string, List<int>> GetChapters(string chapterSelections)
