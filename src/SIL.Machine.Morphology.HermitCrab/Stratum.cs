@@ -52,7 +52,10 @@ namespace SIL.Machine.Morphology.HermitCrab
             if (e.OldItems != null)
             {
                 foreach (IMorphologicalRule mr in e.OldItems)
-                    mr.Stratum = null;
+                {
+                    if (mr.Stratum == this)
+                        mr.Stratum = null;
+                }
             }
             if (e.NewItems != null)
             {
@@ -66,7 +69,10 @@ namespace SIL.Machine.Morphology.HermitCrab
             if (e.OldItems != null)
             {
                 foreach (AffixTemplate template in e.OldItems)
-                    template.Stratum = null;
+                {
+                    if (template.Stratum == this)
+                        template.Stratum = null;
+                }
             }
             if (e.NewItems != null)
             {
@@ -80,7 +86,10 @@ namespace SIL.Machine.Morphology.HermitCrab
             if (e.OldItems != null)
             {
                 foreach (LexEntry entry in e.OldItems)
-                    entry.Stratum = null;
+                {
+                    if (entry.Stratum == this)
+                        entry.Stratum = null;
+                }
             }
             if (e.NewItems != null)
             {

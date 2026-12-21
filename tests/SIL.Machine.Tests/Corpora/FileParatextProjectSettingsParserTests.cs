@@ -29,6 +29,7 @@ public class FileParatextProjectSettingsParserTests
             Assert.That(settings.NormalizationForm, Is.EqualTo("NFC"));
             Assert.That(settings.Language, Is.EqualTo("English"));
             Assert.That(settings.Visibility, Is.EqualTo("Public"));
+            Assert.That(settings.AllowInvisibleChars, Is.False);
         }
     }
 
@@ -50,6 +51,7 @@ public class FileParatextProjectSettingsParserTests
 
         Assert.That(settings.TranslationType, Is.EqualTo("Standard"));
         Assert.That(settings.Visibility, Is.EqualTo("Public"));
+        Assert.That(settings.AllowInvisibleChars, Is.False);
 
         Assert.That(settings.HasParent);
         Assert.That(settings.IsDaughterProjectOf(settings));

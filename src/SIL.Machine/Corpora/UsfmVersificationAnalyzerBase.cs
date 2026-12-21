@@ -61,7 +61,13 @@ namespace SIL.Machine.Corpora
 
                 try
                 {
-                    UsfmParser.Parse(usfm, handler, _settings.Stylesheet, _settings.Versification);
+                    UsfmParser.Parse(
+                        usfm,
+                        handler,
+                        _settings.Stylesheet,
+                        _settings.Versification,
+                        allowInvisibleChars: _settings.AllowInvisibleChars
+                    );
                 }
                 catch (Exception ex)
                 {
