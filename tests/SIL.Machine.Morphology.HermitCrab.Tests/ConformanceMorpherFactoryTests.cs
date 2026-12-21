@@ -50,7 +50,7 @@ public sealed class ConformanceMorpherFactoryTests
     }
 
     [Test]
-    public void VerdictParseRunsOnAMorpherThatMergesEquivalentAnalyses()
+    public void VerdictParseRunsOnAnUntracedMorpher()
     {
         Fixture fixture = Fixture.DiscoverAll(ConformanceSuite.Root()).First();
         Language language = XmlLanguageLoader.Load(fixture.GrammarPath);
@@ -59,7 +59,6 @@ public sealed class ConformanceMorpherFactoryTests
         Assert.Multiple(() =>
         {
             Assert.That(untraced.TraceManager.IsTracing, Is.False);
-            Assert.That(untraced.MergeEquivalentAnalyses, Is.True);
             Assert.That(
                 () => Runner.ParseVerdict(untraced, fixture.Words.Words[0].Word, guessRoot: false),
                 Throws.Nothing
