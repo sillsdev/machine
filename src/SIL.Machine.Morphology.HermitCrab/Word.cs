@@ -391,6 +391,8 @@ namespace SIL.Machine.Morphology.HermitCrab
 
         internal IReadOnlyDictionary<IMorphologicalRule, int> UnappliedRuleCounts => _mrulesUnapplied;
 
+        internal IReadOnlyDictionary<IMorphologicalRule, int> AppliedRuleCounts => _mrulesApplied;
+
         /// <summary>
         /// Notifies this word synthesis that the specified morphological rule has applied.
         /// </summary>
