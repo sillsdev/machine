@@ -24,7 +24,7 @@
 		<!-- words.yaml is parsed with YamlDotNet and checked against the suite's JSON schemas with
 		     JsonSchema.Net, dependencies scoped to this project since no other project needs them. -->
 		<PackageReference Include="JsonSchema.Net" Version="9.4.0" />
-		<PackageReference Include="YamlDotNet" Version="16.3.0" />
+		<PackageReference Include="YamlDotNet" Version="18.1.2" />
 	</ItemGroup>
 
 	<Import Project="EnsureConformanceSuite.targets" />
