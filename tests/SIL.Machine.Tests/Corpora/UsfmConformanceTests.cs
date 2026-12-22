@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using NUnit.Framework;
+using SIL.Machine.Utils;
 
 namespace SIL.Machine.Corpora;
 
@@ -10,8 +11,9 @@ namespace SIL.Machine.Corpora;
 /// compares each result with the committed baseline. Skipped unless USFM_TCDOCS_DIR names a local copy of tcdocs.
 /// The baseline belongs to tcdocs commit 48a991e (main, a 3.2 draft): git clone https://github.com/usfm-bible/tcdocs,
 /// git -C tcdocs checkout 48a991e, then set USFM_TCDOCS_DIR to the clone. Another commit may report differences.
-/// To update the baseline, run the test with the variable set, then copy the lines it reports as "regression" or
-/// "changed" into baseline.tsv (with a one-line reason) and delete the lines it reports as "unexpected improvement".
+/// To update the baseline, run the test with the variable set, then rewrite each case it reports as "regression" or
+/// "changed" as a tab-separated line of case, result and reason in baseline.tsv, and delete the lines it reports as
+/// "unexpected improvement".
 /// </summary>
 [TestFixture]
 public class UsfmConformanceTests
@@ -80,30 +82,22 @@ public class UsfmConformanceTests
     [Test]
     public void Evaluate_ReportsInvalidMetadataAndMissingOriginXml()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), "usfm-conformance-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(tempDir);
-        try
-        {
-            string usfmFile = Path.Combine(tempDir, "origin.usfm");
-            File.WriteAllText(usfmFile, "\\id GEN\n\\c 1\n\\p\n\\v 1 Text\n", Encoding.UTF8);
+        using var tempDir = new TempDirectory("usfm-conformance-" + Guid.NewGuid().ToString("N"));
+        string usfmFile = Path.Combine(tempDir.Path, "origin.usfm");
+        File.WriteAllText(usfmFile, "\\id GEN\n\\c 1\n\\p\n\\v 1 Text\n", Encoding.UTF8);
 
-            Assert.That(
-                Evaluate(tempDir, usfmFile, "<test-metadata></test-metadata>"),
-                Is.EqualTo("invalid metadata: missing <validated>")
-            );
-            Assert.That(
-                Evaluate(tempDir, usfmFile, "<test-metadata><validated>maybe</validated></test-metadata>"),
-                Is.EqualTo("invalid metadata: unexpected <validated> 'maybe'")
-            );
-            Assert.That(
-                Evaluate(tempDir, usfmFile, "<test-metadata><validated>pass</validated></test-metadata>"),
-                Is.EqualTo("missing origin.xml")
-            );
-        }
-        finally
-        {
-            Directory.Delete(tempDir, recursive: true);
-        }
+        Assert.That(
+            Evaluate(tempDir.Path, usfmFile, "<test-metadata></test-metadata>"),
+            Is.EqualTo("invalid metadata: missing <validated>")
+        );
+        Assert.That(
+            Evaluate(tempDir.Path, usfmFile, "<test-metadata><validated>maybe</validated></test-metadata>"),
+            Is.EqualTo("invalid metadata: unexpected <validated> 'maybe'")
+        );
+        Assert.That(
+            Evaluate(tempDir.Path, usfmFile, "<test-metadata><validated>pass</validated></test-metadata>"),
+            Is.EqualTo("missing origin.xml")
+        );
     }
 
     [Test]
