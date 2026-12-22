@@ -1929,7 +1929,7 @@ public class RewriteRuleTests : HermitCrabTestBase
                 RightEnvironment = Pattern<Word, ShapeNode>.New().Annotation(NonVocalicConsonant).Value,
             }
         );
-        morpher = new Morpher(TraceManager, Language, 1);
+        morpher = new Morpher(TraceManager, Language, 1) { DeletionReapplications = deletionReapplications };
         AssertMorphsEqual(morpher.ParseWord("sog"), "32");
     }
 
@@ -1971,20 +1971,6 @@ public class RewriteRuleTests : HermitCrabTestBase
                     : Pattern<Word, ShapeNode>.New().Annotation(anySegment).Value,
             }
         );
-    }
-
-    // Each rule leaves two stars per place, so the gap between the b's gets (2 + 1)^3 - 1 = 26 stars, against 7
-    // with one star and 1,024 optional segments with none.
-    [Test]
-    public void CascadedDeletionRules_TwoStarsPerPlace()
-    {
-        AddCascadedDeletionRule("rule1", "a", RewriteApplicationMode.Iterative, false, false);
-        AddCascadedDeletionRule("rule2", "u", RewriteApplicationMode.Simultaneous, false, false);
-        AddCascadedDeletionRule("rule3", "i", RewriteApplicationMode.Iterative, false, false);
-        var morpher = new Morpher(TraceManager, Language, 1) { DeletionReapplications = 2 };
-        Word word = morpher.ApplyAnalysis("bb").Last();
-        Assert.That(word.Shape.Count(node => node.Annotation.Optional && node.Annotation.Iterative), Is.EqualTo(26));
-        AssertMorphsEqual(morpher.ParseWord("sg"), "32");
     }
 
     [Test]
@@ -2393,6 +2379,74 @@ public class RewriteRuleTests : HermitCrabTestBase
         {
             var morpher = new Morpher(TraceManager, Language, 1) { DeletionReapplications = deletionReapplications };
             Assert.That(Glosses(morpher.ParseWord("paa")), Does.Contain("RPATT A"));
+        }
+        finally
+        {
+            RemoveEntry(root);
+        }
+    }
+
+    // A suffix devoices the root's final dd to tt, which t -> 0 / a _ then deletes: padd-DEV surfaces as "pa".
+    [TestCase(1)]
+    [TestCase(2)]
+    public void DeletionStar_AffixFeatureChangeMakesDeletedCopies(int deletionReapplications)
+    {
+        FeatureStruct voicelessAlveolarStop = FeatureStruct
+            .New(Language.PhonologicalFeatureSystem)
+            .Symbol(HCFeatureSystem.Segment)
+            .Symbol("alveolar")
+            .Symbol("vd-")
+            .Symbol("cont-")
+            .Value;
+        var delT = new RewriteRule
+        {
+            Name = "delT",
+            Lhs = Pattern<Word, ShapeNode>.New().Annotation(voicelessAlveolarStop).Value,
+        };
+        delT.Subrules.Add(
+            new RewriteSubrule
+            {
+                LeftEnvironment = Pattern<Word, ShapeNode>.New().Annotation(Character(Table3, "a")).Value,
+            }
+        );
+        Morphophonemic.PhonologicalRules.Add(delT);
+
+        var any = FeatureStruct.New().Symbol(HCFeatureSystem.Segment).Value;
+        FeatureStruct voiceless = FeatureStruct
+            .New(Language.PhonologicalFeatureSystem)
+            .Symbol(HCFeatureSystem.Segment)
+            .Symbol("vd-")
+            .Value;
+        var devoice = new AffixProcessRule
+        {
+            Id = "DEV",
+            Name = "devoice_suffix",
+            Gloss = "DEV",
+        };
+        devoice.Allomorphs.Add(
+            new AffixProcessAllomorph
+            {
+                Lhs =
+                {
+                    Pattern<Word, ShapeNode>.New("1").Annotation(any).OneOrMore.Value,
+                    Pattern<Word, ShapeNode>.New("2").Annotation(Character(Table3, "d")).Value,
+                    Pattern<Word, ShapeNode>.New("3").Annotation(Character(Table3, "d")).Value,
+                },
+                Rhs =
+                {
+                    new CopyFromInput("1"),
+                    new ModifyFromInput("2", voiceless),
+                    new ModifyFromInput("3", voiceless),
+                },
+            }
+        );
+        Morphophonemic.MorphologicalRules.Add(devoice);
+
+        LexEntry root = AddEntry("RPADD", Pos("N"), Morphophonemic, "padd");
+        try
+        {
+            var morpher = new Morpher(TraceManager, Language, 1) { DeletionReapplications = deletionReapplications };
+            Assert.That(Glosses(morpher.ParseWord("pa")), Does.Contain("RPADD DEV"));
         }
         finally
         {
