@@ -86,6 +86,7 @@ namespace SIL.Machine.Annotations
         protected internal override void Clear()
         {
             base.Clear();
+            ListID = -1;
             Parent = null;
             Depth = 0;
             Root = this;
@@ -176,6 +177,8 @@ namespace SIL.Machine.Annotations
             if (res != 0)
                 return res;
 
+            // Listed annotations have an insertion ID, so equal ranges sort by insertion.
+            // A probe outside any list has none and matches every tie.
             if (ListID == -1 || other.ListID == -1)
                 return 0;
             return ListID.CompareTo(other.ListID);

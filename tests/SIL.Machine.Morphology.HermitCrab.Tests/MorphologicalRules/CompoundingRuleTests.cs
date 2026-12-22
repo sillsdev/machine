@@ -8,6 +8,41 @@ namespace SIL.Machine.Morphology.HermitCrab.MorphologicalRules;
 public class CompoundingRuleTests : HermitCrabTestBase
 {
     [Test]
+    public void ExcludedMprFeatures_AnyGroupTwoMembers_BlocksHeadWithEitherMember()
+    {
+        var any = FeatureStruct.New().Symbol(HCFeatureSystem.Segment).Value;
+        var group = new MprFeatureGroup { Name = "group", MatchType = MprFeatureGroupMatchType.Any };
+        var a = new MprFeature { Name = "A" };
+        var b = new MprFeature { Name = "B" };
+        group.MprFeatures.Add(a);
+        group.MprFeatures.Add(b);
+
+        var rule1 = new CompoundingRule { Name = "rule1" };
+        Allophonic.MorphologicalRules.Add(rule1);
+        var subrule = new CompoundingSubrule
+        {
+            HeadLhs = { Pattern<Word, ShapeNode>.New("head").Annotation(any).OneOrMore.Value },
+            NonHeadLhs = { Pattern<Word, ShapeNode>.New("nonHead").Annotation(any).OneOrMore.Value },
+            Rhs = { new CopyFromInput("head"), new InsertSegments(Table3, "+"), new CopyFromInput("nonHead") },
+        };
+        subrule.ExcludedMprFeatures.Add(a);
+        subrule.ExcludedMprFeatures.Add(b);
+        rule1.Subrules.Add(subrule);
+
+        var morpher = new Morpher(TraceManager, Language);
+        AssertMorphsEqual(morpher.ParseWord("pʰutdat"), "5 8", "5 9");
+
+        Entries["5"].MprFeatures.Add(a);
+        morpher = new Morpher(TraceManager, Language);
+        Assert.That(morpher.ParseWord("pʰutdat"), Is.Empty);
+
+        Entries["5"].MprFeatures.Remove(a);
+        Entries["5"].MprFeatures.Add(b);
+        morpher = new Morpher(TraceManager, Language);
+        Assert.That(morpher.ParseWord("pʰutdat"), Is.Empty);
+    }
+
+    [Test]
     public void SimpleRules()
     {
         var any = FeatureStruct.New().Symbol(HCFeatureSystem.Segment).Value;
@@ -241,5 +276,78 @@ public class CompoundingRuleTests : HermitCrabTestBase
     private static void AssertRootAllomorphsEquals(IEnumerable<Word> words, params string[] expected)
     {
         Assert.That(words.Select(w => w.RootAllomorph.Morpheme.Gloss).Distinct(), Is.EquivalentTo(expected));
+    }
+
+    private CompoundingRule AddAnyCompoundingRule()
+    {
+        var any = FeatureStruct.New().Symbol(HCFeatureSystem.Segment).Value;
+        var rule = new CompoundingRule { Name = "selfCompound" };
+        Morphophonemic.MorphologicalRules.Add(rule);
+        rule.Subrules.Add(
+            new CompoundingSubrule
+            {
+                HeadLhs = { Pattern<Word, ShapeNode>.New("head").Annotation(any).OneOrMore.Value },
+                NonHeadLhs = { Pattern<Word, ShapeNode>.New("nonHead").Annotation(any).OneOrMore.Value },
+                Rhs = { new CopyFromInput("head"), new InsertSegments(Table3, "+"), new CopyFromInput("nonHead") },
+            }
+        );
+        return rule;
+    }
+
+    [Test]
+    public void BoundRoot_SelfCompoundThroughSameAllomorph_ParsesAndGenerates()
+    {
+        AddAnyCompoundingRule();
+        LexEntry bound = Entries["bound"];
+
+        var morpher = new Morpher(TraceManager, Language);
+        List<Word> output = morpher.ParseWord("dagdag").ToList();
+        AssertMorphsEqual(output, "bound");
+        Assert.That(
+            morpher.GenerateWords(bound, new Morpheme[] { bound }, new FeatureStruct()),
+            Is.EquivalentTo(new[] { "dagdag" })
+        );
+    }
+
+    [Test]
+    public void BoundRoot_ThreeRootSelfCompound_Parses()
+    {
+        AddAnyCompoundingRule().MaxApplicationCount = 2;
+
+        var morpher = new Morpher(TraceManager, Language) { MaxStemCount = 3 };
+        AssertMorphsEqual(morpher.ParseWord("dagdagdag"), "bound");
+    }
+
+    [Test]
+    public void BoundRoot_Alone_IsStillRefused()
+    {
+        AddAnyCompoundingRule();
+
+        var morpher = new Morpher(TraceManager, Language);
+        Assert.That(morpher.ParseWord("dag"), Is.Empty);
+        Assert.That(
+            morpher.GenerateWords(Entries["bound"], System.Array.Empty<Morpheme>(), new FeatureStruct()),
+            Is.Empty
+        );
+    }
+
+    [Test]
+    public void BoundRoot_SelfCompoundThroughTwoAllomorphs_Parses()
+    {
+        AddAnyCompoundingRule();
+        LexEntry bound = Entries["bound"];
+        var dig = new RootAllomorph(new Segments(Table3, "dig")) { IsBound = true };
+        bound.Allomorphs.Add(dig);
+        try
+        {
+            var morpher = new Morpher(TraceManager, Language);
+            AssertMorphsEqual(morpher.ParseWord("dagdig"), "bound bound");
+            AssertMorphsEqual(morpher.ParseWord("digdag"), "bound bound");
+            Assert.That(morpher.ParseWord("dig"), Is.Empty);
+        }
+        finally
+        {
+            bound.Allomorphs.Remove(dig);
+        }
     }
 }

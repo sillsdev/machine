@@ -10,6 +10,40 @@ namespace SIL.Machine.Morphology.HermitCrab.MorphologicalRules;
 public class AffixProcessRuleTests : HermitCrabTestBase
 {
     [Test]
+    public void ExcludedMprFeatures_AnyGroupTwoMembers_BlocksStemWithEitherMember()
+    {
+        var any = FeatureStruct.New().Symbol(HCFeatureSystem.Segment).Value;
+        var group = new MprFeatureGroup { Name = "group", MatchType = MprFeatureGroupMatchType.Any };
+        var a = new MprFeature { Name = "A" };
+        var b = new MprFeature { Name = "B" };
+        group.MprFeatures.Add(a);
+        group.MprFeatures.Add(b);
+
+        var sSuffix = new AffixProcessRule { Name = "s_suffix", Gloss = "NMLZ" };
+        var allomorph = new AffixProcessAllomorph
+        {
+            Lhs = { Pattern<Word, ShapeNode>.New("1").Annotation(any).OneOrMore.Value },
+            Rhs = { new CopyFromInput("1"), new InsertSegments(Table3, "s") },
+        };
+        allomorph.ExcludedMprFeatures.Add(a);
+        allomorph.ExcludedMprFeatures.Add(b);
+        sSuffix.Allomorphs.Add(allomorph);
+        Morphophonemic.MorphologicalRules.Add(sSuffix);
+
+        var morpher = new Morpher(TraceManager, Language);
+        AssertMorphsEqual(morpher.ParseWord("sags"), "32 NMLZ");
+
+        Entries["32"].MprFeatures.Add(a);
+        morpher = new Morpher(TraceManager, Language);
+        Assert.That(morpher.ParseWord("sags"), Is.Empty);
+
+        Entries["32"].MprFeatures.Remove(a);
+        Entries["32"].MprFeatures.Add(b);
+        morpher = new Morpher(TraceManager, Language);
+        Assert.That(morpher.ParseWord("sags"), Is.Empty);
+    }
+
+    [Test]
     public void MorphosyntacticRules()
     {
         var any = FeatureStruct.New().Symbol(HCFeatureSystem.Segment).Value;

@@ -15,31 +15,59 @@ namespace SIL.Machine.Morphology.HermitCrab
         private readonly Dictionary<string, CharacterDefinition> _charDefLookup;
         private readonly HashSet<CharacterDefinition> _charDefs;
         private readonly Dictionary<string, NaturalClass> _naturalClassLookup;
+        private readonly List<SkippedCharacterDefinition> _skipped;
 
         public CharacterDefinitionTable()
         {
             _charDefLookup = new Dictionary<string, CharacterDefinition>();
             _charDefs = new HashSet<CharacterDefinition>();
             _naturalClassLookup = new Dictionary<string, NaturalClass>();
+            _skipped = new List<SkippedCharacterDefinition>();
         }
 
         public string Name { get; set; }
 
+        /// <summary>
+        /// Gets the definitions that <c>AddSegment</c> or <c>AddBoundary</c> skipped because one of their
+        /// representations was already defined, in the order they were offered. This is the table's warning
+        /// channel: a skipped definition is never an error.
+        /// </summary>
+        public IReadOnlyList<SkippedCharacterDefinition> SkippedDefinitions
+        {
+            get { return _skipped; }
+        }
+
+        /// <summary>
+        /// Returns null, and records the offer in <see cref="SkippedDefinitions"/>, when a representation is already
+        /// defined.
+        /// </summary>
         public CharacterDefinition AddSegment(string strRep, FeatureStruct fs = null)
         {
             return AddSegment(strRep.ToEnumerable(), fs);
         }
 
+        /// <summary>
+        /// Returns null, and records the offer in <see cref="SkippedDefinitions"/>, when a representation is already
+        /// defined.
+        /// </summary>
         public CharacterDefinition AddBoundary(string strRep)
         {
             return AddBoundary(strRep.ToEnumerable());
         }
 
+        /// <summary>
+        /// Returns null, and records the offer in <see cref="SkippedDefinitions"/>, when a representation is already
+        /// defined.
+        /// </summary>
         public CharacterDefinition AddSegment(IEnumerable<string> strRep, FeatureStruct fs = null)
         {
             return Add(strRep, HCFeatureSystem.Segment, fs);
         }
 
+        /// <summary>
+        /// Returns null, and records the offer in <see cref="SkippedDefinitions"/>, when a representation is already
+        /// defined.
+        /// </summary>
         public CharacterDefinition AddBoundary(IEnumerable<string> strRep)
         {
             return Add(strRep, HCFeatureSystem.Boundary, null);
@@ -51,18 +79,22 @@ namespace SIL.Machine.Morphology.HermitCrab
         }
 
         /// <summary>
-        /// Adds the character definition.
+        /// Adds the character definition. If any representation (compared after NFD normalization) is already
+        /// defined, the first definition wins: nothing is added or renamed, the offer is recorded in
+        /// <see cref="SkippedDefinitions"/>, and null is returned so that every reference to the skipped
+        /// definition fails visibly instead of silently resolving to another definition.
         /// </summary>
         private CharacterDefinition Add(IEnumerable<string> strReps, FeatureSymbol type, FeatureStruct fs)
         {
             string[] strRepsArray = strReps.ToArray();
             string[] normalizedStrRepsArray = strRepsArray.Select(s => s.Normalize(NormalizationForm.FormD)).ToArray();
-            if (normalizedStrRepsArray.Any(s => _charDefLookup.ContainsKey(s)))
+            foreach (string normalized in normalizedStrRepsArray)
             {
-                throw new ArgumentException(
-                    "The table already contains a character definition with one of the specified representations.",
-                    "strReps"
-                );
+                if (_charDefLookup.TryGetValue(normalized, out CharacterDefinition existing))
+                {
+                    _skipped.Add(new SkippedCharacterDefinition(strRepsArray, type, existing));
+                    return null;
+                }
             }
 
             if (fs == null)
@@ -302,6 +334,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                 cd.CharacterDefinitionTable = null;
             _charDefs.Clear();
             _charDefLookup.Clear();
+            _skipped.Clear();
         }
 
         public bool Contains(CharacterDefinition item)

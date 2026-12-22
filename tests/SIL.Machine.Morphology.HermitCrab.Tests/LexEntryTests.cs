@@ -253,6 +253,24 @@ public class LexEntryTests : HermitCrabTestBase
             sagAllo.AllomorphCoOccurrenceRules.Clear();
             sag.PrimaryAllomorph.Environments.Clear();
             edSuffix.Allomorphs.First().Environments.Clear();
+    public void BoundAllomorphBeforeFreeAllomorph_FreeAllomorphStillParsesAndGenerates()
+    {
+        LexEntry entry = Entries["bound"];
+        var dig = new RootAllomorph(new Segments(Table3, "dig"));
+        entry.Allomorphs.Add(dig);
+        try
+        {
+            var morpher = new Morpher(TraceManager, Language);
+            AssertMorphsEqual(morpher.ParseWord("dig"), "bound");
+            Assert.That(morpher.ParseWord("dag"), Is.Empty);
+            Assert.That(
+                morpher.GenerateWords(entry, System.Array.Empty<Morpheme>(), new FeatureStruct()),
+                Is.EquivalentTo(new[] { "dig" })
+            );
+        }
+        finally
+        {
+            entry.Allomorphs.Remove(dig);
         }
     }
 
