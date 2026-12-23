@@ -340,36 +340,55 @@ public static class WhyNotAnalyzer
         );
     }
 
-    private static (ConstraintType, MorphCoOccurrenceAdjacency, List<MorphRef>, List<bool>) CoOccurrence(
-        FailedEvent failed
-    )
+    // The rule's type and adjacency, and per named partner every allomorph of the failed word that fills it
+    // (empty when none does).
+    internal static (
+        ConstraintType Type,
+        MorphCoOccurrenceAdjacency Adjacency,
+        List<(Allomorph Named, Morpheme NamedMorpheme, IReadOnlyList<Allomorph> InWord)> Partners
+    ) CoOccurrencePartners(FailedEvent failed)
     {
         IReadOnlyList<Allomorph> inWord = failed.Word.AllomorphsInMorphOrder.ToList();
-        var others = new List<MorphRef>();
-        var present = new List<bool>();
+        var partners = new List<(Allomorph, Morpheme, IReadOnlyList<Allomorph>)>();
         switch (failed.FailureObject)
         {
             case AllomorphCoOccurrenceRule rule:
                 foreach (Allomorph other in rule.Others)
-                {
-                    others.Add(RefOf(other));
-                    present.Add(inWord.Contains(other));
-                }
-                return (rule.Type, rule.Adjacency, others, present);
+                    partners.Add((other, null, inWord.Where(a => a == other).ToList()));
+                return (rule.Type, rule.Adjacency, partners);
             case MorphemeCoOccurrenceRule rule:
                 foreach (Morpheme other in rule.Others)
-                {
-                    Allomorph inWordAllomorph = inWord.FirstOrDefault(a => a.Morpheme == other);
-                    others.Add(
-                        inWordAllomorph != null
-                            ? RefOf(inWordAllomorph)
-                            : new MorphRef(MorphemeIds.Of(other), -1, other.Gloss)
-                    );
-                    present.Add(inWordAllomorph != null);
-                }
-                return (rule.Type, rule.Adjacency, others, present);
+                    partners.Add((null, other, inWord.Where(a => a.Morpheme == other).ToList()));
+                return (rule.Type, rule.Adjacency, partners);
             default:
                 throw new InvalidOperationException("Unexpected co-occurrence failure object.");
         }
+    }
+
+    private static (ConstraintType, MorphCoOccurrenceAdjacency, List<MorphRef>, List<bool>) CoOccurrence(
+        FailedEvent failed
+    )
+    {
+        (ConstraintType type, MorphCoOccurrenceAdjacency adjacency, var partners) = CoOccurrencePartners(failed);
+        var others = new List<MorphRef>();
+        var present = new List<bool>();
+        foreach ((Allomorph named, Morpheme namedMorpheme, IReadOnlyList<Allomorph> all) in partners)
+        {
+            Allomorph inWord = all.FirstOrDefault();
+            if (named != null)
+            {
+                others.Add(RefOf(named));
+            }
+            else
+            {
+                others.Add(
+                    inWord != null
+                        ? RefOf(inWord)
+                        : new MorphRef(MorphemeIds.Of(namedMorpheme), -1, namedMorpheme.Gloss)
+                );
+            }
+            present.Add(inWord != null);
+        }
+        return (type, adjacency, others, present);
     }
 }
