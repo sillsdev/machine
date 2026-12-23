@@ -27,6 +27,25 @@ public class SimultaneousRuleDeletedNodeTests
         );
     }
 
+    [TestCase("Rplain")]
+    [TestCase("Rdel")]
+    [TestCase("Rdel2")]
+    public void Generate_DeletedNodeInsideRangeOfIterativeRule_DoesNotShiftRhs(string morphemeId)
+    {
+        LoadMorpher(out Language language);
+        RewriteRule rule = language
+            .Strata.SelectMany(s => s.PhonologicalRules)
+            .OfType<RewriteRule>()
+            .Single(r => r.Name == "feat3");
+        rule.ApplicationMode = RewriteApplicationMode.Iterative;
+        var morpher = new Morpher(new TraceManager(), language);
+        LexEntry entry = language.Strata.SelectMany(s => s.Entries).Single(e => e.Id == morphemeId);
+        Assert.That(
+            morpher.GenerateWords(entry, Array.Empty<Morpheme>(), new FeatureStruct()),
+            Is.EquivalentTo(new[] { "bmn" })
+        );
+    }
+
     [Test]
     public void Parse_Bmn_GivesAllThreeRootsAndEachGeneratesBack()
     {
