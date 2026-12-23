@@ -268,6 +268,79 @@ public class UsfmStylesheetTests
         Assert.That(stylesheet.GetTag("zproject").StyleType, Is.EqualTo(UsfmStyleType.Paragraph));
     }
 
+    [TestCase(@"\ts \v 2 Second.", "First.", "\\ts\\*\r\n\\v 2 Second.")]
+    [TestCase(@"\ts\v 2 Second.", "First.", "\\ts\\*\r\n\\v 2 Second.")]
+    [TestCase("\\ts\r\n\\p\r\n\\v 2 Second.", "First.", "\\ts\\*\r\n\\p\r\n\\v 2 Second.")]
+    [TestCase(@"\ts Third. \v 2 Second.", "First. Third.", "\\ts\\*Third.\r\n\\v 2 Second.")]
+    [TestCase(@"\ts\* \v 2 Second.", "First.", "\\ts\\*\r\n\\v 2 Second.")]
+    [TestCase(@"\ts-s\* \v 2 Second.", "First.", "\\ts-s\\*\r\n\\v 2 Second.")]
+    [TestCase(@"\ts-s |sid=""x""\* \v 2 Second.", "First.", "\\ts-s |x\\*\r\n\\v 2 Second.")]
+    public void Tokenize_TranslatorSectionBreakIsNotVerseText(string body, string first, string written)
+    {
+        const string Head = "\\id MAT\r\n\\c 1\r\n\\p\r\n\\v 1 First. ";
+        foreach (string sheet in new[] { "usfm.sty", "usfm_sb.sty" })
+        {
+            var tokenizer = new UsfmTokenizer(new UsfmStylesheet(sheet));
+
+            TextRow[] rows = GetRows(Head + body, sheet);
+
+            Assert.That(rows.Select(r => r.Text), Is.EqualTo(new[] { first, "Second." }), sheet);
+            Assert.That(
+                tokenizer.Detokenize(tokenizer.Tokenize(Head + body)),
+                Is.EqualTo(Head + written + "\r\n"),
+                sheet
+            );
+        }
+    }
+
+    [Test]
+    public void Tokenize_BareTranslatorSectionBreakAtEndOfFile()
+    {
+        const string Usfm = "\\id MAT\r\n\\c 1\r\n\\p\r\n\\v 1 First.\r\n\\ts";
+        var tokenizer = new UsfmTokenizer();
+
+        Assert.That(GetRows(Usfm).Select(r => r.Text), Is.EqualTo(new[] { "First." }));
+        Assert.That(tokenizer.Tokenize(Usfm)[^1].Type, Is.EqualTo(UsfmTokenType.Milestone));
+        Assert.That(
+            tokenizer.Detokenize(tokenizer.Tokenize(Usfm)),
+            Is.EqualTo("\\id MAT\r\n\\c 1\r\n\\p\r\n\\v 1 First. \\ts\\*\r\n")
+        );
+    }
+
+    [Test]
+    public void GetRows_OtherUnclosedMilestoneStaysText()
+    {
+        TextRow[] rows = GetRows("\\id MAT\n\\c 1\n\\p\n\\v 1 First. \\qt-s who\n\\v 2 Second.");
+
+        Assert.That(rows.Select(r => r.Text), Is.EqualTo(new[] { "First. \\qt-s who", "Second." }));
+    }
+
+    [TestCase(@"\ef + \ft Note \v 2 Second.", "First.")]
+    [TestCase(@"\ef + \ef* After. \v 2 Second.", "First. After.")]
+    public void GetRows_UnclosedAndEmptyStudyFootnotesKeepTheNextVerse(string body, string first)
+    {
+        string usfm = "\\id MAT\r\n\\c 1\r\n\\p\r\n\\v 1 First. " + body;
+        var tokenizer = new UsfmTokenizer();
+
+        Assert.That(GetRows(usfm).Select(r => r.Text), Is.EqualTo(new[] { first, "Second." }));
+        Assert.That(tokenizer.Detokenize(tokenizer.Tokenize(usfm)), Does.Contain("\\v 2 Second."));
+    }
+
+    [Test]
+    public void GetRows_UnclosedSidebarRunsToTheNextChapter()
+    {
+        const string Head = "\\id MAT\n\\c 1\n\\p\n\\v 1 First.\n\\esb\n\\p Side.\n";
+
+        TextRow[] inChapter = GetRows(Head + "\\v 2 Second.");
+        TextRow[] acrossChapters = GetRows(Head + "\\c 2\n\\p\n\\v 1 Next.");
+
+        Assert.That(inChapter.Select(r => (r.Ref.ToString(), r.Text)), Is.EqualTo(new[] { ("MAT 1:2", "") }));
+        Assert.That(
+            acrossChapters.Select(r => (r.Ref.ToString(), r.Text)),
+            Is.EqualTo(new[] { ("MAT 1:1", "First."), ("MAT 2:1", "Next.") })
+        );
+    }
+
     private static string WriteFile(TempDirectory folder, string fileName, string contents)
     {
         string file = Path.Combine(folder.Path, fileName);
@@ -277,10 +350,10 @@ public class UsfmStylesheetTests
 
     private static IReadOnlyList<UsfmToken> Tokenize(string usfm) => new UsfmTokenizer().Tokenize(usfm);
 
-    private static TextRow[] GetRows(string usfm)
+    private static TextRow[] GetRows(string usfm, string sheet = "usfm.sty")
     {
         var text = new UsfmMemoryText(
-            new UsfmStylesheet("usfm.sty"),
+            new UsfmStylesheet(sheet),
             Encoding.UTF8,
             "MAT",
             usfm.Trim().ReplaceLineEndings("\r\n") + "\r\n"

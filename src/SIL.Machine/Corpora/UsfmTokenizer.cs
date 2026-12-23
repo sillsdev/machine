@@ -306,7 +306,8 @@ namespace SIL.Machine.Corpora
                         // if a milestone is not followed by a ending \* treat don't create a milestone token for the beginning. Instead create at
                         // text token for all the text up to the beginning of the next marker. This will make typing of milestones easiest since
                         // the partially typed milestone more be reformatted to have a normal ending even if it hasn't been typed yet.
-                        if (!MilestoneEnded(usfm, index))
+                        // USFM 2 writes the translator's section break bare, so \ts is complete without \*.
+                        if (marker != "ts" && !MilestoneEnded(usfm, index))
                         {
                             int endOfText = (index < usfm.Length - 1) ? usfm.IndexOf('\\', index + 1) : -1;
                             if (endOfText == -1)
