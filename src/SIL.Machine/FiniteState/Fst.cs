@@ -36,6 +36,7 @@ namespace SIL.Machine.FiniteState
         private bool _unification;
         private State<TData, TOffset> _startState;
         private bool _ignoreVariables;
+        private bool _repeatIterativeAnnotations;
 
         public Fst()
             : this(null, EqualityComparer<TOffset>.Default) { }
@@ -54,6 +55,7 @@ namespace SIL.Machine.FiniteState
             _initializers = new List<TagMapCommand>();
             _groups = new Dictionary<string, int>();
             _filter = ann => true;
+            _repeatIterativeAnnotations = true;
             _registersEqualityComparer = new RegistersEqualityComparer<TOffset>(offsetEqualityComparer);
             _offsetEqualityComparer = offsetEqualityComparer;
         }
@@ -232,6 +234,22 @@ namespace SIL.Machine.FiniteState
                 CheckFrozen();
 
                 _ignoreVariables = value;
+            }
+        }
+
+        /// <summary>
+        /// Whether an optional iterative input annotation may be consumed more than once (default true), whether or
+        /// not it is the last annotation; each group that consumes it captures it. When false it is consumed at most
+        /// once, like any optional annotation.
+        /// </summary>
+        public bool RepeatIterativeAnnotations
+        {
+            get { return _repeatIterativeAnnotations; }
+            set
+            {
+                CheckFrozen();
+
+                _repeatIterativeAnnotations = value;
             }
         }
 
@@ -838,6 +856,7 @@ namespace SIL.Machine.FiniteState
                 Direction = _dir,
                 Filter = _filter,
                 UseUnification = _unification,
+                RepeatIterativeAnnotations = _repeatIterativeAnnotations,
             };
             foreach (KeyValuePair<string, int> kvp in _groups)
                 newFst._groups[kvp.Key] = kvp.Value;
@@ -1338,6 +1357,7 @@ namespace SIL.Machine.FiniteState
                 Direction = _dir,
                 Filter = _filter,
                 UseUnification = _unification,
+                RepeatIterativeAnnotations = _repeatIterativeAnnotations,
             };
             fst.StartState = startState.IsAccepting
                 ? fst.CreateAcceptingState(startState.AcceptInfos)
@@ -1448,6 +1468,7 @@ namespace SIL.Machine.FiniteState
                 Direction = _dir,
                 Filter = _filter,
                 UseUnification = _unification,
+                RepeatIterativeAnnotations = _repeatIterativeAnnotations,
             };
             foreach (KeyValuePair<string, int> kvp in _groups)
                 fst._groups[kvp.Key] = kvp.Value;
@@ -1492,6 +1513,7 @@ namespace SIL.Machine.FiniteState
                 Direction = _dir,
                 Filter = _filter,
                 UseUnification = _unification,
+                RepeatIterativeAnnotations = _repeatIterativeAnnotations,
             };
             foreach (KeyValuePair<string, int> kvp in _groups)
                 fst._groups[kvp.Key] = kvp.Value;
@@ -1778,6 +1800,7 @@ namespace SIL.Machine.FiniteState
                 Direction = _dir,
                 Filter = _filter,
                 UseUnification = _unification,
+                RepeatIterativeAnnotations = _repeatIterativeAnnotations,
             };
             newFst.StartState =
                 StartState.IsAccepting && other.StartState.IsAccepting
@@ -1896,6 +1919,7 @@ namespace SIL.Machine.FiniteState
                 Direction = _dir,
                 Filter = _filter,
                 UseUnification = _unification,
+                RepeatIterativeAnnotations = _repeatIterativeAnnotations,
             };
             newFst.StartState =
                 StartState.IsAccepting && other.StartState.IsAccepting
