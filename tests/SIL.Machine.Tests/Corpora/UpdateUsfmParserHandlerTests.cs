@@ -1108,6 +1108,35 @@ public class UpdateUsfmParserHandlerTests
     }
 
     [Test]
+    public void GetUsfm_KeepsBareTranslatorSectionBreak()
+    {
+        List<UpdateUsfmRow> rows =
+        [
+            new UpdateUsfmRow(ScrRef("MAT 1:1"), "Uno."),
+            new UpdateUsfmRow(ScrRef("MAT 1:2"), "Dos."),
+        ];
+        string usfm =
+            @"\id MAT - Test
+\c 1
+\p
+\v 1 First. \ts
+\v 2 Second.
+";
+
+        string target = UpdateUsfm(rows, usfm);
+
+        AssertUsfmEquals(
+            target,
+            @"\id MAT - Test
+\c 1
+\p
+\v 1 Uno. \ts\*
+\v 2 Dos.
+"
+        );
+    }
+
+    [Test]
     public void UpdateBlock_NonVerse()
     {
         List<UpdateUsfmRow> rows = [new UpdateUsfmRow(ScrRef("MAT 1:0/1:s"), "Updated section Header")];

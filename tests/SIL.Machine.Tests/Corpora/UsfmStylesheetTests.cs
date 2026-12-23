@@ -307,6 +307,34 @@ public class UsfmStylesheetTests
         );
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void Tokenize_UnclosedTranslatorSectionBreakWithAttributesStaysText(bool preserveWhitespace)
+    {
+        const string Usfm = "\\id MAT\r\n\\c 1\r\n\\p\r\n\\v 1 First. \\ts |sid=\"x\"\r\n\\v 2 Second.\r\n";
+        var tokenizer = new UsfmTokenizer();
+
+        IReadOnlyList<UsfmToken> tokens = tokenizer.Tokenize(Usfm, preserveWhitespace);
+
+        Assert.That(tokens.Where(t => t.Type == UsfmTokenType.Milestone), Is.Empty);
+        Assert.That(GetRows(Usfm).Select(r => r.Text), Is.EqualTo(new[] { "First. \\ts|sid=\"x\"", "Second." }));
+        Assert.That(tokenizer.Detokenize(tokens, preserveWhitespace), Does.Not.Contain("\\*"));
+    }
+
+    [Test]
+    public void Tokenize_BareTranslatorSectionBreakRoundTripsWithPreservedWhitespace()
+    {
+        const string Usfm = "\\id MAT\r\n\\c 1\r\n\\p\r\n\\v 1 First. \\ts\r\n\\v 2 Second.\r\n";
+        var tokenizer = new UsfmTokenizer();
+
+        string result = tokenizer.Detokenize(
+            tokenizer.Tokenize(Usfm, preserveWhitespace: true),
+            tokensHaveWhitespace: true
+        );
+
+        Assert.That(result, Is.EqualTo(Usfm.Replace("\\ts", "\\ts\\*")));
+    }
+
     [Test]
     public void GetRows_OtherUnclosedMilestoneStaysText()
     {
