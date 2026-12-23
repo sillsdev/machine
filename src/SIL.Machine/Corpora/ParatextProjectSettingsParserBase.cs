@@ -76,8 +76,13 @@ namespace SIL.Machine.Corpora
             }
 
             var stylesheetFileName = (string)settingsDoc.Root.Element("StyleSheet") ?? "usfm.sty";
-            if (!_paratextProjectFileHandler.Exists(stylesheetFileName) && stylesheetFileName != "usfm_sb.sty")
+            if (
+                !_paratextProjectFileHandler.Exists(stylesheetFileName)
+                && !UsfmStylesheet.IsBundledName(stylesheetFileName)
+            )
+            {
                 stylesheetFileName = "usfm.sty";
+            }
             UsfmStylesheet stylesheet = _paratextProjectFileHandler.CreateStylesheet(stylesheetFileName);
 
             string prefix = "";
