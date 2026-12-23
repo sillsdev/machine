@@ -47,7 +47,7 @@ public class UsfmPositionsTests
                         if (preserve && token.EndOffset - token.Offset > 0 && !IsUnclosedMilestone(token, source))
                         {
                             // The legacy figure caption is replaced by one of its fields
-                            if (!IsLegacyFigure(tokens, token))
+                            if (!IsLegacyFigure(tokens, token, source))
                                 Assert.That(token.Text, Is.EqualTo(source));
                         }
                         break;
@@ -129,6 +129,20 @@ public class UsfmPositionsTests
     }
 
     [Test]
+    public void Positions_ConvertedFigure_OnlyTheCaptionDiffersFromItsSource()
+    {
+        string usfm = "\\p \\fig a|b|c|d|e|f|g|h\\fig* after";
+        IReadOnlyList<UsfmToken> tokens = new UsfmTokenizer(Stylesheet).Tokenize(usfm, preserveWhitespace: true);
+        IEnumerable<string> excused = tokens
+            .Where(t =>
+                t.Type == UsfmTokenType.Text
+                && IsLegacyFigure(tokens, t, usfm.Substring(t.Offset, t.EndOffset - t.Offset))
+            )
+            .Select(t => t.Text);
+        Assert.That(excused, Is.EqualTo(new[] { " f" }));
+    }
+
+    [Test]
     public void Positions_UnclosedMilestone_TextIsOneCharacterLonger()
     {
         string usfm = "\\p a\\ts-e\r\nb";
@@ -206,9 +220,14 @@ public class UsfmPositionsTests
         return source.StartsWith("\\") && token.Text.StartsWith("\\");
     }
 
-    private static bool IsLegacyFigure(IReadOnlyList<UsfmToken> tokens, UsfmToken token)
+    // Converting a legacy figure moves the caption to the "alt" attribute and gives the text token another field
+    private static bool IsLegacyFigure(IReadOnlyList<UsfmToken> tokens, UsfmToken token, string source)
     {
-        return !token.Text.Contains('|') && tokens.Any(t => t.Marker == "fig" && t.Offset <= token.Offset);
+        return tokens
+            .SkipWhile(t => !ReferenceEquals(t, token))
+            .Skip(1)
+            .Take(1)
+            .Any(t => t.Type == UsfmTokenType.Attribute && t.GetAttribute("alt") == source.Trim());
     }
 
     private class RecordingHandler(string usfm) : UsfmParserHandlerBase
