@@ -2,6 +2,7 @@
 advanced/periph	differs: verse text	attribute value edge case: escaped quote, empty value or line break inside the attributes
 biblica/CrossRefWithPipe	differs: verse text	the \usfm version line is read as text; the official result keeps it as an attribute
 paratextTests/NoErrorsPartiallyEmptyBook	differs: verse text	the source has an empty \rem followed by \h and \mt1 on later lines; the official result keeps them as the text \h\mt1 of the \rem, we start empty \h and \mt1 paragraphs; which is right is not decided here
+samples-from-wild/chinese2	differs: verse text	USX layout: the line break and indent between two character elements read as a space that the source (\pn*\add) does not have
 specExamples/chapter-verse	differs: verse text	alternate or published chapter/verse numbers are read as text; the official result keeps them as attributes
 specExamples/cross-ref	differs: verse text	the \usfm version line is read as text; the official result keeps it as an attribute
 special-cases/empty-attributes	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare

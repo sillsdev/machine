@@ -24,6 +24,10 @@ public class UsfmConformanceTests
     private static readonly Regex MarkerRegex = new(@"\\\+?[A-Za-z0-9\-]+\*?");
     private static readonly Regex AttributeRegex = new(@"\|[^\\]*");
 
+    // USX elements that start a word, as the parser's Start events for them do. A verse starts one too, which
+    // matters when a source repeats a verse number and the two texts are joined.
+    private static readonly HashSet<string> BlockElements = new(StringComparer.Ordinal) { "para", "row", "cell" };
+
     [Test]
     public void OfficialCasesMatchBaseline()
     {
@@ -133,6 +137,44 @@ public class UsfmConformanceTests
     }
 
     [Test]
+    public void Compare_ReportsALostWordBreak()
+    {
+        var expected = new Reduced();
+        expected.AddText("1", "1", " one\n  two ");
+        expected.Notes.Add(new ReducedNote("f", "+", null, "three four"));
+        var actual = new Reduced();
+        actual.AddText("1", "1", "one two");
+        actual.Notes.Add(new ReducedNote("f", "+", null, "three  four"));
+        Assert.That(Compare(expected, actual), Is.Null);
+
+        var joined = new Reduced();
+        joined.AddText("1", "1", "onetwo");
+        joined.Notes.Add(new ReducedNote("f", "+", null, "threefour"));
+        Assert.That(Compare(expected, joined), Is.EqualTo("differs: note text; verse text"));
+    }
+
+    [Test]
+    public void Blocks_BreakWordsInParserAndUsxText()
+    {
+        string usfm = "\\id GEN\n\\c 1\n\\p\n\\v 1 one\n\\p two\n\\tr \\tc1 three\\tc2 four\n";
+        var handler = new RecordingHandler();
+        new UsfmParser(usfm, handler, new UsfmStylesheet("usfm.sty")).ProcessTokens();
+
+        using var tempDir = new TempDirectory("usfm-conformance-" + Guid.NewGuid().ToString("N"));
+        string xmlFile = Path.Combine(tempDir.Path, "origin.xml");
+        File.WriteAllText(
+            xmlFile,
+            "<usx><book code=\"GEN\"/><chapter number=\"1\"/><para><verse number=\"1\"/>one</para><para>two</para>"
+                + "<table><row><cell>three</cell><cell>four</cell></row></table></usx>",
+            Encoding.UTF8
+        );
+        var expected = ReadExpected(xmlFile).NormalizedText().ToList();
+
+        Assert.That(expected.Single().Value, Is.EqualTo("one two three four"));
+        Assert.That(handler.Result.NormalizedText(), Is.EqualTo(expected));
+    }
+
+    [Test]
     public void ReportProblems_PrintsLinesThatLoadAsABaseline()
     {
         var actual = new SortedDictionary<string, string>(StringComparer.Ordinal)
@@ -158,12 +200,12 @@ public class UsfmConformanceTests
         var handler = new RecordingHandler();
         new UsfmParser(usfm, handler, new UsfmStylesheet("usfm.sty")).ProcessTokens();
 
-        Assert.That(handler.Result.Text["1|1"], Is.EqualTo("See."));
-        Assert.That(handler.Result.Notes[0].Text, Is.EqualTo("Also1:3"));
+        Assert.That(Normalize(handler.Result.Text["1|1"]), Is.EqualTo("See."));
+        Assert.That(Normalize(handler.Result.Notes[0].Text), Is.EqualTo("Also 1:3"));
         Assert.That(LostLetters(usfm, handler), Is.False);
 
         handler.Ref(null!, "ref", " verse 2", "GEN 1:2");
-        Assert.That(handler.Result.Text["1|1"], Is.EqualTo("See.verse2"));
+        Assert.That(Normalize(handler.Result.Text["1|1"]), Is.EqualTo("See. verse 2"));
     }
 
     [Test]
@@ -196,7 +238,7 @@ public class UsfmConformanceTests
         new UsfmParser(usfm, spy, new UsfmStylesheet("usfm.sty")).ProcessTokens();
 
         Assert.That(spy.Attributes, Is.EqualTo(new[] { ("sid", "qt1_ACT_17:22"), ("who", "Paul") }));
-        Assert.That(handler.Result.Text["1|22"], Is.EqualTo("BeforeAfter"));
+        Assert.That(Normalize(handler.Result.Text["1|22"]), Is.EqualTo("Before After"));
         Assert.That(LostLetters(usfm, handler), Is.False);
     }
 
@@ -289,10 +331,16 @@ public class UsfmConformanceTests
         {
             diffs.Add("note category");
         }
-        if (!expected.Notes.Select(n => n.Text).SequenceEqual(actual.Notes.Select(n => n.Text), StringComparer.Ordinal))
+        if (
+            !expected
+                .Notes.Select(n => Normalize(n.Text))
+                .SequenceEqual(actual.Notes.Select(n => Normalize(n.Text)), StringComparer.Ordinal)
+        )
+        {
             diffs.Add("note text");
-        var expectedText = expected.Text.Where(p => p.Value.Length > 0).OrderBy(p => p.Key, StringComparer.Ordinal);
-        var actualText = actual.Text.Where(p => p.Value.Length > 0).OrderBy(p => p.Key, StringComparer.Ordinal);
+        }
+        var expectedText = expected.NormalizedText();
+        var actualText = actual.NormalizedText();
         if (!expectedText.SequenceEqual(actualText))
             diffs.Add("verse text");
         return diffs.Count == 0 ? null : "differs: " + string.Join("; ", diffs);
@@ -303,7 +351,7 @@ public class UsfmConformanceTests
         var reduced = new Reduced();
         string chapter = "0",
             verse = "0";
-        XElement root = XDocument.Load(xmlFile).Root!;
+        XElement root = XDocument.Load(xmlFile, LoadOptions.PreserveWhitespace).Root!;
         foreach (XNode node in root.DescendantNodesAndSelf())
         {
             if (node is XElement element && !element.Ancestors("note").Any())
@@ -322,8 +370,11 @@ public class UsfmConformanceTests
                     case "verse" when !string.IsNullOrEmpty(number):
                         verse = number!;
                         reduced.Sequence.Add("v" + number);
+                        reduced.AddText(chapter, verse, " ");
                         break;
                 }
+                if (BlockElements.Contains(element.Name.LocalName))
+                    reduced.AddText(chapter, verse, " ");
             }
             else if (node is XText text && !text.Ancestors("note").Any())
             {
@@ -337,7 +388,7 @@ public class UsfmConformanceTests
                     (string?)note.Attribute("style"),
                     (string?)note.Attribute("caller"),
                     NullIfEmpty((string?)note.Attribute("category")),
-                    Normalize(note.Value)
+                    note.Value
                 )
             );
         }
@@ -367,7 +418,7 @@ public class UsfmConformanceTests
 
     private static string? NullIfEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
 
-    private static string Normalize(string text) => WhiteSpaceRegex.Replace(text, "");
+    private static string Normalize(string text) => WhiteSpaceRegex.Replace(text, " ").Trim();
 
     private sealed record ReducedNote(string? Style, string? Caller, string? Category, string Text);
 
@@ -378,10 +429,15 @@ public class UsfmConformanceTests
         public Dictionary<string, string> Text { get; } = [];
         public List<ReducedNote> Notes { get; } = [];
 
+        public IEnumerable<KeyValuePair<string, string>> NormalizedText() =>
+            Text.Select(p => KeyValuePair.Create(p.Key, Normalize(p.Value)))
+                .Where(p => p.Value.Length > 0)
+                .OrderBy(p => p.Key, StringComparer.Ordinal);
+
         public void AddText(string chapter, string verse, string text)
         {
             string key = chapter + "|" + verse;
-            Text[key] = Text.GetValueOrDefault(key, "") + Normalize(text);
+            Text[key] = Text.GetValueOrDefault(key, "") + text;
         }
     }
 
@@ -425,7 +481,19 @@ public class UsfmConformanceTests
             _verse = number;
             Result.Sequence.Add("v" + number);
             AddLetters(number, altNumber, pubNumber);
+            BreakWord();
         }
+
+        public override void StartPara(
+            UsfmParserState state,
+            string marker,
+            bool unknown,
+            IReadOnlyList<UsfmAttribute> attributes
+        ) => BreakWord();
+
+        public override void StartRow(UsfmParserState state, string marker) => BreakWord();
+
+        public override void StartCell(UsfmParserState state, string marker, string align, int colspan) => BreakWord();
 
         public override void StartNote(UsfmParserState state, string marker, string caller, string category)
         {
@@ -453,12 +521,18 @@ public class UsfmConformanceTests
             if (_noteIndex >= 0)
             {
                 ReducedNote note = Result.Notes[_noteIndex];
-                Result.Notes[_noteIndex] = note with { Text = note.Text + Normalize(text) };
+                Result.Notes[_noteIndex] = note with { Text = note.Text + text };
             }
             else
             {
                 Result.AddText(_chapter, _verse, text);
             }
+        }
+
+        private void BreakWord()
+        {
+            if (_noteIndex < 0)
+                Result.AddText(_chapter, _verse, " ");
         }
 
         private void AddLetters(params string?[] values)
