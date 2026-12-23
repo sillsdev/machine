@@ -66,6 +66,7 @@ public class MorpherTests : HermitCrabTestBase
 
         var word = new Word(first.PrimaryAllomorph, new FeatureStruct());
         word.MarkSubsumedMorph(word.Morphs.Single(), affix, "AFFIX");
+        word.MorphologicalRuleApplied(affixRule);
         var morpher = new Morpher(TraceManager, Language, 0, 1);
 
         Word[] expansions = morpher.ExpandEquivalentAllomorphs(word).ToArray();

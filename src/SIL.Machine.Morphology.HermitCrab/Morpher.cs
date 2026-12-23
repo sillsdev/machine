@@ -292,7 +292,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             int ruleAppIndex
         )
         {
-            if (rules.Count == 0)
+            if (ruleIndex == rules.Count)
             {
                 yield return word;
                 yield break;
@@ -316,6 +316,8 @@ namespace SIL.Machine.Morphology.HermitCrab
             }
 
             Morpheme rule = rules[ruleIndex];
+
+            // Increment rule indices for the next recursive call.
             ruleAppIndex++;
             int ruleAppCount = 1;
             if (rule is MorphemicMorphologicalRule morphRule)
@@ -327,13 +329,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                 ruleIndex++;
                 ruleAppIndex = 0;
             }
-            if (ruleIndex >= rules.Count)
-            {
-                yield return word;
-                yield break;
-            }
 
-            appIndex++;
             applications[appIndex] = rule;
             foreach (
                 Word expansion in ExpandEquivalentAllomorphs(
@@ -342,7 +338,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                     rules,
                     appliedRuleCounts,
                     applications,
-                    appIndex,
+                    appIndex + 1,
                     ruleIndex,
                     ruleAppIndex
                 )
@@ -358,16 +354,16 @@ namespace SIL.Machine.Morphology.HermitCrab
             foreach (Allomorph equivalent in allomorph.Equivalents)
             {
                 Word equivalentWord = word.Clone();
-                ReplaceRuleAllomorphs(equivalentWord, morphs, rule, morphemeAppTarget, morphemeAppCount, equivalent);
-                applications[appIndex] = (MorphemicMorphologicalRule)equivalent.Morpheme;
+                ReplaceRuleAllomorphs(equivalentWord, morphs, rule, morphemeAppTarget, ruleAppDelta, equivalent);
+                applications[appIndex] = equivalent.Morpheme;
                 foreach (
                     Word expansion in ExpandEquivalentAllomorphs(
-                        word,
+                        equivalentWord,
                         morphs,
                         rules,
                         appliedRuleCounts,
                         applications,
-                        appIndex,
+                        appIndex + 1,
                         ruleIndex,
                         ruleAppIndex
                     )
@@ -404,7 +400,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             IEnumerable<Annotation<ShapeNode>> morphs,
             Morpheme rule,
             int morphemeAppTarget,
-            int ruleAppCount,
+            int ruleAppDelta,
             Allomorph equivalent
         )
         {
@@ -419,11 +415,10 @@ namespace SIL.Machine.Morphology.HermitCrab
                         word.ReplaceAllomorph(word.GetMorphID(morph), allomorph, equivalent);
                     }
                     morphemeAppIndex++;
-                    if (morphemeAppIndex >= morphemeAppTarget + ruleAppCount)
+                    if (morphemeAppIndex >= morphemeAppTarget + ruleAppDelta)
                         break;
                 }
             }
-
         }
 
         /// <summary>
