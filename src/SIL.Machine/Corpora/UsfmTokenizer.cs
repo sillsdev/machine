@@ -426,7 +426,6 @@ namespace SIL.Machine.Corpora
                             if (!tokens[i - 1].Text.EndsWith(" ", StringComparison.Ordinal))
                             {
                                 tokens[i - 1].Text = tokens[i - 1].Text + " ";
-                                tokens[i - 1].IsVerbatim = false;
                             }
                         }
                         else if (tokens[i - 1].Type == UsfmTokenType.End)

@@ -147,7 +147,9 @@ public class UsfmPositionsTests
     {
         string usfm = "\\p a\\ts-e\r\nb";
         IReadOnlyList<UsfmToken> tokens = new UsfmTokenizer(Stylesheet).Tokenize(usfm, preserveWhitespace: true);
-        UsfmToken text = tokens.Single(t => t.Type == UsfmTokenType.Text && t.Text.StartsWith("\\ts-e"));
+        UsfmToken text = tokens.Single(t =>
+            t.Type == UsfmTokenType.Text && t.Text.StartsWith("\\ts-e", StringComparison.Ordinal)
+        );
         Assert.That(usfm.Substring(text.Offset, text.EndOffset - text.Offset), Is.Not.EqualTo(text.Text));
         Assert.That(text.EndOffset, Is.EqualTo(usfm.Length));
     }
@@ -205,6 +207,17 @@ public class UsfmPositionsTests
     }
 
     [Test]
+    public void ParserText_EditedToken_EveryPieceGetsTheWholeRange()
+    {
+        string usfm = "\\v 1 a//b";
+        IReadOnlyList<UsfmToken> tokens = new UsfmTokenizer(Stylesheet).Tokenize(usfm, preserveWhitespace: true);
+        tokens.Single(t => t.Type == UsfmTokenType.Text).Text = " aaaa//bbbb";
+        var handler = new RecordingHandler(usfm);
+        new UsfmParser(tokens, handler, Stylesheet, tokensPreserveWhitespace: true).ProcessTokens();
+        Assert.That(handler.Pieces, Is.EqualTo(new[] { (" aaaa", 4, 9), ("//", 4, 9), ("bbbb", 4, 9) }));
+    }
+
+    [Test]
     public void ParserText_TextOffsetsResetOutsideTextAndOptBreak()
     {
         string usfm = "\\p \\v 1 \\nd a//b\\nd*\\v 2";
@@ -217,7 +230,8 @@ public class UsfmPositionsTests
     // A milestone with no closing \* is read as text that starts with its marker; a space is added after the marker
     private static bool IsUnclosedMilestone(UsfmToken token, string source)
     {
-        return source.StartsWith("\\") && token.Text.StartsWith("\\");
+        return source.StartsWith("\\", StringComparison.Ordinal)
+            && token.Text.StartsWith("\\", StringComparison.Ordinal);
     }
 
     // Converting a legacy figure moves the caption to the "alt" attribute and gives the text token another field

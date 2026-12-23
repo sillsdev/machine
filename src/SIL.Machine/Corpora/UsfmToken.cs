@@ -38,6 +38,8 @@ namespace SIL.Machine.Corpora
             Text = text;
         }
 
+        private string _text;
+
         public UsfmToken(UsfmTokenType type, string marker, string text, string endMarker, string data = null)
         {
             Type = type;
@@ -52,7 +54,17 @@ namespace SIL.Machine.Corpora
         public string Marker { get; }
         public string EndMarker { get; }
 
-        public string Text { get; set; }
+        /// <summary>Changing the text makes the parser give every piece of it the range of the whole token.</summary>
+        public string Text
+        {
+            get { return _text; }
+            set
+            {
+                if (value != _text)
+                    IsVerbatim = false;
+                _text = value;
+            }
+        }
 
         public string Data { get; }
 
