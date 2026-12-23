@@ -86,8 +86,10 @@ public class UsfmConformanceTests
         Assert.Throws<FormatException>(() => ReadBaseline(["missing-tab"], "test.tsv"));
         Assert.Throws<FormatException>(() => ReadBaseline(["\tdiffers: verse text"], "test.tsv"));
         Assert.Throws<FormatException>(() => ReadBaseline(["case/a\t"], "test.tsv"));
+        Assert.Throws<FormatException>(() => ReadBaseline(["case/a\tthrows"], "test.tsv"));
+        Assert.Throws<FormatException>(() => ReadBaseline(["case/a\tthrows\treason\textra"], "test.tsv"));
         Assert.Throws<FormatException>(() =>
-            ReadBaseline(["case/a\tdiffers: verse text", "case/a\tdiffers: note text"], "test.tsv")
+            ReadBaseline(["case/a\tdiffers: verse text\treason", "case/a\tdiffers: note text\treason"], "test.tsv")
         );
     }
 
@@ -258,10 +260,10 @@ public class UsfmConformanceTests
             if (line.Length == 0 || line[0] == '#')
                 continue;
             string[] parts = line.Split('\t');
-            if (parts.Length < 2 || string.IsNullOrWhiteSpace(parts[0]) || string.IsNullOrWhiteSpace(parts[1]))
+            if (parts.Length != 3 || string.IsNullOrWhiteSpace(parts[0]) || string.IsNullOrWhiteSpace(parts[1]))
             {
                 throw new FormatException(
-                    $"Malformed baseline line {lineNumber} in {source}: expected at least two non-empty tab-separated columns (id and result)."
+                    $"Malformed baseline line {lineNumber} in {source}: expected 'case<TAB>result<TAB>reason'."
                 );
             }
             if (!baseline.TryAdd(parts[0], parts[1]))
