@@ -474,8 +474,9 @@ namespace SIL.Machine.Corpora
                     vref.TrySetVerseUnicode(token.Data);
                     if (vref.VerseNum == 0) // This token is \v 0
                         State.ChapterHasVerseZero = true;
-                    else if (vref.VerseNum == -1) // Ignore invalid verse numbers
-                        vref.VerseNum = State.VerseRef.VerseNum;
+                    // Ignore invalid verse numbers; default to 0 when there is no earlier verse
+                    else if (vref.VerseNum == -1)
+                        vref.VerseNum = State.VerseRef.VerseNum >= 0 ? State.VerseRef.VerseNum : 0;
                     State.VerseRef = vref;
                     State.VerseOffset = 0;
 
@@ -639,13 +640,29 @@ namespace SIL.Machine.Corpora
                         if (!AllowInvisibleChars)
                             text = text.Replace('~', '\u00A0');
 
-                        // Replace // with <optbreak/>
-                        foreach (string str in OptBreakSplitter.Split(text))
+                        // Each piece gets its own range only when the tokenizer kept the token verbatim;
+                        // otherwise every piece gets the whole token range.
+                        bool verbatim = token.IsVerbatim;
+                        int pieceStart = 0;
+
+                        try
                         {
-                            if (str == "//")
-                                Handler.OptBreak(State);
-                            else
-                                Handler.Text(State, str);
+                            // Replace // with <optbreak/>
+                            foreach (string str in OptBreakSplitter.Split(text))
+                            {
+                                State.TextOffset = verbatim ? token.Offset + pieceStart : token.Offset;
+                                State.TextEndOffset = verbatim ? State.TextOffset + str.Length : token.EndOffset;
+                                pieceStart += str.Length;
+                                if (str == "//")
+                                    Handler.OptBreak(State);
+                                else
+                                    Handler.Text(State, str);
+                            }
+                        }
+                        finally
+                        {
+                            State.TextOffset = -1;
+                            State.TextEndOffset = -1;
                         }
                     }
                     break;
