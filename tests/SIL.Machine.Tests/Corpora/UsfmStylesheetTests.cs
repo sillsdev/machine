@@ -7,16 +7,17 @@ public class UsfmStylesheetTests
 {
     [TestCase("iso-8859-1")]
     [TestCase("utf-8")]
+    [TestCase("utf-8-no-bom")]
     [TestCase("utf-16")]
     [TestCase("utf-16BE")]
     public void Load_NonAsciiName(string encodingName)
     {
-        // Latin-1 writes the same byte as cp1252 for é; the UTF encodings write a byte order mark
+        // Latin-1 writes the same byte as cp1252 for é; the other UTF cases write a byte order mark
         string fileName = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".sty");
         File.WriteAllText(
             fileName,
             "\\Marker zown\n\\Name versión\n\\StyleType Character\n\\TextType Other\n",
-            Encoding.GetEncoding(encodingName)
+            encodingName == "utf-8-no-bom" ? new UTF8Encoding(false) : Encoding.GetEncoding(encodingName)
         );
         try
         {
