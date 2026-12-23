@@ -73,8 +73,7 @@ namespace SIL.Machine.Morphology.HermitCrab
 
             _morphemes = new ReadOnlyObservableCollection<Morpheme>(morphemes);
             HasPartialRules = GetPartialMorphemes().Any(morpheme => !(morpheme is LexEntry));
-            if (maxAlternatives == 0)
-                MergeEquivalentAllomorphs();
+            MergeEquivalentAllomorphs();
         }
 
         public IEnumerable<Morpheme> GetPartialMorphemes()
@@ -1128,6 +1127,8 @@ namespace SIL.Machine.Morphology.HermitCrab
                 {
                     apRule.OriginalMaxApplicationCount = apRule.MaxApplicationCount;
                 }
+                if (morpheme is MorphemicMorphologicalRule mmRule && mmRule.Slots.Count > 0)
+                    continue;
                 if (otherMorphemes.Contains(morpheme))
                     continue;
                 for (int i = 0; i < morpheme.AllomorphCount; i++)
