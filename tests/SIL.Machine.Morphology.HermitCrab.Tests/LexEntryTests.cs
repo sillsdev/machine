@@ -253,6 +253,10 @@ public class LexEntryTests : HermitCrabTestBase
             sagAllo.AllomorphCoOccurrenceRules.Clear();
             sag.PrimaryAllomorph.Environments.Clear();
             edSuffix.Allomorphs.First().Environments.Clear();
+        }
+    }
+
+    [Test]
     public void BoundAllomorphBeforeFreeAllomorph_FreeAllomorphStillParsesAndGenerates()
     {
         LexEntry entry = Entries["bound"];
