@@ -138,6 +138,7 @@ namespace SIL.Machine.Corpora
             string visibility = settingsDoc.Root.Element("Visibility")?.Value;
             string normalizationForm = settingsDoc.Root.Element("NormalizationForm")?.Value ?? "Undefined";
             string language = settingsDoc.Root.Element("Language")?.Value ?? "";
+            bool allowInvisibleChars = settingsDoc.Root.Element("AllowInvisibleChars")?.Value == "T";
 
             var settings = new ParatextProjectSettings(
                 guid: guid,
@@ -157,6 +158,7 @@ namespace SIL.Machine.Corpora
                 normalizationForm: normalizationForm,
                 language: language,
                 visibility: visibility,
+                allowInvisibleChars: allowInvisibleChars,
                 parentGuid: parentGuid,
                 parentName: parentName
             );

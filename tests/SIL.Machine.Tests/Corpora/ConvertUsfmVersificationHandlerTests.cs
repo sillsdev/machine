@@ -965,7 +965,13 @@ public class ConvertUsfmVersificationHandlerTests
         var handler = new ConvertUsfmVersificationHandler(targetVersification);
         var tokenizer = new UsfmTokenizer(settings.Stylesheet);
         IReadOnlyList<UsfmToken> tokens = tokenizer.Tokenize(source);
-        UsfmParser.Parse(tokens, handler, settings.Stylesheet, settings.Versification);
+        UsfmParser.Parse(
+            tokens,
+            handler,
+            settings.Stylesheet,
+            settings.Versification,
+            allowInvisibleChars: settings.AllowInvisibleChars
+        );
         return handler.GetUsfm(settings.Stylesheet);
     }
 

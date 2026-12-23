@@ -19,7 +19,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             foreach (ShapeNode node in _segments.Shape.GetNodes(_segments.Shape.Range))
             {
                 if (
-                    node.IsIterative()
+                    node.Annotation.Iterative
                     || (node.Annotation.Optional && node.Annotation.Type() != HCFeatureSystem.Boundary)
                 )
                 {
@@ -55,7 +55,9 @@ namespace SIL.Machine.Morphology.HermitCrab
 
         protected override bool CheckAllomorphConstraints(Morpher morpher, Allomorph allomorph, Word word)
         {
-            if (IsBound && word.Allomorphs.Count == 1)
+            // Allomorphs is keyed by ID, so a self-compound has one entry; count morphs of the allomorph in the word,
+            // which differs from this one when a disjunctive allomorph is checked.
+            if (IsBound && word.Allomorphs.Count == 1 && word.GetMorphs(allomorph).Count() == 1)
             {
                 if (morpher != null && morpher.TraceManager.IsTracing)
                     morpher.TraceManager.Failed(morpher.Language, word, FailureReason.BoundRoot, this, null);

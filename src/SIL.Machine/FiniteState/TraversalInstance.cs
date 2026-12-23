@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using SIL.Extensions;
 using SIL.Machine.Annotations;
@@ -35,6 +36,7 @@ namespace SIL.Machine.FiniteState
         }
 
         public VariableBindings VariableBindings { get; set; }
+        internal ConcurrentBag<State<TData, TOffset>> IterationStates { get; set; }
 
         public virtual void CopyTo(TraversalInstance<TData, TOffset> other)
         {
@@ -45,6 +47,8 @@ namespace SIL.Machine.FiniteState
             if (_priorities != null)
                 other.Priorities.AddRange(_priorities);
             Array.Copy(_registers, other.Registers, _registers.Length);
+            if (IterationStates != null)
+                other.IterationStates = new ConcurrentBag<State<TData, TOffset>>(IterationStates);
         }
 
         public virtual void Clear()
@@ -53,6 +57,7 @@ namespace SIL.Machine.FiniteState
             Output = default;
             _priorities?.Clear();
             VariableBindings = null;
+            IterationStates = null;
         }
     }
 }

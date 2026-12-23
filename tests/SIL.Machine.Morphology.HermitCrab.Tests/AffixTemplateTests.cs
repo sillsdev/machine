@@ -858,10 +858,6 @@ public class AffixTemplateTests : HermitCrabTestBase
                 ? new Morpher(TraceManager, Language)
                 : new Morpher(TraceManager, Language, maxParallelism);
         morpher.AlwaysEnforceFinalTemplates = true;
-        Assert.That(morpher.MergeEquivalentAnalyses, Is.True);
-        AssertMorphsEqual(morpher.ParseWord("sagdss"), "32 FINAL TEMPLATE NOM");
-
-        morpher.MergeEquivalentAnalyses = false;
         AssertMorphsEqual(morpher.ParseWord("sagdss"), "32 FINAL TEMPLATE NOM");
     }
 }

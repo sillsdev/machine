@@ -14,7 +14,8 @@ namespace SIL.Machine.Corpora
             ScrVers versification = null,
             bool includeMarkers = false,
             string filePattern = "*.SFM",
-            bool includeAllText = false
+            bool includeAllText = false,
+            bool allowInvisibleChars = false
         )
         {
             Versification = versification ?? ScrVers.English;
@@ -32,7 +33,8 @@ namespace SIL.Machine.Corpora
                             sfmFileName,
                             Versification,
                             includeMarkers,
-                            includeAllText
+                            includeAllText,
+                            allowInvisibleChars
                         )
                     );
                 }

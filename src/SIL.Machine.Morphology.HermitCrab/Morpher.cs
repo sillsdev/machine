@@ -34,9 +34,18 @@ namespace SIL.Machine.Morphology.HermitCrab
             new AllomorphFunctionalEqualityComparer();
 
         public Morpher(ITraceManager traceManager, Language lang, int maxDegreeOfParallelism = 0)
-            : this(traceManager, lang, maxDegreeOfParallelism, 0) { }
+            : this(traceManager, lang, maxDegreeOfParallelism, 0, true) { }
 
         public Morpher(ITraceManager traceManager, Language lang, int maxDegreeOfParallelism, int maxAlternatives)
+            : this(traceManager, lang, maxDegreeOfParallelism, maxAlternatives, true) { }
+
+        public Morpher(
+            ITraceManager traceManager,
+            Language lang,
+            int maxDegreeOfParallelism,
+            int maxAlternatives,
+            bool removeRedundantDeletionUnapplications
+        )
         {
             MaxAlternatives = maxAlternatives;
             _lang = lang;
@@ -44,6 +53,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             // Must be set before CompileAnalysisRule: AnalysisStratumRule picks a sequential vs. parallel
             // cascade for Unordered-order analysis strata at construction time based on this value.
             MaxDegreeOfParallelism = maxDegreeOfParallelism;
+            RemoveRedundantDeletionUnapplications = removeRedundantDeletionUnapplications;
             _allomorphTries = new Dictionary<Stratum, RootAllomorphTrie>();
             var morphemes = new ObservableList<Morpheme>();
             foreach (Stratum stratum in _lang.Strata)
@@ -66,7 +76,6 @@ namespace SIL.Machine.Morphology.HermitCrab
             _analysisRule = lang.CompileAnalysisRule(this);
             _synthesisRule = lang.CompileSynthesisRule(this);
             MaxStemCount = 2;
-            MergeEquivalentAnalyses = true;
             PruneDisagreeingCopies = true;
             LexEntrySelector = entry => true;
             RuleSelector = rule => true;
@@ -92,7 +101,16 @@ namespace SIL.Machine.Morphology.HermitCrab
             get { return _traceManager; }
         }
 
+        /// <summary>
+        /// Gets or sets the number of times deletions are reapplied.
+        /// </summary>
         public int DeletionReapplications { get; set; }
+
+        /// <summary>
+        /// Should we remove redundant deletion applications?
+        /// Defaults to true in the constructor even though it changes the analyses returned in rare cases.
+        /// </summary>
+        public bool RemoveRedundantDeletionUnapplications { get; }
 
         /// <summary>
         /// Whether affix template walks drop partials in which a required slot can no longer unapply because
@@ -135,10 +153,7 @@ namespace SIL.Machine.Morphology.HermitCrab
         /// </summary>
         public int MaxAlternatives { get; }
 
-        /// <summary>
-        /// Merge analyses with equivalent state for every analysis-side rule.
-        /// Merged analyses will be expanded if lexical lookup succeeds.
-        /// </summary>
+        // No longer used.
         public bool MergeEquivalentAnalyses { get; set; }
 
         /// <summary>
@@ -247,13 +262,10 @@ namespace SIL.Machine.Morphology.HermitCrab
                     var lexicalGuesses = LexicalGuess(analysisWord).Distinct();
                     foreach (Word synthesisWord in lexicalGuesses)
                     {
-                        foreach (Word alternative in synthesisWord.ExpandAlternatives())
+                        foreach (Word validWord in _synthesisRule.Apply(synthesisWord).Where(IsWordValid))
                         {
-                            foreach (Word validWord in _synthesisRule.Apply(alternative).Where(IsWordValid))
-                            {
-                                if (IsMatch(word, validWord))
-                                    matches.Add(validWord);
-                            }
+                            if (IsMatch(word, validWord))
+                                matches.Add(validWord);
                         }
                     }
                 }
@@ -614,20 +626,19 @@ namespace SIL.Machine.Morphology.HermitCrab
         {
             var matches = new HashSet<Word>(FreezableEqualityComparer<Word>.Default);
             int alternativeCount = 0;
+            var searchCache =
+                new ConcurrentDictionary<Stratum, ConcurrentDictionary<Shape, IEnumerable<RootAllomorph>>>();
             foreach (Word analysisWord in analyses)
             {
-                foreach (Word synthesisWord in LexicalLookup(analysisWord))
+                foreach (Word synthesisWord in LexicalLookup(analysisWord, searchCache))
                 {
-                    foreach (Word alternative in synthesisWord.ExpandAlternatives())
+                    alternativeCount++;
+                    if (MaxAlternatives > 0 && alternativeCount > MaxAlternatives)
+                        throw new MaxAlternativesExceededException("MaxAlternatives exceeded");
+                    foreach (Word validWord in _synthesisRule.Apply(synthesisWord).Where(IsWordValid))
                     {
-                        alternativeCount++;
-                        if (MaxAlternatives > 0 && alternativeCount > MaxAlternatives)
-                            throw new MaxAlternativesExceededException("MaxAlternatives exceeded");
-                        foreach (Word validWord in _synthesisRule.Apply(alternative).Where(IsWordValid))
-                        {
-                            if (IsMatch(word, validWord))
-                                matches.Add(validWord);
-                        }
+                        if (IsMatch(word, validWord))
+                            matches.Add(validWord);
                     }
                 }
             }
@@ -639,6 +650,8 @@ namespace SIL.Machine.Morphology.HermitCrab
             var matches = new ConcurrentBag<Word>();
             int alternativeCount = 0;
             Exception exception = null;
+            var searchCache =
+                new ConcurrentDictionary<Stratum, ConcurrentDictionary<Shape, IEnumerable<RootAllomorph>>>();
             Parallel.ForEach(
                 Partitioner.Create(0, analyses.Count),
                 CreateParallelOptions(Environment.ProcessorCount),
@@ -649,22 +662,19 @@ namespace SIL.Machine.Morphology.HermitCrab
                         for (int i = 0; i < range.Item2 - range.Item1; i++)
                         {
                             analyses.TryDequeue(out Word analysisWord);
-                            foreach (Word synthesisWord in LexicalLookup(analysisWord))
+                            foreach (Word synthesisWord in LexicalLookup(analysisWord, searchCache))
                             {
-                                foreach (Word alternative in synthesisWord.ExpandAlternatives())
+                                if (
+                                    MaxAlternatives > 0
+                                    && Interlocked.Increment(ref alternativeCount) > MaxAlternatives
+                                )
                                 {
-                                    if (
-                                        MaxAlternatives > 0
-                                        && Interlocked.Increment(ref alternativeCount) > MaxAlternatives
-                                    )
-                                    {
-                                        throw new MaxAlternativesExceededException("MaxAlternatives exceeded");
-                                    }
-                                    foreach (Word validWord in _synthesisRule.Apply(alternative).Where(IsWordValid))
-                                    {
-                                        if (IsMatch(word, validWord))
-                                            matches.Add(validWord);
-                                    }
+                                    throw new MaxAlternativesExceededException("MaxAlternatives exceeded");
+                                }
+                                foreach (Word validWord in _synthesisRule.Apply(synthesisWord).Where(IsWordValid))
+                                {
+                                    if (IsMatch(word, validWord))
+                                        matches.Add(validWord);
                                 }
                             }
                         }
@@ -686,17 +696,45 @@ namespace SIL.Machine.Morphology.HermitCrab
             return _synthesisRule.Apply(input).Where(IsWordValid);
         }
 
-        internal IEnumerable<RootAllomorph> SearchRootAllomorphs(Stratum stratum, Shape shape)
+        internal IEnumerable<RootAllomorph> SearchRootAllomorphs(
+            Stratum stratum,
+            Shape shape,
+            ConcurrentDictionary<Stratum, ConcurrentDictionary<Shape, IEnumerable<RootAllomorph>>> searchCache = null
+        )
         {
-            RootAllomorphTrie alloSearcher = _allomorphTries[stratum];
-            return alloSearcher.Search(shape).Distinct();
+            RootAllomorphTrie alloSearcher;
+            if (searchCache == null)
+            {
+                alloSearcher = _allomorphTries[stratum];
+                return alloSearcher.Search(shape).Distinct();
+            }
+            searchCache.GetOrAdd(
+                stratum,
+                _ => new ConcurrentDictionary<Shape, IEnumerable<RootAllomorph>>(
+                    FreezableEqualityComparer<Shape>.Default
+                )
+            );
+            ConcurrentDictionary<Shape, IEnumerable<RootAllomorph>> shapeCache = searchCache[stratum];
+            IEnumerable<RootAllomorph> allomorphs;
+            if (shapeCache.TryGetValue(shape, out allomorphs))
+            {
+                return allomorphs;
+            }
+            alloSearcher = _allomorphTries[stratum];
+            allomorphs = alloSearcher.Search(shape).Distinct().ToArray();
+            if (shapeCache.Count() < 10000) // Arbitrary limit to avoid unbounded memory growth.
+                shapeCache[shape] = allomorphs;
+            return allomorphs;
         }
 
-        internal IEnumerable<Word> LexicalLookup(Word input)
+        internal IEnumerable<Word> LexicalLookup(
+            Word input,
+            ConcurrentDictionary<Stratum, ConcurrentDictionary<Shape, IEnumerable<RootAllomorph>>> searchCache = null
+        )
         {
             if (_traceManager.IsTracing)
                 _traceManager.LexicalLookup(input.Stratum, input);
-            foreach (RootAllomorph allomorph in SearchRootAllomorphs(input.Stratum, input.Shape))
+            foreach (RootAllomorph allomorph in SearchRootAllomorphs(input.Stratum, input.Shape, searchCache))
             {
                 if (allomorph.Equivalent != null)
                     continue;
@@ -846,7 +884,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                 return results;
             // Make a copy of prefix to avoid crosstalk and add newNode.
             prefix = new List<ShapeNode>(prefix) { newNode };
-            if (pattern[p].IsIterative())
+            if (pattern[p].Annotation.Iterative)
                 // Try using this item in the pattern again.
                 results.AddRange(MatchNodesWithPattern(nodes, pattern, n + 1, p, true, prefix));
             // Try the remainder of the nodes against the remainder of the pattern.
@@ -1014,6 +1052,18 @@ namespace SIL.Machine.Morphology.HermitCrab
 
             FeatureSymbol pos = result.SyntacticFeatureStruct.PartsOfSpeech().FirstOrDefault();
             return new WordAnalysis(morphemes, rootMorphemeIndex, pos?.ID);
+        }
+
+        internal IEnumerable<Word> ApplyAnalysis(string word)
+        {
+            // convert the word to its phonetic shape
+            Shape shape = _lang.SurfaceStratum.CharacterDefinitionTable.Segment(word);
+
+            var input = new Word(_lang.SurfaceStratum, shape);
+            input.Freeze();
+
+            // Unapply rules
+            return new ConcurrentQueue<Word>(_analysisRule.Apply(input));
         }
 
         public IReadOnlyObservableCollection<IMorpheme> Morphemes

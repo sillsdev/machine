@@ -14,6 +14,7 @@ namespace SIL.Machine.Corpora
         private readonly Encoding _encoding;
         private readonly bool _includeMarkers;
         private readonly bool _includeAllText;
+        private readonly bool _allowInvisibleChars;
 
         protected UsfmTextBase(
             string id,
@@ -21,7 +22,8 @@ namespace SIL.Machine.Corpora
             Encoding encoding,
             ScrVers versification,
             bool includeMarkers,
-            bool includeAllText
+            bool includeAllText,
+            bool allowInvisibleChars
         )
             : base(id, versification)
         {
@@ -29,6 +31,7 @@ namespace SIL.Machine.Corpora
             _encoding = encoding;
             _includeMarkers = includeMarkers;
             _includeAllText = includeAllText;
+            _allowInvisibleChars = allowInvisibleChars;
         }
 
         public string Project { get; set; }
@@ -59,7 +62,8 @@ namespace SIL.Machine.Corpora
                 rowCollector,
                 _stylesheet,
                 Versification,
-                tokensPreserveWhitespace: _includeMarkers
+                tokensPreserveWhitespace: _includeMarkers,
+                allowInvisibleChars: _allowInvisibleChars
             );
             try
             {

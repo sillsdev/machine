@@ -217,7 +217,7 @@ namespace SIL.Machine.Translation
             _phrases.Clear();
         }
 
-        public TranslationResult ToResult(string translation = null)
+        public TranslationResult ToResult(string translation = null, string error = null)
         {
             var sources = new TranslationSources[TargetTokens.Count];
             var alignment = new WordAlignmentMatrix(SourceTokens.Count, _targetTokens.Count);
@@ -252,7 +252,8 @@ namespace SIL.Machine.Translation
                 _sequenceConfidences,
                 sources,
                 alignment,
-                phrases
+                phrases,
+                error
             );
         }
 

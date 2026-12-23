@@ -57,17 +57,28 @@ namespace SIL.Machine.Morphology.HermitCrab
 
         internal bool CanApply(Word input)
         {
-            if (!_morpher.RuleSelector(_template))
-                return false;
-
-            // A check only: adding the template's required features here would make SyntacticFeatureStruct
-            // depend on whether a template was un-applied, which Word.ValueEquals assumes cannot happen.
-            if (!input.SyntacticFeatureStruct.IsUnifiable(_template.RequiredSyntacticFeatureStruct))
+            if (!IsSelectedFor(input))
                 return false;
 
             if (_morpher.TraceManager.IsTracing)
                 _morpher.TraceManager.BeginUnapplyTemplate(_template, input);
 
+            return FinalTemplateAllows(input);
+        }
+
+        internal bool IsSelectedFor(Word input)
+        {
+            if (!_morpher.RuleSelector(_template))
+                return false;
+
+            // A check only: adding the template's required features here would make SyntacticFeatureStruct
+            // depend on whether a template was un-applied, which Word.ValueEquals assumes cannot happen.
+            return input.SyntacticFeatureStruct.IsUnifiable(_template.RequiredSyntacticFeatureStruct);
+        }
+
+        // Traces the template's end when it refuses, so a caller must have traced a begin for the input first.
+        internal bool FinalTemplateAllows(Word input)
+        {
             // Do not allow a final template to unapply if we don't need to worry about partial rules
             // and a non-template was last unapplied.
             if (
@@ -94,7 +105,7 @@ namespace SIL.Machine.Morphology.HermitCrab
 
         // Testing runs from the next slot to unapply and stops after an impure slot, which makes the test
         // for any slot behind it unsound. Shadow mode prunes nothing and carries the fired slots in fired.
-        private bool RequiredSlotCannotUnapply(Word word, int lastSlot, ref int[] fired)
+        internal bool RequiredSlotCannotUnapply(Word word, int lastSlot, ref int[] fired)
         {
             RequiredSlotLookaheadMode mode = _morpher.RequiredSlotLookahead;
             if (mode == RequiredSlotLookaheadMode.Off)
@@ -138,12 +149,14 @@ namespace SIL.Machine.Morphology.HermitCrab
             return cannot;
         }
 
+        internal bool IsSlotPure(int slot) => _lookahead.IsPure(slot);
+
         private static bool IsFired(int[] fired, int slot)
         {
             return fired != null && Array.IndexOf(fired, slot) >= 0;
         }
 
-        private void ReportShadow(string kind, int[] fired, int slot)
+        internal void ReportShadow(string kind, int[] fired, int slot)
         {
             if (fired == null || _morpher.RequiredSlotShadow == null)
                 return;

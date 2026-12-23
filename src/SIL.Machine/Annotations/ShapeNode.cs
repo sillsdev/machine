@@ -28,6 +28,7 @@ namespace SIL.Machine.Annotations
             : this(node.Annotation.FeatureStruct.Clone())
         {
             _ann.Optional = node.Annotation.Optional;
+            _ann.Iterative = node.Annotation.Iterative;
         }
 
         public int Tag

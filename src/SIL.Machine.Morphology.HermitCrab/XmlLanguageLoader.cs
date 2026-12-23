@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Xml;
 using System.Xml.Linq;
@@ -46,8 +47,38 @@ namespace SIL.Machine.Morphology.HermitCrab
 
         public static Language Load(string configPath, Action<Exception, string> errorHandler)
         {
-            var loader = new XmlLanguageLoader(configPath, errorHandler);
-            return loader.Load();
+            return Load(configPath, errorHandler, false, out _);
+        }
+
+        /// <summary>
+        /// Loads the language and reports everything the loader skipped. Like FieldWorks, bad data never fails the
+        /// load: an item that refers to a skipped item is dropped, and each drop is a warning.
+        /// </summary>
+        public static Language Load(string configPath, out IReadOnlyList<XmlLoadWarning> warnings)
+        {
+            return Load(configPath, null, out warnings);
+        }
+
+        public static Language Load(
+            string configPath,
+            Action<Exception, string> errorHandler,
+            out IReadOnlyList<XmlLoadWarning> warnings
+        )
+        {
+            return Load(configPath, errorHandler, true, out warnings);
+        }
+
+        private static Language Load(
+            string configPath,
+            Action<Exception, string> errorHandler,
+            bool reportWarnings,
+            out IReadOnlyList<XmlLoadWarning> warnings
+        )
+        {
+            var loader = new XmlLanguageLoader(configPath, errorHandler, reportWarnings);
+            Language language = loader.Load();
+            warnings = loader._warnings;
+            return language;
         }
 
         private static MorphologicalRuleOrder GetMorphologicalRuleOrder(string ruleOrderStr)
@@ -187,11 +218,18 @@ namespace SIL.Machine.Morphology.HermitCrab
         private readonly Dictionary<string, Allomorph> _allomorphs;
         private readonly Dictionary<string, StemName> _stemNames;
         private readonly Dictionary<string, IPhonologicalRule> _prules;
+        private readonly List<XmlLoadWarning> _warnings = new List<XmlLoadWarning>();
+        private readonly HashSet<string> _droppedNodeIds = new HashSet<string>();
+        private int _dropCount;
 
-        private XmlLanguageLoader(string configPath, Action<Exception, string> errorHandler)
+        // A caller that does not take the warnings gets an unsegmentable shape as an error, so strict mode still stops.
+        private readonly bool _reportWarnings;
+
+        private XmlLanguageLoader(string configPath, Action<Exception, string> errorHandler, bool reportWarnings)
         {
             _configPath = configPath;
             _errorHandler = errorHandler;
+            _reportWarnings = reportWarnings;
 
             _tables = new Dictionary<string, CharacterDefinitionTable>();
             _charDefs = new Dictionary<string, CharacterDefinition>();
@@ -473,8 +511,14 @@ namespace SIL.Machine.Morphology.HermitCrab
                 try
                 {
                     RootAllomorph allomorph = LoadRootAllomorph(alloElem, table);
+                    if (allomorph == null)
+                        continue;
                     entry.Allomorphs.Add(allomorph);
                     _allomorphs[(string)alloElem.Attribute("id")] = allomorph;
+                }
+                catch (InvalidShapeException ise) when (_reportWarnings)
+                {
+                    WarnUnsegmentable("Allomorph", (string)alloElem.Attribute("id"), ise);
                 }
                 catch (Exception e)
                 {
@@ -500,14 +544,33 @@ namespace SIL.Machine.Morphology.HermitCrab
             var shapeStr = (string)alloElem.Element("PhoneticShape");
             Segments segments = new Segments(table, shapeStr, true);
             if (segments.Shape.All(n => n.Type() == HCFeatureSystem.Boundary))
-                throw new InvalidShapeException(shapeStr, 0);
+            {
+                if (!_reportWarnings)
+                    throw new InvalidShapeException(shapeStr, 0);
+                Warn(
+                    "Allomorph",
+                    (string)alloElem.Attribute("id"),
+                    $"dropped because its shape \"{shapeStr}\" contains only boundary markers"
+                );
+                return null;
+            }
             var allomorph = new RootAllomorph(segments) { IsBound = (bool?)alloElem.Attribute("isBound") ?? false };
 
             allomorph.Environments.AddRange(
-                LoadAllomorphEnvironments(alloElem.Element("RequiredEnvironments"), ConstraintType.Require, table)
+                LoadAllomorphEnvironments(
+                    alloElem.Element("RequiredEnvironments"),
+                    ConstraintType.Require,
+                    table,
+                    out _
+                )
             );
             allomorph.Environments.AddRange(
-                LoadAllomorphEnvironments(alloElem.Element("ExcludedEnvironments"), ConstraintType.Exclude, table)
+                LoadAllomorphEnvironments(
+                    alloElem.Element("ExcludedEnvironments"),
+                    ConstraintType.Exclude,
+                    table,
+                    out _
+                )
             );
 
             var stemNameIDStr = (string)alloElem.Attribute("stemName");
@@ -519,17 +582,27 @@ namespace SIL.Machine.Morphology.HermitCrab
             return allomorph;
         }
 
-        private IEnumerable<AllomorphEnvironment> LoadAllomorphEnvironments(
+        private List<AllomorphEnvironment> LoadAllomorphEnvironments(
             XElement envsElem,
             ConstraintType type,
-            CharacterDefinitionTable defaultTable
+            CharacterDefinitionTable defaultTable,
+            out bool anyDropped
         )
         {
+            var result = new List<AllomorphEnvironment>();
+            anyDropped = false;
             if (envsElem == null)
-                yield break;
+                return result;
 
             foreach (XElement envElem in envsElem.Elements("Environment"))
-                yield return LoadAllomorphEnvironment(envElem, type, defaultTable);
+            {
+                AllomorphEnvironment env = LoadAllomorphEnvironment(envElem, type, defaultTable);
+                if (env != null)
+                    result.Add(env);
+                else
+                    anyDropped = true;
+            }
+            return result;
         }
 
         private AllomorphEnvironment LoadAllomorphEnvironment(
@@ -539,6 +612,7 @@ namespace SIL.Machine.Morphology.HermitCrab
         )
         {
             var variables = new Dictionary<string, Tuple<string, SymbolicFeature>>();
+            int dropsBefore = _dropCount;
 
             Pattern<Word, ShapeNode> leftEnv = LoadPhoneticTemplate(
                 envElem.Elements("LeftEnvironment").Elements("PhoneticTemplate").SingleOrDefault(),
@@ -550,17 +624,42 @@ namespace SIL.Machine.Morphology.HermitCrab
                 variables,
                 defaultTable
             );
+            if (_dropCount != dropsBefore)
+            {
+                // Like HCLoader.GetValidEnvironments, an environment that lost a node is dropped whole rather than
+                // silently broadened.
+                Warn(
+                    "Environment",
+                    OwnerId(envElem),
+                    "dropped whole because a node in it refers to a dropped item; the allomorph has no such environment"
+                );
+                return null;
+            }
             return new AllomorphEnvironment(type, leftEnv, rightEnv);
         }
 
         private void LoadMorphemeCoOccurrenceRule(XElement coOccurElem)
         {
             ConstraintType type = GetConstraintType((string)coOccurElem.Attribute("type"));
-            Morpheme primaryMorpheme = _morphemes[(string)coOccurElem.Attribute("primaryMorpheme")];
+            var primaryId = (string)coOccurElem.Attribute("primaryMorpheme");
+            var morphemeIDsStr = (string)coOccurElem.Attribute("otherMorphemes");
+            string missing = new[] { primaryId }
+                .Concat(morphemeIDsStr.Split(' '))
+                .FirstOrDefault(id => !_morphemes.ContainsKey(id));
+            if (missing != null)
+            {
+                // Like HCLoader.LoadMorphemeCoOccurrenceRule, a rule that refers to a missing morpheme is dropped.
+                Warn(
+                    "MorphemeCoOccurrenceRule",
+                    primaryId,
+                    $"dropped because morpheme \"{missing}\" was dropped or does not exist"
+                );
+                return;
+            }
+            Morpheme primaryMorpheme = _morphemes[primaryId];
             MorphCoOccurrenceAdjacency adjacency = GetMorphCoOccurrenceAdjacency(
                 (string)coOccurElem.Attribute("adjacency")
             );
-            var morphemeIDsStr = (string)coOccurElem.Attribute("otherMorphemes");
             var rule = new MorphemeCoOccurrenceRule(
                 type,
                 morphemeIDsStr.Split(' ').Select(id => _morphemes[id]),
@@ -573,11 +672,24 @@ namespace SIL.Machine.Morphology.HermitCrab
         private void LoadAllomorphCoOccurrenceRule(XElement coOccurElem)
         {
             ConstraintType type = GetConstraintType((string)coOccurElem.Attribute("type"));
-            Allomorph primaryAllomorph = _allomorphs[(string)coOccurElem.Attribute("primaryAllomorph")];
+            var primaryId = (string)coOccurElem.Attribute("primaryAllomorph");
+            var allomorphIDsStr = (string)coOccurElem.Attribute("otherAllomorphs");
+            string missing = new[] { primaryId }
+                .Concat(allomorphIDsStr.Split(' '))
+                .FirstOrDefault(id => !_allomorphs.ContainsKey(id));
+            if (missing != null)
+            {
+                Warn(
+                    "AllomorphCoOccurrenceRule",
+                    primaryId,
+                    $"dropped because allomorph \"{missing}\" was dropped or does not exist"
+                );
+                return;
+            }
+            Allomorph primaryAllomorph = _allomorphs[primaryId];
             MorphCoOccurrenceAdjacency adjacency = GetMorphCoOccurrenceAdjacency(
                 (string)coOccurElem.Attribute("adjacency")
             );
-            var allomorphIDsStr = (string)coOccurElem.Attribute("otherAllomorphs");
             var rule = new AllomorphCoOccurrenceRule(
                 type,
                 allomorphIDsStr.Split(' ').Select(id => _allomorphs[id]),
@@ -653,6 +765,59 @@ namespace SIL.Machine.Morphology.HermitCrab
             return null;
         }
 
+        // Like FieldWorks HCLoader, which logs an InvalidShapeException and leaves that one allomorph out without
+        // calling an error handler.
+        private void WarnUnsegmentable(string kind, string id, InvalidShapeException ise)
+        {
+            Warn(
+                kind,
+                id,
+                $"dropped because phonetic shape \"{ise.String}\" in it cannot be segmented at position {ise.Position}"
+            );
+        }
+
+        private void Warn(string kind, string id, string reason)
+        {
+            _warnings.Add(new XmlLoadWarning(kind, id, reason));
+        }
+
+        private static string OwnerId(XElement elem)
+        {
+            // Name the rule, not an id-bearing OptionalSegmentSequence or subrule inside it.
+            List<XElement> withId = elem.Ancestors().Where(e => e.Attribute("id") != null).ToList();
+            XElement owner =
+                withId.FirstOrDefault(e => e.Name.LocalName.EndsWith("Rule", StringComparison.Ordinal))
+                ?? withId.FirstOrDefault();
+            return (string)owner?.Attribute("id");
+        }
+
+        // Mirrors FieldWorks HCLoader.LoadPatternNode: a reference to a skipped item yields no node, so the caller
+        // drops that node and keeps going.
+        private bool TryGetCharacterDefinition(XElement refElem, string attrName, out CharacterDefinition cd)
+        {
+            var id = (string)refElem.Attribute(attrName);
+            if (id != null && _charDefs.TryGetValue(id, out cd))
+                return true;
+            DropNode(
+                refElem,
+                refElem.Name.LocalName,
+                id,
+                $"refers to character definition \"{id}\", which was skipped or does not exist"
+            );
+            cd = null;
+            return false;
+        }
+
+        private void DropNode(XElement nodeElem, string kind, string refId, string reason)
+        {
+            _dropCount++;
+            var nodeId = (string)nodeElem.Attribute("id");
+            if (nodeId != null)
+                _droppedNodeIds.Add(nodeId);
+            string owner = OwnerId(nodeElem);
+            Warn(kind, owner ?? refId, $"dropped from \"{owner}\": {reason}");
+        }
+
         private void LoadCharacterDefinitionTable(XElement charDefTableElem)
         {
             var table = new CharacterDefinitionTable() { Name = (string)charDefTableElem.Element("Name") };
@@ -671,7 +836,8 @@ namespace SIL.Machine.Morphology.HermitCrab
                 if (_language.PhonologicalFeatureSystem.Count > 0)
                     fs = LoadFeatureStruct(segDefElem, _language.PhonologicalFeatureSystem);
                 CharacterDefinition cd = table.AddSegment(reps, fs);
-                _charDefs[(string)segDefElem.Attribute("id")] = cd;
+                if (cd != null)
+                    _charDefs[(string)segDefElem.Attribute("id")] = cd;
             }
 
             foreach (
@@ -686,7 +852,17 @@ namespace SIL.Machine.Morphology.HermitCrab
                     .Elements("Representation")
                     .Select(e => (string)e);
                 CharacterDefinition cd = table.AddBoundary(reps);
-                _charDefs[(string)bdryDefElem.Attribute("id")] = cd;
+                if (cd != null)
+                    _charDefs[(string)bdryDefElem.Attribute("id")] = cd;
+            }
+
+            foreach (SkippedCharacterDefinition skipped in table.SkippedDefinitions)
+            {
+                Warn(
+                    skipped.Type == HCFeatureSystem.Boundary ? "BoundaryDefinition" : "SegmentDefinition",
+                    string.Join(" ", skipped.Representations),
+                    "skipped because a representation duplicates an earlier definition"
+                );
             }
 
             _language.CharacterDefinitionTables.Add(table);
@@ -706,12 +882,23 @@ namespace SIL.Machine.Morphology.HermitCrab
                     break;
 
                 case "SegmentNaturalClass":
-                    nc = new SegmentNaturalClass(
-                        natClassElem.Elements("Segment").Select(se => _charDefs[(string)se.Attribute("segment")])
-                    )
+                    // Like HCLoader.TryLoadNaturalClass, a class with any missing segment is dropped whole.
+                    var segments = new List<CharacterDefinition>();
+                    foreach (XElement segElem in natClassElem.Elements("Segment"))
                     {
-                        Name = (string)natClassElem.Element("Name"),
-                    };
+                        var segId = (string)segElem.Attribute("segment");
+                        if (segId == null || !_charDefs.TryGetValue(segId, out CharacterDefinition seg))
+                        {
+                            Warn(
+                                "NaturalClass",
+                                (string)natClassElem.Attribute("id"),
+                                $"dropped: refers to segment \"{segId}\", which was skipped or does not exist"
+                            );
+                            return;
+                        }
+                        segments.Add(seg);
+                    }
+                    nc = new SegmentNaturalClass(segments) { Name = (string)natClassElem.Element("Name") };
                     break;
             }
 
@@ -844,6 +1031,16 @@ namespace SIL.Machine.Morphology.HermitCrab
                 null,
                 groupNames
             );
+            // A metathesis rule that lost a switch has nothing to swap, so it is dropped whole.
+            if (groupNames.Keys.Any(k => _droppedNodeIds.Contains(k)))
+            {
+                Warn(
+                    "MetathesisRule",
+                    (string)metathesisElem.Attribute("id"),
+                    "dropped: one of its switch segments was dropped"
+                );
+                return;
+            }
 
             _language.PhonologicalRules.Add(metathesisRule);
             _prules[(string)metathesisElem.Attribute("id")] = metathesisRule;
@@ -922,8 +1119,14 @@ namespace SIL.Machine.Morphology.HermitCrab
                 try
                 {
                     AffixProcessAllomorph allomorph = LoadAffixProcessAllomorph(subruleElem, defaultTable);
+                    if (allomorph == null)
+                        continue;
                     affixProcessRule.Allomorphs.Add(allomorph);
                     _allomorphs[(string)subruleElem.Attribute("id")] = allomorph;
+                }
+                catch (InvalidShapeException ise) when (_reportWarnings)
+                {
+                    WarnUnsegmentable("AffixProcessAllomorph", (string)subruleElem.Attribute("id"), ise);
                 }
                 catch (Exception e)
                 {
@@ -992,8 +1195,14 @@ namespace SIL.Machine.Morphology.HermitCrab
                 try
                 {
                     AffixProcessAllomorph allomorph = LoadAffixProcessAllomorph(subruleElem, defaultTable);
+                    if (allomorph == null)
+                        continue;
                     realRule.Allomorphs.Add(allomorph);
                     _allomorphs[(string)subruleElem.Attribute("id")] = allomorph;
+                }
+                catch (InvalidShapeException ise) when (_reportWarnings)
+                {
+                    WarnUnsegmentable("AffixProcessAllomorph", (string)subruleElem.Attribute("id"), ise);
                 }
                 catch (Exception e)
                 {
@@ -1022,18 +1231,30 @@ namespace SIL.Machine.Morphology.HermitCrab
         {
             var allomorph = new AffixProcessAllomorph();
 
-            allomorph.Environments.AddRange(
-                LoadAllomorphEnvironments(
-                    msubruleElem.Element("RequiredEnvironments"),
-                    ConstraintType.Require,
-                    defaultTable
-                )
+            List<AllomorphEnvironment> requiredEnvs = LoadAllomorphEnvironments(
+                msubruleElem.Element("RequiredEnvironments"),
+                ConstraintType.Require,
+                defaultTable,
+                out bool droppedRequired
             );
+            if (droppedRequired)
+            {
+                // Like HCLoader.GetValidEnvironments, a dropped required environment leaves the allomorph applying
+                // anywhere, which already covers the valid environments.
+                Warn(
+                    "AffixProcessAllomorph",
+                    (string)msubruleElem.Attribute("id"),
+                    "had a required environment dropped, so it applies with no required environment"
+                );
+            }
+            else
+                allomorph.Environments.AddRange(requiredEnvs);
             allomorph.Environments.AddRange(
                 LoadAllomorphEnvironments(
                     msubruleElem.Element("ExcludedEnvironments"),
                     ConstraintType.Exclude,
-                    defaultTable
+                    defaultTable,
+                    out _
                 )
             );
 
@@ -1064,6 +1285,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             );
 
             var partNames = new Dictionary<string, string>();
+            int dropsBefore = _dropCount;
             LoadMorphologicalLhs(inputElem, variables, partNames, allomorph.Lhs, defaultTable);
 
             XElement outputElem = msubruleElem.Element("MorphologicalOutput");
@@ -1073,6 +1295,16 @@ namespace SIL.Machine.Morphology.HermitCrab
             allomorph.ReduplicationHint = GetReduplicationHint((string)outputElem.Attribute("redupMorphType"));
             LoadMorphologicalRhs(outputElem, variables, partNames, allomorph.Rhs, defaultTable);
 
+            if (_dropCount != dropsBefore)
+            {
+                // HCLoader throws InvalidAffixProcessException here and does not add the allomorph.
+                Warn(
+                    "AffixProcessAllomorph",
+                    (string)msubruleElem.Attribute("id"),
+                    "dropped because its input or output refers to a dropped item"
+                );
+                return null;
+            }
             return allomorph;
         }
 
@@ -1117,18 +1349,15 @@ namespace SIL.Machine.Morphology.HermitCrab
                         break;
 
                     case "InsertSimpleContext":
-                        rhs.Add(
-                            new InsertSimpleContext(LoadSimpleContext(partElem.Element("SimpleContext"), variables))
-                        );
+                        SimpleContext insertCtxt = LoadSimpleContext(partElem.Element("SimpleContext"), variables);
+                        if (insertCtxt != null)
+                            rhs.Add(new InsertSimpleContext(insertCtxt));
                         break;
 
                     case "ModifyFromInput":
-                        rhs.Add(
-                            new ModifyFromInput(
-                                partNames[(string)partElem.Attribute("index")],
-                                LoadSimpleContext(partElem.Element("SimpleContext"), variables)
-                            )
-                        );
+                        SimpleContext modifyCtxt = LoadSimpleContext(partElem.Element("SimpleContext"), variables);
+                        if (modifyCtxt != null)
+                            rhs.Add(new ModifyFromInput(partNames[(string)partElem.Attribute("index")], modifyCtxt));
                         break;
 
                     case "InsertSegments":
@@ -1242,7 +1471,9 @@ namespace SIL.Machine.Morphology.HermitCrab
             {
                 try
                 {
-                    compRule.Subrules.Add(LoadCompoundingSubrule(subruleElem, defaultTable));
+                    CompoundingSubrule subrule = LoadCompoundingSubrule(subruleElem, defaultTable);
+                    if (subrule != null)
+                        compRule.Subrules.Add(subrule);
                 }
                 catch (Exception e)
                 {
@@ -1269,6 +1500,7 @@ namespace SIL.Machine.Morphology.HermitCrab
         )
         {
             var subrule = new CompoundingSubrule();
+            int dropsBefore = _dropCount;
 
             Dictionary<string, Tuple<string, SymbolicFeature>> variables = LoadVariables(
                 compSubruleElem.Element("VariableFeatures")
@@ -1295,6 +1527,15 @@ namespace SIL.Machine.Morphology.HermitCrab
 
             LoadMorphologicalRhs(outputElem, variables, partNames, subrule.Rhs, defaultTable);
 
+            if (_dropCount != dropsBefore)
+            {
+                Warn(
+                    "CompoundingSubrule",
+                    (string)compSubruleElem.Attribute("id"),
+                    "dropped because its input or output refers to a dropped item"
+                );
+                return null;
+            }
             return subrule;
         }
 
@@ -1393,15 +1634,22 @@ namespace SIL.Machine.Morphology.HermitCrab
                 {
                     case "SimpleContext":
                         SimpleContext simpleCtxt = LoadSimpleContext(recElem, variables);
-                        node = new Constraint<Word, ShapeNode>(simpleCtxt.FeatureStruct) { Tag = simpleCtxt };
+                        if (simpleCtxt != null)
+                            node = new Constraint<Word, ShapeNode>(simpleCtxt.FeatureStruct) { Tag = simpleCtxt };
                         break;
 
                     case "Segment":
                     case "BoundaryMarker":
-                        CharacterDefinition cd = _charDefs[
-                            (string)recElem.Attribute(recElem.Name.LocalName == "Segment" ? "segment" : "boundary")
-                        ];
-                        node = new Constraint<Word, ShapeNode>(cd.FeatureStruct) { Tag = cd };
+                        if (
+                            TryGetCharacterDefinition(
+                                recElem,
+                                recElem.Name.LocalName == "Segment" ? "segment" : "boundary",
+                                out CharacterDefinition cd
+                            )
+                        )
+                        {
+                            node = new Constraint<Word, ShapeNode>(cd.FeatureStruct) { Tag = cd };
+                        }
                         break;
 
                     case "OptionalSegmentSequence":
@@ -1409,11 +1657,11 @@ namespace SIL.Machine.Morphology.HermitCrab
                         int min = string.IsNullOrEmpty(minStr) ? 0 : int.Parse(minStr);
                         var maxStr = (string)recElem.Attribute("max");
                         int max = string.IsNullOrEmpty(maxStr) ? -1 : int.Parse(maxStr);
-                        node = new Quantifier<Word, ShapeNode>(
-                            min,
-                            max,
-                            new Group<Word, ShapeNode>(LoadPatternNodes(recElem, variables, defaultTable, groupNames))
-                        );
+                        var inner = LoadPatternNodes(recElem, variables, defaultTable, groupNames).ToList();
+                        if (inner.Count > 0)
+                            node = new Quantifier<Word, ShapeNode>(min, max, new Group<Word, ShapeNode>(inner));
+                        else if (recElem.HasElements)
+                            DropNode(recElem, "OptionalSegmentSequence", null, "every member was dropped");
                         break;
 
                     case "Segments":
@@ -1429,7 +1677,8 @@ namespace SIL.Machine.Morphology.HermitCrab
                         break;
                 }
 
-                Debug.Assert(node != null);
+                if (node == null)
+                    continue;
                 var id = (string)recElem.Attribute("id");
                 string groupName;
                 if (groupNames == null || string.IsNullOrEmpty(id) || !groupNames.TryGetValue(id, out groupName))
@@ -1445,7 +1694,16 @@ namespace SIL.Machine.Morphology.HermitCrab
         )
         {
             var natClassID = (string)ctxtElem.Attribute("naturalClass");
-            NaturalClass nc = _natClasses[natClassID];
+            if (!_natClasses.TryGetValue(natClassID, out NaturalClass nc))
+            {
+                DropNode(
+                    ctxtElem,
+                    "SimpleContext",
+                    natClassID,
+                    $"refers to natural class \"{natClassID}\", which was dropped or does not exist"
+                );
+                return null;
+            }
             var ctxtVars = new List<SymbolicFeatureValue>();
             foreach (XElement varElem in ctxtElem.Elements("AlphaVariables").Elements("AlphaVariable"))
             {

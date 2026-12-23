@@ -1,4 +1,3 @@
-using SIL.Extensions;
 using SIL.Machine.Annotations;
 using SIL.Machine.FeatureModel;
 using SIL.Machine.Matching;
@@ -13,9 +12,13 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
         public NarrowAnalysisRewriteRuleSpec(
             MatcherSettings<ShapeNode> matcherSettings,
             Pattern<Word, ShapeNode> lhs,
-            RewriteSubrule subrule
+            RewriteSubrule subrule,
+            bool removeRedundantDeletionUnapplications
         )
-            : base(subrule.Rhs.IsEmpty)
+            : base(
+                subrule.Rhs.IsEmpty,
+                subrule.Rhs.IsEmpty && lhs.Children.Count == 1 && removeRedundantDeletionUnapplications
+            )
         {
             _analysisRhs = lhs;
             _targetCount = subrule.Rhs.Children.Count;
