@@ -11,9 +11,9 @@ namespace SIL.Machine.Corpora;
 /// compares each result with the committed baseline. Skipped unless USFM_TCDOCS_DIR names a local copy of tcdocs.
 /// The baseline belongs to tcdocs commit 48a991e (main, a 3.2 draft): git clone https://github.com/usfm-bible/tcdocs,
 /// git -C tcdocs checkout 48a991e, then set USFM_TCDOCS_DIR to the clone. Another commit may report differences.
-/// To update the baseline, run the test with the variable set, then rewrite each case it reports as "regression" or
-/// "changed" as a tab-separated line of case, result and reason in baseline.tsv, and delete the lines it reports as
-/// "unexpected improvement".
+/// To update the baseline, run the test with the variable set. Copy each tab-separated line it prints under
+/// "regression" or "changed" into baseline.tsv (replacing the case's old line) without the indentation the test runner
+/// adds, write the reason in place of TODO, and delete the lines of the cases it reports as "unexpected improvement".
 /// </summary>
 [TestFixture]
 public class UsfmConformanceTests
@@ -52,19 +52,27 @@ public class UsfmConformanceTests
         }
         Assert.That(cases, Is.GreaterThan(0), "no test cases found");
 
-        SortedDictionary<string, string> expected = ReadBaseline();
+        List<string> problems = ReportProblems(actual, ReadBaseline());
+        if (problems.Count > 0)
+            Assert.Fail(string.Join("\n", problems));
+    }
+
+    private static List<string> ReportProblems(
+        SortedDictionary<string, string> actual,
+        SortedDictionary<string, string> expected
+    )
+    {
         var problems = new List<string>();
         foreach (var (id, result) in actual)
         {
             if (!expected.TryGetValue(id, out string? known))
-                problems.Add($"regression: {id} now '{result}' (baseline: matches)");
+                problems.Add($"# regression (baseline: matches)\n{id}\t{result}\tTODO");
             else if (known != result)
-                problems.Add($"changed: {id} now '{result}' (baseline: '{known}')");
+                problems.Add($"# changed (baseline: '{known}')\n{id}\t{result}\tTODO");
         }
         foreach (string id in expected.Keys.Where(id => !actual.ContainsKey(id)))
-            problems.Add($"unexpected improvement or missing case: {id} (baseline: '{expected[id]}')");
-
-        Assert.That(problems, Is.Empty, string.Join("\n", problems));
+            problems.Add($"# unexpected improvement or missing case: {id} (baseline: '{expected[id]}')");
+        return problems;
     }
 
     [Test]
@@ -122,6 +130,25 @@ public class UsfmConformanceTests
             Compare(expected, multiDiff),
             Is.EqualTo("differs: book code; chapter/verse sequence; note caller; note category; note text; verse text")
         );
+    }
+
+    [Test]
+    public void ReportProblems_PrintsLinesThatLoadAsABaseline()
+    {
+        var actual = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["case/a"] = "throws",
+            ["case/b"] = "text lost",
+        };
+        var known = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["case/b"] = "throws",
+            ["case/c"] = "throws",
+        };
+
+        string report = string.Join("\n", ReportProblems(actual, known));
+
+        Assert.That(ReadBaseline(report.Split('\n'), "test.tsv"), Is.EqualTo(actual));
     }
 
     [Test]
