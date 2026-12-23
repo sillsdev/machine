@@ -28,8 +28,9 @@ namespace SIL.Machine.Morphology.HermitCrab.PhonologicalRules
                 PhonologicalSubruleMatch srMatch;
                 if (_ruleSpec.MatchSubrule(this, targetMatch, out srMatch))
                 {
+                    // A subclass may override the range-based ApplyRhs, so it must not take the node overload.
                     ShapeNode[] targetNodes =
-                        srMatch.SubruleSpec is FeatureSynthesisRewriteSubruleSpec
+                        srMatch.SubruleSpec.GetType() == typeof(FeatureSynthesisRewriteSubruleSpec)
                             ? FeatureSynthesisRewriteSubruleSpec.GetVisibleNodes(input, srMatch.Range).ToArray()
                             : null;
                     matches.Add((targetMatch, srMatch, targetNodes));
