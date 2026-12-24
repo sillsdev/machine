@@ -204,15 +204,8 @@ namespace SIL.Machine.Morphology.HermitCrab
         {
             if (stemName == null)
                 return 0;
-
-            int hashCode = StringHashCode(stemName.Name);
-            return CombineHashCodes(
-                hashCode,
-                UnorderedHashCode(
-                    stemName.Regions,
-                    region => FreezableEqualityComparer<FeatureStruct>.Default.GetHashCode(region)
-                )
-            );
+            // Ignore Regions since the feature structures might not be frozen yet.
+            return StringHashCode(stemName.Name);
         }
 
         private static bool MprFeaturesEqual(IEnumerable<MprFeature> x, IEnumerable<MprFeature> y)
@@ -379,6 +372,12 @@ namespace SIL.Machine.Morphology.HermitCrab
                 return true;
             if (x == null || y == null || x.GetType() != y.GetType())
                 return false;
+
+            if (x.Stratum == y.Stratum && x.Stratum?.MorphologicalRuleOrder == MorphologicalRuleOrder.Linear)
+            {
+                // Morphemes in a linear stratum are not functionally equivalent because position matters.
+                return false;
+            }
 
             if (
                 !StringComparer.Ordinal.Equals(x.Category, y.Category)

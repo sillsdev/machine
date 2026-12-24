@@ -27,7 +27,7 @@ public class FunctionalEqualityComparerTests : HermitCrabTestBase
         AssertMorphemeProperties(typeof(LexEntry), ["AllomorphCount", "Allomorphs", "Id", "Gloss", "PrimaryAllomorph"]);
         AssertMorphemeProperties(
             typeof(AffixProcessRule),
-            ["AllomorphCount", "Allomorphs", "Id", "Gloss", "Name", "OriginalMaxApplicationCount"]
+            ["AllomorphCount", "Allomorphs", "Id", "Gloss", "Name", "MergedMaxApplicationCount"]
         );
         AssertMorphemeProperties(
             typeof(RealizationalAffixProcessRule),
@@ -332,6 +332,9 @@ public class FunctionalEqualityComparerTests : HermitCrabTestBase
                 case "MaxApplicationCount":
                     right.MaxApplicationCount = 2;
                     break;
+                case "MergedMaxApplicationCount":
+                    right.MergedMaxApplicationCount = 2;
+                    break;
                 case "MorphemeCoOccurrenceRules":
                     right.MorphemeCoOccurrenceRules.Add(
                         new MorphemeCoOccurrenceRule(
@@ -348,9 +351,6 @@ public class FunctionalEqualityComparerTests : HermitCrabTestBase
                     break;
                 case "ObligatorySyntacticFeatures":
                     right.ObligatorySyntacticFeatures.Add(Language.SyntacticFeatureSystem.GetFeature("foo"));
-                    break;
-                case "OriginalMaxApplicationCount":
-                    right.OriginalMaxApplicationCount = 2;
                     break;
                 case "OutSyntacticFeatureStruct":
                     right.OutSyntacticFeatureStruct = NewSyntacticFeatureStruct("N");

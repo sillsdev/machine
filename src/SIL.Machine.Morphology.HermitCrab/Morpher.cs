@@ -77,12 +77,21 @@ namespace SIL.Machine.Morphology.HermitCrab
             _synthesisRule = lang.CompileSynthesisRule(this);
             MaxStemCount = 2;
             PruneDisagreeingCopies = true;
-            LexEntrySelector = entry => true;
-            RuleSelector = rule => true;
+            LexEntrySelector = _selectAllLexEntries;
+            RuleSelector = _selectAllRules;
 
             _morphemes = new ReadOnlyObservableCollection<Morpheme>(morphemes);
             HasPartialRules = GetPartialMorphemes().Any(morpheme => !(morpheme is LexEntry));
             MergeEquivalentAllomorphs();
+        }
+
+        private readonly Func<LexEntry, bool> _selectAllLexEntries = entry => true;
+
+        private readonly Func<IHCRule, bool> _selectAllRules = rule => true;
+
+        internal bool FiltersMorphemes()
+        {
+            return LexEntrySelector != _selectAllLexEntries || RuleSelector != _selectAllRules;
         }
 
         public IEnumerable<Morpheme> GetPartialMorphemes()
@@ -279,6 +288,10 @@ namespace SIL.Machine.Morphology.HermitCrab
 
         internal IEnumerable<Word> ExpandEquivalentAllomorphs(Word word)
         {
+            if (FiltersMorphemes())
+            {
+                return new[] { word };
+            }
             IEnumerable<Annotation<ShapeNode>> morphs = word.Morphs;
             IReadOnlyDictionary<IMorphologicalRule, int> appliedRuleCounts = word.AppliedRuleCounts;
             IList<Morpheme> rules = new List<Morpheme>();
@@ -303,15 +316,9 @@ namespace SIL.Machine.Morphology.HermitCrab
             int ruleAppIndex
         )
         {
-            if (ruleIndex == rules.Count)
-            {
-                yield return word;
-                yield break;
-            }
-
             if (appIndex > 0)
             {
-                // Check OriginalMaxApplicationCount on previous AffixProcessRule.
+                // Check unmerged MaxApplicationCount on previous AffixProcessRule.
                 Morpheme previous = applications[appIndex - 1];
                 if (previous is AffixProcessRule apRule)
                 {
@@ -321,20 +328,28 @@ namespace SIL.Machine.Morphology.HermitCrab
                         if (applications[i] == previous)
                             applicationCount++;
                     }
-                    if (applicationCount > apRule.OriginalMaxApplicationCount)
+                    if (applicationCount > apRule.MaxApplicationCount)
                         yield break;
                 }
             }
 
+            if (ruleIndex == rules.Count)
+            {
+                yield return word;
+                yield break;
+            }
+
             Morpheme rule = rules[ruleIndex];
+
+            // Get the allomorph for this rule application.
+            int morphemeAppCount = morphs.Count(m => word.GetAllomorph(m).Morpheme == rule);
+            int ruleAppCount = rule is MorphemicMorphologicalRule morphRule ? appliedRuleCounts[morphRule] : 1;
+            int ruleAppDelta = morphemeAppCount / ruleAppCount;
+            int morphemeAppTarget = ruleAppIndex == 0 ? 0 : ruleAppIndex * ruleAppDelta;
+            Allomorph allomorph = GetRuleAllomorph(word, morphs, rule, morphemeAppTarget);
 
             // Increment rule indices for the next recursive call.
             ruleAppIndex++;
-            int ruleAppCount = 1;
-            if (rule is MorphemicMorphologicalRule morphRule)
-            {
-                ruleAppCount = appliedRuleCounts[morphRule];
-            }
             if (ruleAppIndex == ruleAppCount)
             {
                 ruleIndex++;
@@ -358,10 +373,6 @@ namespace SIL.Machine.Morphology.HermitCrab
                 yield return expansion;
             }
 
-            int morphemeAppCount = morphs.Count(m => word.GetAllomorph(m).Morpheme == rule);
-            int ruleAppDelta = morphemeAppCount / ruleAppCount;
-            int morphemeAppTarget = ruleAppIndex == 0 ? 0 : (ruleAppIndex - 1) * ruleAppDelta;
-            Allomorph allomorph = GetRuleAllomorph(word, morphs, rule, morphemeAppTarget);
             foreach (Allomorph equivalent in allomorph.Equivalents)
             {
                 Word equivalentWord = word.Clone();
@@ -736,7 +747,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                 _traceManager.LexicalLookup(input.Stratum, input);
             foreach (RootAllomorph allomorph in SearchRootAllomorphs(input.Stratum, input.Shape, searchCache))
             {
-                if (allomorph.Equivalent != null)
+                if (allomorph.Equivalent != null && !FiltersMorphemes())
                     continue;
                 if ((allomorph.Morpheme is LexEntry entry) && LexEntrySelector(entry))
                 {
@@ -1145,6 +1156,18 @@ namespace SIL.Machine.Morphology.HermitCrab
         /// </summary>
         private void MergeEquivalentAllomorphs()
         {
+            // Clear all equivalences.
+            foreach (Morpheme morpheme in _morphemes)
+            {
+                for (int i = 0; i < morpheme.AllomorphCount; i++)
+                {
+                    Allomorph allomorph = morpheme.GetAllomorph(i);
+                    allomorph.Equivalent = null;
+                    allomorph.Equivalents.Clear();
+                }
+            }
+
+            // Find all other morphemes and allomorphs that are involved in co-occurrence rules.
             var otherAllomorphs = new HashSet<Allomorph>();
             var otherMorphemes = new HashSet<Morpheme>();
             foreach (Morpheme morpheme in _morphemes)
@@ -1169,14 +1192,11 @@ namespace SIL.Machine.Morphology.HermitCrab
                 }
             }
 
+            // Merge equivalent allomorphs that are not involved in co-occurrence rules.
             var equivalentAllomorph = new Dictionary<Allomorph, Allomorph>(AllomorphComparer);
             var duplicateAllomorphs = new HashSet<Allomorph>();
             foreach (Morpheme morpheme in _morphemes)
             {
-                if (morpheme is AffixProcessRule apRule)
-                {
-                    apRule.OriginalMaxApplicationCount = apRule.MaxApplicationCount;
-                }
                 if (morpheme is MorphemicMorphologicalRule mmRule && mmRule.Slots.Count > 0)
                     continue;
                 if (otherMorphemes.Contains(morpheme))
@@ -1199,6 +1219,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                 }
             }
 
+            // Compute MergedMaxApplicationCount for equivalent AffixProcessRules.
             foreach (Allomorph allomorph in duplicateAllomorphs)
             {
                 if (allomorph.Morpheme is AffixProcessRule apRule)
@@ -1208,21 +1229,19 @@ namespace SIL.Machine.Morphology.HermitCrab
                     {
                         morphemes.Add(equivalent.Morpheme);
                     }
-                    apRule.MaxApplicationCount = Math.Max(morphemes.Count, apRule.MaxApplicationCount);
+                    int maxCountSum = morphemes.Sum(m => (m as AffixProcessRule)?.MaxApplicationCount ?? 1);
+                    apRule.MergedMaxApplicationCount = Math.Max(maxCountSum, apRule.MergedMaxApplicationCount);
                 }
             }
         }
 
         private bool IsDisjunctiveAllomorph(Allomorph allomorph)
         {
-            if (allomorph is AffixProcessAllomorph)
+            for (int i = 0; i < allomorph.Morpheme.AllomorphCount; i++)
             {
-                for (int i = 0; i < allomorph.Morpheme.AllomorphCount; i++)
-                {
-                    Allomorph other = allomorph.Morpheme.GetAllomorph(i);
-                    if (other != allomorph && !other.FreeFluctuatesWith(allomorph))
-                        return true;
-                }
+                Allomorph other = allomorph.Morpheme.GetAllomorph(i);
+                if (other != allomorph && !other.FreeFluctuatesWith(allomorph))
+                    return true;
             }
             return false;
         }
