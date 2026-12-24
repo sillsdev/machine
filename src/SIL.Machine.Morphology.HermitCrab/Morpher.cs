@@ -8,6 +8,7 @@ using SIL.Extensions;
 using SIL.Machine.Annotations;
 using SIL.Machine.FeatureModel;
 using SIL.Machine.Morphology.HermitCrab.MorphologicalRules;
+using SIL.Machine.Morphology.HermitCrab.PhonologicalRules;
 using SIL.Machine.Rules;
 using SIL.ObjectModel;
 #if OUTPUT_ANALYSES
@@ -359,9 +360,17 @@ namespace SIL.Machine.Morphology.HermitCrab
             out object trace
         )
         {
-            Stack<Tuple<IMorphologicalRule, RootAllomorph>>[] rulePermutations = PermuteRules(otherMorphemes.ToArray())
-                .ToArray();
+            return SynthesizeWords(rootEntry, new[] { otherMorphemes }, realizationalFS, _ => true, out trace);
+        }
 
+        private IEnumerable<string> SynthesizeWords(
+            LexEntry rootEntry,
+            IEnumerable<IEnumerable<Morpheme>> morphemeOrders,
+            FeatureStruct realizationalFS,
+            Func<Word, bool> isWanted,
+            out object trace
+        )
+        {
             object rootTrace = _traceManager.IsTracing ? _traceManager.GenerateWords(_lang) : null;
             trace = rootTrace;
 
@@ -369,10 +378,9 @@ namespace SIL.Machine.Morphology.HermitCrab
 
             Exception exception = null;
             Parallel.ForEach(
-                rootEntry.Allomorphs.SelectMany(
-                    a => rulePermutations,
-                    (a, p) => new { Allomorph = a, RulePermutation = p }
-                ),
+                morphemeOrders
+                    .SelectMany(order => PermuteRules(order.ToArray()))
+                    .SelectMany(p => rootEntry.Allomorphs, (p, a) => new { Allomorph = a, RulePermutation = p }),
                 CreateParallelOptions(),
                 (synthesisInfo, state) =>
                 {
@@ -397,7 +405,10 @@ namespace SIL.Machine.Morphology.HermitCrab
                         {
                             if (_traceManager.IsTracing)
                                 _traceManager.Successful(_lang, validWord);
-                            words.Add(validWord.Shape.ToString(_lang.SurfaceStratum.CharacterDefinitionTable, false));
+                            if (isWanted(validWord))
+                                words.Add(
+                                    validWord.Shape.ToString(_lang.SurfaceStratum.CharacterDefinitionTable, false)
+                                );
                         }
                     }
                     catch (Exception e)
@@ -937,22 +948,158 @@ namespace SIL.Machine.Morphology.HermitCrab
 
             List<Morpheme> morphemes = wordAnalysis.Morphemes.Cast<Morpheme>().ToList();
             var rootEntry = (LexEntry)morphemes[wordAnalysis.RootMorphemeIndex];
-            var realizationalFS = new FeatureStruct();
-            var results = new HashSet<string>();
-            foreach (
-                Stack<Morpheme> otherMorphemes in PermuteOtherMorphemes(
-                    morphemes,
-                    wordAnalysis.RootMorphemeIndex - 1,
-                    wordAnalysis.RootMorphemeIndex + 1
-                )
-            )
-            {
-                results.UnionWith(GenerateWords(rootEntry, otherMorphemes, realizationalFS));
-            }
-            return results;
+            List<Morpheme> expected = morphemes.Distinct().ToList();
+            int rootIndex = wordAnalysis.RootMorphemeIndex;
+            var tried = new HashSet<List<Morpheme>>(new MorphemeOrderComparer());
+            IEnumerable<string> Generate(IEnumerable<List<Morpheme>> orders) =>
+                SynthesizeWords(
+                    rootEntry,
+                    orders.Where(tried.Add),
+                    new FeatureStruct(),
+                    word => HasMorphemes(word, rootEntry, expected),
+                    out _
+                );
+
+            IEnumerable<string> words = Generate(
+                RuleOrders(morphemes, rootIndex).Concat(InnermostFirstOrders(morphemes, rootIndex))
+            );
+            // Metathesis can move affixes past each other, so their surface order says nothing about nesting.
+            if (!words.Any() && _lang.Strata.Any(stratum => stratum.PhonologicalRules.OfType<MetathesisRule>().Any()))
+                words = Generate(AllOrders(morphemes.Where((_, i) => i != rootIndex).ToList()));
+            return words;
         }
 
-        private IEnumerable<Stack<Morpheme>> PermuteOtherMorphemes(
+        private bool HasMorphemes(Word word, LexEntry rootEntry, List<Morpheme> expected)
+        {
+            // Blocking replaces the whole word with a relative of the root, which carries none of the affixes.
+            if (word.RootAllomorph.Morpheme != rootEntry)
+                return true;
+
+            List<Allomorph> allomorphs = word.AllomorphsInMorphOrder.ToList();
+            var present = new HashSet<Morpheme>(allomorphs.Select(a => a.Morpheme));
+            // A zero affix or truncation is marked on an edge of the word, so its position tells nothing.
+            var unplaced = new HashSet<Morpheme>(allomorphs.Where(AddsNothing).Select(a => a.Morpheme));
+            // A word is valid without its realizational affixes having applied, so those must be present.
+            return expected
+                .Where(m => (m is RealizationalAffixProcessRule || present.Contains(m)) && !unplaced.Contains(m))
+                .SequenceEqual(allomorphs.Select(a => a.Morpheme).Where(m => !unplaced.Contains(m)).Distinct());
+        }
+
+        private static bool AddsNothing(Allomorph allomorph)
+        {
+            return allomorph is AffixProcessAllomorph affix
+                && affix.Rhs.All(action => action is CopyFromInput)
+                && affix.Rhs.Select(action => action.PartName).Distinct().Count() == affix.Rhs.Count;
+        }
+
+        private static IEnumerable<List<Morpheme>> InnermostFirstOrders(List<Morpheme> morphemes, int rootIndex)
+        {
+            return PermuteOtherMorphemes(morphemes, rootIndex - 1, rootIndex + 1)
+                .Select(stack => RealizationalLast(stack));
+        }
+
+        // Realizational rules are not on the rule stack, so their place in an order does not matter.
+        private static List<Morpheme> RealizationalLast(IEnumerable<Morpheme> order)
+        {
+            return order.OrderBy(m => m is RealizationalAffixProcessRule).ToList();
+        }
+
+        private static IEnumerable<List<Morpheme>> AllOrders(List<Morpheme> morphemes)
+        {
+            if (morphemes.Count == 0)
+            {
+                yield return new List<Morpheme>();
+                yield break;
+            }
+
+            foreach (Morpheme first in morphemes.Distinct())
+            {
+                var rest = new List<Morpheme>(morphemes);
+                rest.Remove(first);
+                foreach (List<Morpheme> order in AllOrders(rest))
+                {
+                    order.Insert(0, first);
+                    yield return order;
+                }
+            }
+        }
+
+        private sealed class MorphemeOrderComparer : IEqualityComparer<List<Morpheme>>
+        {
+            public bool Equals(List<Morpheme> x, List<Morpheme> y) => x.SequenceEqual(y);
+
+            public int GetHashCode(List<Morpheme> order) => order.GetSequenceHashCode();
+        }
+
+        // Each order lists the morphemes outermost first, the order in which their rules are unapplied.
+        private IEnumerable<List<Morpheme>> RuleOrders(List<Morpheme> morphemes, int rootIndex)
+        {
+            var prefixes = new List<Morpheme>();
+            var suffixes = new List<Morpheme>();
+            var others = new List<Morpheme>();
+            var realizational = new List<Morpheme>();
+            for (int i = 0; i < morphemes.Count; i++)
+            {
+                if (i == rootIndex)
+                    continue;
+
+                Morpheme morpheme = morphemes[i];
+                if (morpheme is RealizationalAffixProcessRule)
+                    realizational.Add(morpheme);
+                else if (!IsNestedBySide(morpheme, i < rootIndex))
+                    others.Add(morpheme);
+                else if (i < rootIndex)
+                    prefixes.Add(morpheme);
+                else
+                    suffixes.Add(morpheme);
+            }
+
+            List<Morpheme> sides = prefixes.Append(morphemes[rootIndex]).Concat(suffixes).ToList();
+            IEnumerable<List<Morpheme>> orders = PermuteOtherMorphemes(sides, prefixes.Count - 1, prefixes.Count + 1)
+                .Select(stack => stack.Reverse().ToList());
+            foreach (Morpheme other in others)
+                orders = orders.SelectMany(order => InsertEverywhere(order, other));
+            return orders.Select(order => order.Concat(realizational).ToList());
+        }
+
+        // True if the morpheme's position on this side of the root tells how deeply it is nested.
+        private static bool IsNestedBySide(Morpheme morpheme, bool isLeft)
+        {
+            if (morpheme is LexEntry)
+                return true;
+            return morpheme is AffixProcessRule rule
+                && rule.Allomorphs.All(allomorph => OnlyAddsOutside(allomorph, isLeft));
+        }
+
+        private static bool OnlyAddsOutside(AffixProcessAllomorph allomorph, bool before)
+        {
+            int stemCount = allomorph.Lhs.Count;
+            int addedCount = allomorph.Rhs.Count - stemCount;
+            if (addedCount <= 0)
+                return false;
+
+            var added = before ? allomorph.Rhs.Take(addedCount) : allomorph.Rhs.Skip(stemCount);
+            var stem = before ? allomorph.Rhs.Skip(addedCount) : allomorph.Rhs.Take(stemCount);
+            return added.All(action => action is InsertSegments || action is InsertSimpleContext)
+                && stem.All(action => action is CopyFromInput)
+                && stem.Select(action => action.PartName).SequenceEqual(allomorph.Lhs.Select(part => part.Name));
+        }
+
+        private static IEnumerable<List<Morpheme>> InsertEverywhere(List<Morpheme> order, Morpheme morpheme)
+        {
+            for (int i = 0; i <= order.Count; i++)
+            {
+                // Inserting after an equal morpheme repeats the order made by inserting before it.
+                if (i > 0 && order[i - 1] == morpheme)
+                    continue;
+
+                var result = new List<Morpheme>(order);
+                result.Insert(i, morpheme);
+                yield return result;
+            }
+        }
+
+        private static IEnumerable<Stack<Morpheme>> PermuteOtherMorphemes(
             List<Morpheme> morphemes,
             int leftIndex,
             int rightIndex
