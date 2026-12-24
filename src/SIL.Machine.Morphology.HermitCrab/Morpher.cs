@@ -945,7 +945,8 @@ namespace SIL.Machine.Morphology.HermitCrab
                 )
                 .ToArray();
 
-            // Earlier order: suffix side forwards, prefix side backwards, realizational rules left out.
+            // Earlier order: suffix side forwards, prefix side backwards (applied LIFO), with empty realizational FS
+            // so rules with non-empty RealizationalFeatureStruct cannot apply.
             var earlier = new HashSet<string>();
             foreach (Stack<Morpheme> order in orders)
                 earlier.UnionWith(GenerateWords(rootEntry, order, realizationalFS));
@@ -958,16 +959,25 @@ namespace SIL.Machine.Morphology.HermitCrab
             if (!queueingMatters)
                 return earlier;
 
-            // Outermost-first order: suffix side backwards, prefix side forwards, realizational features applied.
+            // Outermost-first order: suffix side backwards, prefix side forwards (applied LIFO), with realizational
+            // features unified into the seed.
             FeatureStruct outermostRealFS = realizationalFS;
             foreach (RealizationalAffixProcessRule rule in morphemes.OfType<RealizationalAffixProcessRule>())
             {
                 if (outermostRealFS.Unify(rule.RealizationalFeatureStruct, out FeatureStruct unified))
                     outermostRealFS = unified;
             }
+            outermostRealFS.Freeze();
             var outermost = new HashSet<string>();
-            foreach (Stack<Morpheme> order in orders)
-                outermost.UnionWith(GenerateWords(rootEntry, order.Reverse(), outermostRealFS));
+            try
+            {
+                foreach (Stack<Morpheme> order in orders)
+                    outermost.UnionWith(GenerateWords(rootEntry, order.Reverse(), outermostRealFS));
+            }
+            catch (Exception e) when (IsInfiniteLoopException(e))
+            {
+                return earlier;
+            }
 
             if (outermost.IsSubsetOf(earlier))
                 return earlier;
@@ -1009,10 +1019,23 @@ namespace SIL.Machine.Morphology.HermitCrab
             }
         }
 
+        private static bool IsInfiniteLoopException(Exception e)
+        {
+            if (e is AggregateException agg)
+            {
+                IReadOnlyCollection<Exception> inner = agg.Flatten().InnerExceptions;
+                return inner.Count > 0 && inner.All(IsInfiniteLoopException);
+            }
+            return e is InfiniteLoopException;
+        }
+
         private static bool IsIncompleteParseException(Exception e)
         {
             if (e is AggregateException agg)
-                return agg.Flatten().InnerExceptions.All(IsIncompleteParseException);
+            {
+                IReadOnlyCollection<Exception> inner = agg.Flatten().InnerExceptions;
+                return inner.Count > 0 && inner.All(IsIncompleteParseException);
+            }
             return e is MaxAlternativesExceededException || e is InfiniteLoopException || e is InvalidShapeException;
         }
 

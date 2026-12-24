@@ -684,6 +684,42 @@ public class MorpherTests : HermitCrabTestBase
     }
 
     [Test]
+    public void GenerateWords_NonZeroRealizationalAffixWithPrefix_AppliesInOutermostAndKeepsParsedWord()
+    {
+        Dictionary<string, IMorpheme> lookup = AddAffixes("1SG");
+        var realizational = new RealizationalAffixProcessRule
+        {
+            Id = "RSUF",
+            Name = "RSUF",
+            Gloss = "RSUF",
+            RealizationalFeatureStruct = FeatureStruct
+                .New(Language.SyntacticFeatureSystem)
+                .Feature(Head)
+                .EqualTo(head => head.Feature("tense").EqualTo("past"))
+                .Value,
+        };
+        realizational.Allomorphs.Add(
+            new AffixProcessAllomorph
+            {
+                Lhs =
+                {
+                    Pattern<Word, ShapeNode>
+                        .New("1")
+                        .Annotation(FeatureStruct.New().Symbol(HCFeatureSystem.Segment).Value)
+                        .OneOrMore.Value,
+                },
+                Rhs = { new CopyFromInput("1"), new InsertSegments(Table3, "+d") },
+            }
+        );
+        Morphophonemic.MorphologicalRules.Add(realizational);
+        var morpher = new Morpher(TraceManager, Language);
+        var analysis = new WordAnalysis(new IMorpheme[] { lookup["1SG"], Entries["32"], realizational }, 1, "V");
+
+        Assert.That(morpher.AnalyzeWord("disagd"), Does.Contain(analysis));
+        Assert.That(morpher.GenerateWords(analysis), Is.EquivalentTo(new[] { "disagd" }));
+    }
+
+    [Test]
     public void GenerateWords_HeadFirstCompoundWrongOrder_DropsOutermostAndFallsBackToEarlier()
     {
         var any = FeatureStruct.New().Symbol(HCFeatureSystem.Segment).Value;
@@ -697,12 +733,14 @@ public class MorpherTests : HermitCrabTestBase
             }
         );
         Allophonic.MorphologicalRules.Add(compounding);
-        var morpher = new Morpher(TraceManager, Language) { MaxStemCount = 3 };
+        var counting = new CountingTraceManager();
+        var morpher = new Morpher(counting, Language) { MaxStemCount = 3 };
         var analysis = new WordAnalysis(new IMorpheme[] { Entries["8"], Entries["5"], Entries["41"] }, 2, "V");
 
         // Head-first compounding puts root 41 (pip) first, so Earlier gives pipdatpʰut and Outermost gives pippʰutdat.
         // Neither parses back to [8 5 *41], so pippʰutdat is dropped and fallback returns Earlier.
         Assert.That(morpher.GenerateWords(analysis), Is.EquivalentTo(new[] { "pipdatpʰut" }));
+        Assert.That(counting.AnalyzeWordCalls, Is.EqualTo(2));
     }
 
     [Test]
