@@ -359,17 +359,6 @@ namespace SIL.Machine.Morphology.HermitCrab
             out object trace
         )
         {
-            return GenerateWords(rootEntry, otherMorphemes, realizationalFS, _ => true, out trace);
-        }
-
-        private IEnumerable<string> GenerateWords(
-            LexEntry rootEntry,
-            IEnumerable<Morpheme> otherMorphemes,
-            FeatureStruct realizationalFS,
-            Func<Word, bool> isWanted,
-            out object trace
-        )
-        {
             Stack<Tuple<IMorphologicalRule, RootAllomorph>>[] rulePermutations = PermuteRules(otherMorphemes.ToArray())
                 .ToArray();
 
@@ -408,10 +397,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                         {
                             if (_traceManager.IsTracing)
                                 _traceManager.Successful(_lang, validWord);
-                            if (isWanted(validWord))
-                                words.Add(
-                                    validWord.Shape.ToString(_lang.SurfaceStratum.CharacterDefinitionTable, false)
-                                );
+                            words.Add(validWord.Shape.ToString(_lang.SurfaceStratum.CharacterDefinitionTable, false));
                         }
                     }
                     catch (Exception e)
@@ -959,31 +945,80 @@ namespace SIL.Machine.Morphology.HermitCrab
                 )
                 .ToArray();
 
-            // Rules are unapplied in list order, so reversing puts the outermost affix first. A truncation lets the
-            // words of both orders fit one analysis.
-            List<IMorpheme> expected = wordAnalysis.Morphemes.Distinct().ToList();
-            bool Fits(Word word)
-            {
-                // A morpheme with no mark on the word, such as an unapplied realizational affix, is not required.
-                List<IMorpheme> actual = CreateWordAnalysis(word).Morphemes.Distinct().ToList();
-                return expected.Where(actual.Contains).SequenceEqual(actual);
-            }
-            // With one affix at most on each side, the reversed orders are the same set of orders.
-            bool reversing = wordAnalysis.RootMorphemeIndex > 1 || morphemes.Count - wordAnalysis.RootMorphemeIndex > 2;
-            var results = new HashSet<string>();
+            // Earlier order: suffix side forwards, prefix side backwards, realizational rules left out.
+            var earlier = new HashSet<string>();
             foreach (Stack<Morpheme> order in orders)
-            {
-                if (reversing)
-                    results.UnionWith(GenerateWords(rootEntry, order.Reverse(), realizationalFS, Fits, out _));
-                results.UnionWith(GenerateWords(rootEntry, order, realizationalFS, Fits, out _));
-            }
-            if (results.Count > 0)
-                return results;
+                earlier.UnionWith(GenerateWords(rootEntry, order, realizationalFS));
 
-            // An analysis need not list its morphemes in the order the word shows them.
+            // With at most one non-root item on each side and no realizational rule, both orders match.
+            bool queueingMatters =
+                wordAnalysis.RootMorphemeIndex > 1
+                || morphemes.Count - wordAnalysis.RootMorphemeIndex > 2
+                || morphemes.Any(m => m is RealizationalAffixProcessRule);
+            if (!queueingMatters)
+                return earlier;
+
+            // Outermost-first order: suffix side backwards, prefix side forwards, realizational features applied.
+            FeatureStruct outermostRealFS = realizationalFS;
+            foreach (RealizationalAffixProcessRule rule in morphemes.OfType<RealizationalAffixProcessRule>())
+            {
+                if (outermostRealFS.Unify(rule.RealizationalFeatureStruct, out FeatureStruct unified))
+                    outermostRealFS = unified;
+            }
+            var outermost = new HashSet<string>();
             foreach (Stack<Morpheme> order in orders)
-                results.UnionWith(GenerateWords(rootEntry, order, realizationalFS));
-            return results;
+                outermost.UnionWith(GenerateWords(rootEntry, order.Reverse(), outermostRealFS));
+
+            if (outermost.IsSubsetOf(earlier))
+                return earlier;
+
+            var checkedWords = new HashSet<string>();
+            var kept = new HashSet<string>();
+            foreach (string word in earlier.Concat(outermost))
+            {
+                if (!checkedWords.Add(word))
+                    continue;
+                if (MayParseBack(word, wordAnalysis))
+                    kept.Add(word);
+            }
+
+            return kept.Count > 0 ? kept : earlier;
+        }
+
+        private bool MayParseBack(string word, WordAnalysis expected)
+        {
+            try
+            {
+                foreach (Word parsed in ParseWord(word))
+                {
+                    WordAnalysis found = CreateWordAnalysis(parsed);
+                    if (
+                        found.RootMorphemeIndex == expected.RootMorphemeIndex
+                        && found.Morphemes.Count == expected.Morphemes.Count
+                        && found.Morphemes.Zip(expected.Morphemes, SameMorpheme).All(same => same)
+                    )
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            catch (Exception e) when (IsIncompleteParseException(e))
+            {
+                return true;
+            }
+        }
+
+        private static bool IsIncompleteParseException(Exception e)
+        {
+            if (e is AggregateException agg)
+                return agg.Flatten().InnerExceptions.All(IsIncompleteParseException);
+            return e is MaxAlternativesExceededException || e is InfiniteLoopException || e is InvalidShapeException;
+        }
+
+        private static bool SameMorpheme(IMorpheme a, IMorpheme b)
+        {
+            return ReferenceEquals(a, b) || (a.Id != null && a.Id == b.Id);
         }
 
         private IEnumerable<Stack<Morpheme>> PermuteOtherMorphemes(

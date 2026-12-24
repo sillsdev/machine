@@ -549,14 +549,307 @@ public class MorpherTests : HermitCrabTestBase
     }
 
     [Test]
-    public void GenerateWords_AffixListedTwice_AppliesItTwice()
+    public void GenerateWords_AffixListedTwice_DropsUnparsedOutermostAndFallsBackToEarlier()
     {
         Dictionary<string, IMorpheme> lookup = AddAffixes("32 PL PAST");
         ((AffixProcessRule)lookup["PL"]).MaxApplicationCount = 2;
-        var morpher = new Morpher(TraceManager, Language);
+        var counting = new CountingTraceManager();
+        var morpher = new Morpher(counting, Language);
         var analysis = new WordAnalysis(new[] { lookup["32"], lookup["PL"], lookup["PL"], lookup["PAST"] }, 0, "V");
 
-        Assert.That(morpher.GenerateWords(analysis), Is.EquivalentTo(new[] { "sagdds" }));
+        // AllomorphsInMorphOrder deduplicates PL, so neither sagsdd nor sagdds parses back to this analysis.
+        Assert.That(morpher.GenerateWords(analysis), Is.EquivalentTo(new[] { "sagsdd" }));
+        Assert.That(counting.AnalyzeWordCalls, Is.EqualTo(2));
+    }
+
+    [TestCase(3, "1SG Z INF1 32 Y PL")]
+    [TestCase(3, "1SG Y INF1 32 Z PL")]
+    public void GenerateWords_ZeroAffixesAroundInfix_KeepsBothParsedWords(int rootIndex, string morphemes)
+    {
+        Dictionary<string, IMorpheme> lookup = AddAffixes("1SG INF1 PL Z");
+        var zeroY = new AffixProcessRule
+        {
+            Id = "Y",
+            Name = "Y",
+            Gloss = "Y",
+            RequiredSyntacticFeatureStruct = FeatureStruct.New(Language.SyntacticFeatureSystem).Symbol("V").Value,
+        };
+        zeroY.Allomorphs.Add(
+            new AffixProcessAllomorph
+            {
+                Lhs =
+                {
+                    Pattern<Word, ShapeNode>
+                        .New("1")
+                        .Annotation(FeatureStruct.New().Symbol(HCFeatureSystem.Segment).Value)
+                        .OneOrMore.Value,
+                },
+                Rhs = { new CopyFromInput("1") },
+            }
+        );
+        Morphophonemic.MorphologicalRules.Add(zeroY);
+        lookup["Y"] = zeroY;
+        var morpher = new Morpher(TraceManager, Language);
+        var analysis = new WordAnalysis(morphemes.Split(' ').Select(m => lookup[m]), rootIndex, "V");
+
+        Assert.That(morpher.AnalyzeWord("duisagd"), Does.Contain(analysis));
+        Assert.That(morpher.AnalyzeWord("disuagd"), Does.Contain(analysis));
+        Assert.That(morpher.GenerateWords(analysis), Is.EquivalentTo(new[] { "duisagd", "disuagd" }));
+    }
+
+    [TestCase("33 PAST TRUNC PL")]
+    [TestCase("33 PL TRUNC PAST")]
+    public void GenerateWords_TruncatedSuffixPair_KeepsBothParsedWords(string morphemes)
+    {
+        Dictionary<string, IMorpheme> lookup = AddAffixes("PAST TRUNC PL");
+        lookup["33"] = Entries["33"];
+        var morpher = new Morpher(TraceManager, Language);
+        var analysis = new WordAnalysis(morphemes.Split(' ').Select(m => lookup[m]), 0, "V");
+
+        Assert.That(morpher.AnalyzeWord("sass"), Does.Contain(analysis));
+        Assert.That(morpher.AnalyzeWord("sasd"), Does.Contain(analysis));
+        Assert.That(morpher.GenerateWords(analysis), Is.EquivalentTo(new[] { "sass", "sasd" }));
+    }
+
+    [Test]
+    public void GenerateWords_TruncatedSuffixBeforeSuffix_KeepsParsedWord()
+    {
+        var any = FeatureStruct.New().Symbol(HCFeatureSystem.Segment).Value;
+        AffixProcessRule AddSuffix(string name, bool truncate, string insert)
+        {
+            var allo = new AffixProcessAllomorph
+            {
+                Lhs = { Pattern<Word, ShapeNode>.New("1").Annotation(any).OneOrMore.Value },
+                Rhs = { new CopyFromInput("1") },
+            };
+            if (truncate)
+                allo.Lhs.Add(Pattern<Word, ShapeNode>.New("2").Annotation(any).Value);
+            else
+                allo.Rhs.Add(new InsertSegments(Table3, insert));
+            var rule = new AffixProcessRule
+            {
+                Id = name,
+                Name = name,
+                Gloss = name,
+                RequiredSyntacticFeatureStruct = FeatureStruct.New(Language.SyntacticFeatureSystem).Symbol("V").Value,
+            };
+            rule.Allomorphs.Add(allo);
+            Morphophonemic.MorphologicalRules.Add(rule);
+            return rule;
+        }
+
+        AffixProcessRule d = AddSuffix("D", false, "+d");
+        AffixProcessRule cut = AddSuffix("CUT", true, "");
+        AffixProcessRule s = AddSuffix("S", false, "+s");
+        var morpher = new Morpher(TraceManager, Language);
+        var analysis = new WordAnalysis(new IMorpheme[] { Entries["32"], d, cut, s }, 0, "V");
+
+        Assert.That(morpher.AnalyzeWord("sags"), Does.Contain(analysis));
+        Assert.That(morpher.GenerateWords(analysis), Does.Contain("sags"));
+    }
+
+    [Test]
+    public void GenerateWords_NonZeroRealizationalAffix_AppliesInOutermostAndDropsUnparsedEarlier()
+    {
+        var realizational = new RealizationalAffixProcessRule
+        {
+            Id = "RSUF",
+            Name = "RSUF",
+            Gloss = "RSUF",
+            RealizationalFeatureStruct = FeatureStruct
+                .New(Language.SyntacticFeatureSystem)
+                .Feature(Head)
+                .EqualTo(head => head.Feature("tense").EqualTo("past"))
+                .Value,
+        };
+        realizational.Allomorphs.Add(
+            new AffixProcessAllomorph
+            {
+                Lhs =
+                {
+                    Pattern<Word, ShapeNode>
+                        .New("1")
+                        .Annotation(FeatureStruct.New().Symbol(HCFeatureSystem.Segment).Value)
+                        .OneOrMore.Value,
+                },
+                Rhs = { new CopyFromInput("1"), new InsertSegments(Table3, "+d") },
+            }
+        );
+        Morphophonemic.MorphologicalRules.Add(realizational);
+        var morpher = new Morpher(TraceManager, Language);
+        var analysis = new WordAnalysis(new IMorpheme[] { Entries["32"], realizational }, 0, "V");
+
+        Assert.That(morpher.AnalyzeWord("sagd"), Does.Contain(analysis));
+        Assert.That(morpher.GenerateWords(analysis), Is.EquivalentTo(new[] { "sagd" }));
+    }
+
+    [Test]
+    public void GenerateWords_HeadFirstCompoundWrongOrder_DropsOutermostAndFallsBackToEarlier()
+    {
+        var any = FeatureStruct.New().Symbol(HCFeatureSystem.Segment).Value;
+        var compounding = new CompoundingRule { Name = "compound", MaxApplicationCount = 2 };
+        compounding.Subrules.Add(
+            new CompoundingSubrule
+            {
+                HeadLhs = { Pattern<Word, ShapeNode>.New("head").Annotation(any).OneOrMore.Value },
+                NonHeadLhs = { Pattern<Word, ShapeNode>.New("nonHead").Annotation(any).OneOrMore.Value },
+                Rhs = { new CopyFromInput("head"), new InsertSegments(Table3, "+"), new CopyFromInput("nonHead") },
+            }
+        );
+        Allophonic.MorphologicalRules.Add(compounding);
+        var morpher = new Morpher(TraceManager, Language) { MaxStemCount = 3 };
+        var analysis = new WordAnalysis(new IMorpheme[] { Entries["8"], Entries["5"], Entries["41"] }, 2, "V");
+
+        // Head-first compounding puts root 41 (pip) first, so Earlier gives pipdatpʰut and Outermost gives pippʰutdat.
+        // Neither parses back to [8 5 *41], so pippʰutdat is dropped and fallback returns Earlier.
+        Assert.That(morpher.GenerateWords(analysis), Is.EquivalentTo(new[] { "pipdatpʰut" }));
+    }
+
+    [Test]
+    public void GenerateWords_SinglePassFastPath_DoesNotParseBack()
+    {
+        Dictionary<string, IMorpheme> lookup = AddAffixes("1SG PL");
+        var counting = new CountingTraceManager();
+        var morpher = new Morpher(counting, Language);
+
+        var singleSuffix = new WordAnalysis(new[] { lookup["32"], lookup["PL"] }, 0, "V");
+        Assert.That(morpher.GenerateWords(singleSuffix), Is.EquivalentTo(new[] { "sagd" }));
+        Assert.That(counting.GenerateWordsCalls, Is.EqualTo(1));
+        Assert.That(counting.AnalyzeWordCalls, Is.EqualTo(0));
+
+        counting.Reset();
+        var oneEach = new WordAnalysis(new[] { lookup["1SG"], lookup["32"], lookup["PL"] }, 1, "V");
+        Assert.That(morpher.GenerateWords(oneEach), Is.EquivalentTo(new[] { "disagd" }));
+        Assert.That(counting.GenerateWordsCalls, Is.EqualTo(2));
+        Assert.That(counting.AnalyzeWordCalls, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void GenerateWords_OutermostSubsetOfEarlier_DoesNotParseBack()
+    {
+        Dictionary<string, IMorpheme> lookup = AddAffixes("PL");
+        ((AffixProcessRule)lookup["PL"]).MaxApplicationCount = 2;
+        var counting = new CountingTraceManager();
+        var morpher = new Morpher(counting, Language);
+        var analysis = new WordAnalysis(new[] { lookup["32"], lookup["PL"], lookup["PL"] }, 0, "V");
+
+        Assert.That(morpher.GenerateWords(analysis), Is.EquivalentTo(new[] { "sagdd" }));
+        Assert.That(counting.GenerateWordsCalls, Is.EqualTo(2));
+        Assert.That(counting.AnalyzeWordCalls, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void GenerateWords_ParseBackHitsMaxAlternatives_KeepsCandidates()
+    {
+        Dictionary<string, IMorpheme> lookup = AddAffixes("PL PAST");
+        var morpher = new Morpher(TraceManager, Language, maxDegreeOfParallelism: 1, maxAlternatives: 1);
+        var analysis = new WordAnalysis(new[] { lookup["32"], lookup["PL"], lookup["PAST"] }, 0, "V");
+
+        Assert.That(morpher.GenerateWords(analysis), Is.EquivalentTo(new[] { "sagsd", "sagds" }));
+    }
+
+    private sealed class CountingTraceManager : ITraceManager
+    {
+        public bool IsTracing { get; set; } = true;
+        public int GenerateWordsCalls { get; private set; }
+        public int AnalyzeWordCalls { get; private set; }
+
+        public void Reset()
+        {
+            GenerateWordsCalls = 0;
+            AnalyzeWordCalls = 0;
+        }
+
+        public object GenerateWords(Language lang)
+        {
+            GenerateWordsCalls++;
+            return new object();
+        }
+
+        public void AnalyzeWord(Language lang, Word input)
+        {
+            AnalyzeWordCalls++;
+        }
+
+        public void BeginUnapplyStratum(Stratum stratum, Word input) { }
+
+        public void EndUnapplyStratum(Stratum stratum, Word output) { }
+
+        public void PhonologicalRuleUnapplied(IPhonologicalRule rule, int subruleIndex, Word input, Word output) { }
+
+        public void PhonologicalRuleNotUnapplied(IPhonologicalRule rule, int subruleIndex, Word input) { }
+
+        public void BeginUnapplyTemplate(AffixTemplate template, Word input) { }
+
+        public void EndUnapplyTemplate(
+            AffixTemplate template,
+            Word output,
+            bool unapplied,
+            FailureReason reason,
+            object failureObj
+        ) { }
+
+        public void MorphologicalRuleUnapplied(IMorphologicalRule rule, int subruleIndex, Word input, Word output) { }
+
+        public void MorphologicalRuleNotUnapplied(IMorphologicalRule rule, int subruleIndex, Word input) { }
+
+        public void CompoundingRuleNotUnapplied(
+            IMorphologicalRule rule,
+            int subruleIndex,
+            Word input,
+            FailureReason reason,
+            object failureObj
+        ) { }
+
+        public void CompoundingRuleNotApplied(
+            IMorphologicalRule rule,
+            int subruleIndex,
+            Word input,
+            FailureReason reason,
+            object failureObj
+        ) { }
+
+        public void LexicalLookup(Stratum stratum, Word input) { }
+
+        public void SynthesizeWord(Language lang, Word input) { }
+
+        public void BeginApplyStratum(Stratum stratum, Word input) { }
+
+        public void NonFinalTemplateAppliedLast(Stratum stratum, Word word) { }
+
+        public void ApplicableTemplatesNotApplied(Stratum stratum, Word word) { }
+
+        public void EndApplyStratum(Stratum stratum, Word output) { }
+
+        public void PhonologicalRuleApplied(IPhonologicalRule rule, int subruleIndex, Word input, Word output) { }
+
+        public void PhonologicalRuleNotApplied(
+            IPhonologicalRule rule,
+            int subruleIndex,
+            Word input,
+            FailureReason reason,
+            object failureObj
+        ) { }
+
+        public void BeginApplyTemplate(AffixTemplate template, Word input) { }
+
+        public void EndApplyTemplate(AffixTemplate template, Word output, bool applied) { }
+
+        public void MorphologicalRuleApplied(IMorphologicalRule rule, int subruleIndex, Word input, Word output) { }
+
+        public void MorphologicalRuleNotApplied(
+            IMorphologicalRule rule,
+            int subruleIndex,
+            Word input,
+            FailureReason reason,
+            object failureObj
+        ) { }
+
+        public void Blocked(IHCRule rule, Word output) { }
+
+        public void Successful(Language lang, Word word) { }
+
+        public void Failed(Language lang, Word word, FailureReason reason, Allomorph allomorph, object failureObj) { }
     }
 
     [TestCase("pʰutdatpip", 0, "5 8 41")]
