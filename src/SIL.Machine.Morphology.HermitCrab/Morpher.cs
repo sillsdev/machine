@@ -359,6 +359,17 @@ namespace SIL.Machine.Morphology.HermitCrab
             out object trace
         )
         {
+            return GenerateWords(rootEntry, otherMorphemes, realizationalFS, _ => true, out trace);
+        }
+
+        private IEnumerable<string> GenerateWords(
+            LexEntry rootEntry,
+            IEnumerable<Morpheme> otherMorphemes,
+            FeatureStruct realizationalFS,
+            Func<Word, bool> isWanted,
+            out object trace
+        )
+        {
             Stack<Tuple<IMorphologicalRule, RootAllomorph>>[] rulePermutations = PermuteRules(otherMorphemes.ToArray())
                 .ToArray();
 
@@ -397,7 +408,10 @@ namespace SIL.Machine.Morphology.HermitCrab
                         {
                             if (_traceManager.IsTracing)
                                 _traceManager.Successful(_lang, validWord);
-                            words.Add(validWord.Shape.ToString(_lang.SurfaceStratum.CharacterDefinitionTable, false));
+                            if (isWanted(validWord))
+                                words.Add(
+                                    validWord.Shape.ToString(_lang.SurfaceStratum.CharacterDefinitionTable, false)
+                                );
                         }
                     }
                     catch (Exception e)
@@ -938,17 +952,37 @@ namespace SIL.Machine.Morphology.HermitCrab
             List<Morpheme> morphemes = wordAnalysis.Morphemes.Cast<Morpheme>().ToList();
             var rootEntry = (LexEntry)morphemes[wordAnalysis.RootMorphemeIndex];
             var realizationalFS = new FeatureStruct();
-            var results = new HashSet<string>();
-            foreach (
-                Stack<Morpheme> otherMorphemes in PermuteOtherMorphemes(
+            Stack<Morpheme>[] orders = PermuteOtherMorphemes(
                     morphemes,
                     wordAnalysis.RootMorphemeIndex - 1,
                     wordAnalysis.RootMorphemeIndex + 1
                 )
-            )
+                .ToArray();
+
+            // Rules are unapplied in list order, so reversing puts the outermost affix first. A truncation lets the
+            // words of both orders fit one analysis.
+            List<IMorpheme> expected = wordAnalysis.Morphemes.Distinct().ToList();
+            bool Fits(Word word)
             {
-                results.UnionWith(GenerateWords(rootEntry, otherMorphemes, realizationalFS));
+                // A morpheme with no mark on the word, such as an unapplied realizational affix, is not required.
+                List<IMorpheme> actual = CreateWordAnalysis(word).Morphemes.Distinct().ToList();
+                return expected.Where(actual.Contains).SequenceEqual(actual);
             }
+            // With one affix at most on each side, the reversed orders are the same set of orders.
+            bool reversing = wordAnalysis.RootMorphemeIndex > 1 || morphemes.Count - wordAnalysis.RootMorphemeIndex > 2;
+            var results = new HashSet<string>();
+            foreach (Stack<Morpheme> order in orders)
+            {
+                if (reversing)
+                    results.UnionWith(GenerateWords(rootEntry, order.Reverse(), realizationalFS, Fits, out _));
+                results.UnionWith(GenerateWords(rootEntry, order, realizationalFS, Fits, out _));
+            }
+            if (results.Count > 0)
+                return results;
+
+            // An analysis need not list its morphemes in the order the word shows them.
+            foreach (Stack<Morpheme> order in orders)
+                results.UnionWith(GenerateWords(rootEntry, order, realizationalFS));
             return results;
         }
 
