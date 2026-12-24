@@ -938,18 +938,110 @@ namespace SIL.Machine.Morphology.HermitCrab
             List<Morpheme> morphemes = wordAnalysis.Morphemes.Cast<Morpheme>().ToList();
             var rootEntry = (LexEntry)morphemes[wordAnalysis.RootMorphemeIndex];
             var realizationalFS = new FeatureStruct();
-            var results = new HashSet<string>();
-            foreach (
-                Stack<Morpheme> otherMorphemes in PermuteOtherMorphemes(
+            Stack<Morpheme>[] orders = PermuteOtherMorphemes(
                     morphemes,
                     wordAnalysis.RootMorphemeIndex - 1,
                     wordAnalysis.RootMorphemeIndex + 1
                 )
-            )
+                .ToArray();
+
+            // Earlier order: suffix side forwards, prefix side backwards (applied LIFO), with empty realizational FS
+            // so rules with non-empty RealizationalFeatureStruct cannot apply.
+            var earlier = new HashSet<string>();
+            foreach (Stack<Morpheme> order in orders)
+                earlier.UnionWith(GenerateWords(rootEntry, order, realizationalFS));
+
+            // With at most one non-root item on each side and no realizational rule, both orders match.
+            bool queueingMatters =
+                wordAnalysis.RootMorphemeIndex > 1
+                || morphemes.Count - wordAnalysis.RootMorphemeIndex > 2
+                || morphemes.Any(m => m is RealizationalAffixProcessRule);
+            if (!queueingMatters)
+                return earlier;
+
+            // Outermost-first order: suffix side backwards, prefix side forwards (applied LIFO), with realizational
+            // features unified into the seed.
+            FeatureStruct outermostRealFS = realizationalFS;
+            foreach (RealizationalAffixProcessRule rule in morphemes.OfType<RealizationalAffixProcessRule>())
             {
-                results.UnionWith(GenerateWords(rootEntry, otherMorphemes, realizationalFS));
+                if (outermostRealFS.Unify(rule.RealizationalFeatureStruct, out FeatureStruct unified))
+                    outermostRealFS = unified;
             }
-            return results;
+            outermostRealFS.Freeze();
+            var outermost = new HashSet<string>();
+            try
+            {
+                foreach (Stack<Morpheme> order in orders)
+                    outermost.UnionWith(GenerateWords(rootEntry, order.Reverse(), outermostRealFS));
+            }
+            catch (Exception e) when (IsInfiniteLoopException(e))
+            {
+                return earlier;
+            }
+
+            if (outermost.IsSubsetOf(earlier))
+                return earlier;
+
+            var checkedWords = new HashSet<string>();
+            var kept = new HashSet<string>();
+            foreach (string word in earlier.Concat(outermost))
+            {
+                if (!checkedWords.Add(word))
+                    continue;
+                if (MayParseBack(word, wordAnalysis))
+                    kept.Add(word);
+            }
+
+            return kept.Count > 0 ? kept : earlier;
+        }
+
+        private bool MayParseBack(string word, WordAnalysis expected)
+        {
+            try
+            {
+                foreach (Word parsed in ParseWord(word))
+                {
+                    WordAnalysis found = CreateWordAnalysis(parsed);
+                    if (
+                        found.RootMorphemeIndex == expected.RootMorphemeIndex
+                        && found.Morphemes.Count == expected.Morphemes.Count
+                        && found.Morphemes.Zip(expected.Morphemes, SameMorpheme).All(same => same)
+                    )
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            catch (Exception e) when (IsIncompleteParseException(e))
+            {
+                return true;
+            }
+        }
+
+        private static bool IsInfiniteLoopException(Exception e)
+        {
+            if (e is AggregateException agg)
+            {
+                IReadOnlyCollection<Exception> inner = agg.Flatten().InnerExceptions;
+                return inner.Count > 0 && inner.All(IsInfiniteLoopException);
+            }
+            return e is InfiniteLoopException;
+        }
+
+        private static bool IsIncompleteParseException(Exception e)
+        {
+            if (e is AggregateException agg)
+            {
+                IReadOnlyCollection<Exception> inner = agg.Flatten().InnerExceptions;
+                return inner.Count > 0 && inner.All(IsIncompleteParseException);
+            }
+            return e is MaxAlternativesExceededException || e is InfiniteLoopException || e is InvalidShapeException;
+        }
+
+        private static bool SameMorpheme(IMorpheme a, IMorpheme b)
+        {
+            return ReferenceEquals(a, b) || (a.Id != null && a.Id == b.Id);
         }
 
         private IEnumerable<Stack<Morpheme>> PermuteOtherMorphemes(
