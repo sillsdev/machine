@@ -485,17 +485,27 @@ namespace SIL.Machine.Morphology.HermitCrab
             return Morphs.FirstOrDefault(m => morphID == GetMorphID(m));
         }
 
-        internal void ReplaceAllomorph(string morphId, Allomorph allomorph, Allomorph equivalent)
+        internal void ReplaceAllomorph(Annotation<ShapeNode> morph, Allomorph allomorph, Allomorph equivalent)
         {
             CheckFrozen();
 
-            Annotation<ShapeNode> morph = GetMorph(morphId);
             morph.FeatureStruct.RemoveValue(HCFeatureSystem.Allomorph);
             morph.FeatureStruct.AddValue(HCFeatureSystem.Allomorph, equivalent.ID);
 
             _allomorphs[equivalent.ID] = equivalent;
             if (_rootAllomorph == allomorph)
                 _rootAllomorph = (RootAllomorph)equivalent;
+        }
+
+        internal void CleanUpAllomorphs()
+        {
+            CheckFrozen();
+            foreach (Allomorph allomorph in Allomorphs)
+            {
+                if (GetMorphs(allomorph).Count() == 0)
+                    _allomorphs.Remove(allomorph.ID);
+
+            }
         }
 
         internal IEnumerable<int> GetDisjunctiveAllomorphApplications(Annotation<ShapeNode> morph)
