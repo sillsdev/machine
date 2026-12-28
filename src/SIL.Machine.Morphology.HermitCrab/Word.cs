@@ -500,7 +500,7 @@ namespace SIL.Machine.Morphology.HermitCrab
         internal void CleanUpAllomorphs()
         {
             CheckFrozen();
-            foreach (Allomorph allomorph in Allomorphs)
+            foreach (Allomorph allomorph in Allomorphs.ToList())
             {
                 if (GetMorphs(allomorph).Count() == 0)
                     _allomorphs.Remove(allomorph.ID);
