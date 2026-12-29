@@ -395,6 +395,20 @@ public class WhyNotTests
         Assert.That(result.Results[0].Failure.Morphs.Select(m => m.MorphemeId), Is.EqualTo(new[] { "kat", "PL" }));
     }
 
+    [Test]
+    public void MorphemeCoOccurrence_AMorphemeThatExcludesItselfIsRejected()
+    {
+        // HermitCrab counts the key's own morph as one of the others, so a single PL breaks the rule.
+        LanguageFixture g = NewLanguageFixture();
+        g.AddEntry("kat", g.Verb(), "kat");
+        AffixProcessRule plural = g.AddSuffix("PL", "s");
+        plural.MorphemeCoOccurrenceRules.Add(Excludes(plural));
+
+        WhyNotResult result = Why(g, "kats", new ExpectedMorph("kat", null), new ExpectedMorph("PL", null));
+
+        AssertProhibitionRejects(result, "PL", "PL");
+    }
+
     private static string Describe(Word word) =>
         string.Join("+", CapturingTraceManager.MorphsOf(word).Select(m => m.MorphemeId))
         + " "
