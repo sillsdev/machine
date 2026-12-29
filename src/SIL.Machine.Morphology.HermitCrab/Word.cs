@@ -127,16 +127,7 @@ namespace SIL.Machine.Morphology.HermitCrab
 
         public ICollection<Allomorph> Allomorphs
         {
-            get
-            {
-                ICollection<Allomorph> allomorphs = new List<Allomorph>();
-                foreach (Allomorph allomorph in _allomorphs.Values)
-                {
-                    if (GetMorphs(allomorph).Count() > 0)
-                        allomorphs.Add(allomorph);
-                }
-                return allomorphs;
-            }
+            get { return _allomorphs.Values; }
         }
 
         public RootAllomorph RootAllomorph
