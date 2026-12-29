@@ -241,6 +241,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             Shape shape = _lang.SurfaceStratum.CharacterDefinitionTable.Segment(word);
 
             var input = new Word(_lang.SurfaceStratum, shape);
+            input.MergeAllomorphs = !FiltersMorphemes();
             input.Freeze();
             if (_traceManager.IsTracing)
                 _traceManager.AnalyzeWord(_lang, input);
@@ -288,7 +289,7 @@ namespace SIL.Machine.Morphology.HermitCrab
 
         internal IEnumerable<Word> ExpandEquivalentAllomorphs(Word word)
         {
-            if (FiltersMorphemes())
+            if (!word.MergeAllomorphs)
             {
                 return new[] { word };
             }
@@ -307,7 +308,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                 }
             }
             Morpheme[] applications = new Morpheme[morphs.Count()];
-            return ExpandEquivalentAllomorphs(
+            IEnumerable<Word> newWords = ExpandEquivalentAllomorphs(
                 word,
                 morphs,
                 morphCounts,
@@ -318,6 +319,15 @@ namespace SIL.Machine.Morphology.HermitCrab
                 0,
                 0
             );
+            foreach (Word newWord in newWords)
+            {
+                if (!newWord.IsFrozen)
+                {
+                    newWord.CleanUpAllomorphs();
+                    newWord.Freeze();
+                }
+            }
+            return newWords;
         }
 
         private IEnumerable<Word> ExpandEquivalentAllomorphs(
@@ -351,7 +361,6 @@ namespace SIL.Machine.Morphology.HermitCrab
 
             if (ruleIndex == rules.Count)
             {
-                word.Freeze();
                 yield return word;
                 yield break;
             }
@@ -768,7 +777,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                 _traceManager.LexicalLookup(input.Stratum, input);
             foreach (RootAllomorph allomorph in SearchRootAllomorphs(input.Stratum, input.Shape, searchCache))
             {
-                if (allomorph.Equivalent != null && !FiltersMorphemes())
+                if (allomorph.Equivalent != null && input.MergeAllomorphs)
                     continue;
                 if ((allomorph.Morpheme is LexEntry entry) && LexEntrySelector(entry))
                 {

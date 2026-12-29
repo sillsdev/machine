@@ -44,7 +44,7 @@ namespace SIL.Machine.Morphology.HermitCrab.MorphologicalRules
                 return Enumerable.Empty<Word>();
 
             int maxApplicationCount =
-                _morpher.FiltersMorphemes() || _rule.MergedMaxApplicationCount == 0
+                !input.MergeAllomorphs || _rule.MergedMaxApplicationCount == 0
                     ? _rule.MaxApplicationCount
                     : _rule.MergedMaxApplicationCount;
 

@@ -70,7 +70,7 @@ namespace SIL.Machine.Morphology.HermitCrab.MorphologicalRules
                 return Enumerable.Empty<Word>();
 
             int maxApplicationCount =
-                _morpher.FiltersMorphemes() || _rule.MergedMaxApplicationCount == 0
+                !input.MergeAllomorphs || _rule.MergedMaxApplicationCount == 0
                     ? _rule.MaxApplicationCount
                     : _rule.MergedMaxApplicationCount;
             if (
@@ -86,7 +86,7 @@ namespace SIL.Machine.Morphology.HermitCrab.MorphologicalRules
             var output = new List<Word>();
             for (int i = 0; i < _rules.Count; i++)
             {
-                if (_rule.Allomorphs[i].Equivalent != null && !_morpher.FiltersMorphemes())
+                if (_rule.Allomorphs[i].Equivalent != null && input.MergeAllomorphs)
                     continue;
                 if (
                     _morpher.EdgePrefilterEnabled

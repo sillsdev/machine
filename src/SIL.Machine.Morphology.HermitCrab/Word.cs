@@ -101,6 +101,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                 kvp => new HashSet<int>(kvp.Value)
             );
             _mruleAppCount = word._mruleAppCount;
+            MergeAllomorphs = word.MergeAllomorphs;
         }
 
         public IEnumerable<Annotation<ShapeNode>> Morphs
@@ -494,6 +495,8 @@ namespace SIL.Machine.Morphology.HermitCrab
             return Morphs.FirstOrDefault(m => morphID == GetMorphID(m));
         }
 
+        internal bool MergeAllomorphs { get; set; } = false;
+
         internal void ReplaceAllomorph(Annotation<ShapeNode> morph, Allomorph allomorph, Allomorph equivalent)
         {
             CheckFrozen();
@@ -504,6 +507,17 @@ namespace SIL.Machine.Morphology.HermitCrab
             _allomorphs[equivalent.ID] = equivalent;
             if (_rootAllomorph == allomorph)
                 _rootAllomorph = (RootAllomorph)equivalent;
+        }
+
+        internal void CleanUpAllomorphs()
+        {
+            CheckFrozen();
+            foreach (Allomorph allomorph in Allomorphs.ToList())
+            {
+                if (GetMorphs(allomorph).Count() == 0)
+                    _allomorphs.Remove(allomorph.ID);
+
+            }
         }
 
         internal IEnumerable<int> GetDisjunctiveAllomorphApplications(Annotation<ShapeNode> morph)
@@ -570,6 +584,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             code = code * 31 + _mruleAppIndex.GetHashCode();
             code = code * 31 + _isLastAppliedRuleFinal.GetHashCode();
             code = code * 31 + _finalTemplateState.GetHashCode();
+            code = code * 31 + MergeAllomorphs.GetHashCode();
             return code;
         }
 
@@ -594,6 +609,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                 && _mruleApps.SequenceEqual(other._mruleApps)
                 && _mruleAppIndex == other._mruleAppIndex
                 && _isLastAppliedRuleFinal == other._isLastAppliedRuleFinal
+                && MergeAllomorphs == other.MergeAllomorphs
                 && _finalTemplateState == other._finalTemplateState;
         }
 
