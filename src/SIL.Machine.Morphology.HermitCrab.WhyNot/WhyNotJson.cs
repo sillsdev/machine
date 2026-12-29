@@ -180,6 +180,10 @@ public static class WhyNotJson
                 else
                     w.WriteString("allomorph", allomorphId);
             }
+            else
+            {
+                notes.Add(UnknownAllomorph(m));
+            }
             w.WriteEndObject();
         }
         w.WriteEndArray();
