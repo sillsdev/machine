@@ -160,13 +160,30 @@ public class AllomorphUse
                 // The owner failed the rule. Partners count only when the word holds them: an absent partner of a
                 // Require rule, or a sibling allomorph of a named morpheme, was not reached.
                 AddKey(keys, failed.Allomorph);
-                foreach (var partner in WhyNotAnalyzer.CoOccurrencePartners(failed).Partners)
+                (ConstraintType type, _, var partners) = WhyNotAnalyzer.CoOccurrencePartners(failed);
+                foreach ((Allomorph named, Morpheme namedMorpheme, IReadOnlyList<Allomorph> inWord) in partners)
                 {
-                    foreach (Allomorph inWord in partner.InWord)
-                        AddKey(keys, inWord);
+                    bool prunedInAnalysis = type == ConstraintType.Exclude && inWord.Count == 0;
+                    IEnumerable<Allomorph> reached = prunedInAnalysis
+                        ? AnalysisPartners(failed.Word, named, namedMorpheme)
+                        : inWord;
+                    foreach (Allomorph a in reached)
+                        AddKey(keys, a);
                 }
                 break;
         }
+    }
+
+    // An Exclude rule fails only once it reached all partners, but the affix that analysis is trying is not in the
+    // word yet. All its allomorphs then count, as calling a reached one unused is worse.
+    private static IEnumerable<Allomorph> AnalysisPartners(Word word, Allomorph named, Morpheme namedMorpheme)
+    {
+        if (named != null)
+            return new[] { named };
+        List<Allomorph> unapplied = word.UnappliedAllomorphs.Where(a => a?.Morpheme == namedMorpheme).ToList();
+        return unapplied.Count > 0
+            ? unapplied
+            : Enumerable.Range(0, namedMorpheme.AllomorphCount).Select(namedMorpheme.GetAllomorph);
     }
 
     // An allomorph with no grammar-file id cannot be reported; it is listed under "unmapped" when it is part of
