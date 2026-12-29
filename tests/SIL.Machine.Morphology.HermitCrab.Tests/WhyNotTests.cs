@@ -647,9 +647,46 @@ public class WhyNotTests
 
         JsonElement report = AllomorphUseReport(grammar, new[] { "tada" }, out _);
 
-        Assert.That(Ids(report, "rejected_only"), Does.Contain("aDa"));
+        Assert.That(Ids(report, "rejected_only"), Is.SupersetOf(new[] { "aDa", "subTa1a", "subTa2a" }));
         Assert.That(Ids(report, "unused"), Does.Contain("subTa2c"));
         Assert.That(Ids(report, "rejected_only"), Does.Not.Contain("subTa2c"));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void AllomorphUse_AnExcludedSuffixPrunedInAnalysisIsRejected(bool morphemeRule)
+    {
+        // Analysis unapplies PL, then prunes on DIM, which the traced word does not hold yet.
+        LanguageFixture f = NewLanguageFixture();
+        f.AddEntry("kat", f.Verb(), "kat");
+        AffixProcessRule dim = f.AddSuffix("DIM", "a");
+        AffixProcessRule pl = f.AddSuffix("PL", "s");
+        dim.Allomorphs[0].XmlId = "aDim";
+        pl.Allomorphs[0].XmlId = "aPl";
+        if (morphemeRule)
+        {
+            pl.MorphemeCoOccurrenceRules.Add(
+                new MorphemeCoOccurrenceRule(ConstraintType.Exclude, new[] { dim }, MorphCoOccurrenceAdjacency.Anywhere)
+            );
+        }
+        else
+        {
+            pl.Allomorphs[0]
+                .AllomorphCoOccurrenceRules.Add(
+                    new AllomorphCoOccurrenceRule(
+                        ConstraintType.Exclude,
+                        new[] { dim.Allomorphs[0] },
+                        MorphCoOccurrenceAdjacency.Anywhere
+                    )
+                );
+        }
+
+        var use = new AllomorphUse(f.Language);
+        use.AddWord("katas");
+        JsonElement report = JsonDocument.Parse(use.ToJson()).RootElement;
+
+        Assert.That(Ids(report, "rejected_only"), Is.EqualTo(new[] { "aDim", "aPl" }));
+        Assert.That(Ids(report, "unused"), Is.Empty);
     }
 
     [Test]
