@@ -28,6 +28,7 @@ public class AllomorphUse
     private readonly CapturingTraceManager _trace = new CapturingTraceManager();
     private readonly Morpher _morpher;
     private readonly List<Allomorph> _all;
+    private readonly List<XmlLoadWarning> _dropped;
     private readonly bool _guessRoots;
     private readonly Dictionary<string, int> _parsed = new();
     private readonly Dictionary<string, int> _blocked = new();
@@ -35,7 +36,15 @@ public class AllomorphUse
     private readonly List<(string Word, string Error)> _skipped = new();
     private int _words;
 
-    public AllomorphUse(Language language, int maxStemCount = 2, bool guessRoots = false)
+    /// <param name="loadWarnings">
+    /// The warnings the loader gave for this language, used to list the allomorphs it dropped.
+    /// </param>
+    public AllomorphUse(
+        Language language,
+        int maxStemCount = 2,
+        bool guessRoots = false,
+        IReadOnlyList<XmlLoadWarning> loadWarnings = null
+    )
     {
         _guessRoots = guessRoots;
         _morpher = new Morpher(_trace, language, 1) { MaxStemCount = maxStemCount };
@@ -50,6 +59,14 @@ public class AllomorphUse
             .Distinct()
             .SelectMany(m => Enumerable.Range(0, m.AllomorphCount).Select(m.GetAllomorph))
             .ToList();
+        // An allomorph can be warned about and still load, so only the ids that are not in the language were dropped.
+        var loaded = new HashSet<string>(_all.Where(a => a.XmlId != null).Select(a => a.XmlId));
+        _dropped = (loadWarnings ?? Array.Empty<XmlLoadWarning>())
+            .Where(w => (w.Kind == "Allomorph" || w.Kind == "AffixProcessAllomorph") && !loaded.Contains(w.Id))
+            .GroupBy(w => w.Id)
+            .Select(g => g.Last())
+            .OrderBy(w => w.Id, StringComparer.Ordinal)
+            .ToList();
     }
 
     /// <summary>
@@ -59,9 +76,10 @@ public class AllomorphUse
     public IReadOnlyList<(string Word, string Error)> Skipped => _skipped;
 
     /// <summary>
-    /// True when "unused" can be trusted: no word was skipped and every allomorph has a grammar-file id.
+    /// True when "unused" can be trusted: no word was skipped, the loader dropped no allomorph and every allomorph
+    /// has a grammar-file id.
     /// </summary>
-    public bool Complete => _skipped.Count == 0 && _all.All(a => a.XmlId != null);
+    public bool Complete => _skipped.Count == 0 && _dropped.Count == 0 && _all.All(a => a.XmlId != null);
 
     public void AddWord(string word)
     {
@@ -161,7 +179,7 @@ public class AllomorphUse
 
     /// <summary>
     /// The allomorph-use.v1 document: every mapped allomorph in grammar-id order with its counts, the unused and
-    /// rejected-only lists, skipped words, then the allomorphs that have no grammar-file id.
+    /// rejected-only lists, skipped words, the allomorphs that have no grammar-file id, then those the loader dropped.
     /// Output depends only on the grammar and the word list.
     /// </summary>
     public string ToJson(bool indented = true)
@@ -211,6 +229,15 @@ public class AllomorphUse
                 w.WriteStartObject();
                 WriteMorpheme(w, a);
                 w.WriteNumber("index", a.Index);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteStartArray("dropped");
+            foreach (XmlLoadWarning warning in _dropped)
+            {
+                w.WriteStartObject();
+                w.WriteString("allomorph", warning.Id);
+                w.WriteString("reason", warning.Reason);
                 w.WriteEndObject();
             }
             w.WriteEndArray();

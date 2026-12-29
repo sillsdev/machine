@@ -29,7 +29,9 @@ public static class WhyNotCli
         + "  crediting a lexical-pattern allomorph that guesses a root. Words that throw go in \"skipped\" and\n"
         + "  the exit code is then 3. Allomorphs are keyed by the id of their element in the grammar file, so no\n"
         + "  MorphemeId is needed (\"morpheme\" is printed when present). An allomorph with no such id goes in\n"
-        + "  \"unmapped\" and the exit code is 3 too. \"unused\" is not authoritative while either is non-empty.";
+        + "  \"unmapped\" and the exit code is 3 too. An allomorph the loader dropped, for example because it refers to a\n"
+        + "  skipped segment, goes in \"dropped\" with the reason, also with exit code 3. \"unused\" is not authoritative\n"
+        + "  while any of the three is non-empty.";
 
     public static int Run(string[] args)
     {
@@ -162,9 +164,10 @@ public static class WhyNotCli
     )
     {
         Language language;
+        IReadOnlyList<XmlLoadWarning> warnings;
         try
         {
-            language = XmlLanguageLoader.Load(grammar);
+            language = XmlLanguageLoader.Load(grammar, out warnings);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -184,7 +187,7 @@ public static class WhyNotCli
         AllomorphUse use;
         try
         {
-            use = new AllomorphUse(language, maxRoots, guessRoots);
+            use = new AllomorphUse(language, maxRoots, guessRoots, warnings);
         }
         catch (CompileException e)
         {
