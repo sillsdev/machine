@@ -142,7 +142,9 @@ public static class WhyNotAnalyzer
                 unused.FirstOrDefault(e => Fits(e) && e.AllomorphIndex != null) ?? unused.FirstOrDefault(Fits);
             if (match == null)
                 return null;
-            unused.Remove(match);
+            // As in HermitCrab, the key's own morph can also be one of the others, when a rule names its own key.
+            if (position != null)
+                unused.Remove(match);
             // the expected morphs are in morph order, like Word.AllomorphsInMorphOrder
             position ??= expected.ToList().IndexOf(match);
         }
