@@ -43,7 +43,12 @@ namespace SIL.Machine.Morphology.HermitCrab.MorphologicalRules
             if (!input.IsMorphologicalRuleApplicable(_rule))
                 return Enumerable.Empty<Word>();
 
-            if (input.GetApplicationCount(_rule) >= _rule.MaxApplicationCount)
+            int maxApplicationCount =
+                _morpher.FiltersMorphemes() || _rule.MergedMaxApplicationCount == 0
+                    ? _rule.MaxApplicationCount
+                    : _rule.MergedMaxApplicationCount;
+
+            if (input.GetApplicationCount(_rule) >= maxApplicationCount)
             {
                 if (_morpher.TraceManager.IsTracing)
                 {
@@ -52,7 +57,7 @@ namespace SIL.Machine.Morphology.HermitCrab.MorphologicalRules
                         -1,
                         input,
                         FailureReason.MaxApplicationCount,
-                        _rule.MaxApplicationCount
+                        maxApplicationCount
                     );
                 }
                 return Enumerable.Empty<Word>();

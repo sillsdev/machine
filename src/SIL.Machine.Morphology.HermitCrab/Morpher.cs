@@ -351,11 +351,7 @@ namespace SIL.Machine.Morphology.HermitCrab
 
             if (ruleIndex == rules.Count)
             {
-                if (!word.IsFrozen)
-                {
-                    word.CleanUpAllomorphs();
-                    word.Freeze();
-                }
+                word.Freeze();
                 yield return word;
                 yield break;
             }

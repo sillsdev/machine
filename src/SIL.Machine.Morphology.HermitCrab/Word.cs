@@ -126,7 +126,16 @@ namespace SIL.Machine.Morphology.HermitCrab
 
         public ICollection<Allomorph> Allomorphs
         {
-            get { return _allomorphs.Values; }
+            get
+            {
+                ICollection<Allomorph> allomorphs = new List<Allomorph>();
+                foreach (Allomorph allomorph in _allomorphs.Values)
+                {
+                    if (GetMorphs(allomorph).Count() > 0)
+                        allomorphs.Add(allomorph);
+                }
+                return allomorphs;
+            }
         }
 
         public RootAllomorph RootAllomorph
@@ -495,17 +504,6 @@ namespace SIL.Machine.Morphology.HermitCrab
             _allomorphs[equivalent.ID] = equivalent;
             if (_rootAllomorph == allomorph)
                 _rootAllomorph = (RootAllomorph)equivalent;
-        }
-
-        internal void CleanUpAllomorphs()
-        {
-            CheckFrozen();
-            foreach (Allomorph allomorph in Allomorphs.ToList())
-            {
-                if (GetMorphs(allomorph).Count() == 0)
-                    _allomorphs.Remove(allomorph.ID);
-
-            }
         }
 
         internal IEnumerable<int> GetDisjunctiveAllomorphApplications(Annotation<ShapeNode> morph)
