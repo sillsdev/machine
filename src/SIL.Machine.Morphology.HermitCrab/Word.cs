@@ -507,7 +507,6 @@ namespace SIL.Machine.Morphology.HermitCrab
             {
                 if (GetMorphs(allomorph).Count() == 0)
                     _allomorphs.Remove(allomorph.ID);
-
             }
         }
 

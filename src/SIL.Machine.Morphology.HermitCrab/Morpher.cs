@@ -319,6 +319,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                 0,
                 0
             );
+            newWords = newWords.ToList();
             foreach (Word newWord in newWords)
             {
                 if (!newWord.IsFrozen)
