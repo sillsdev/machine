@@ -876,6 +876,41 @@ public class WhyNotTests
     }
 
     [Test]
+    public void AllomorphUse_AnAllomorphTheLoaderDroppedIsListedAndFailsTheRun()
+    {
+        // The second definition of k is skipped, which drops ncK and then msubD0, whose input uses ncK.
+        string xml = File.ReadAllText(DisjunctiveGrammar);
+        Match k = Regex.Match(xml, "<SegmentDefinition id=\"charK\">.*?</SegmentDefinition>");
+        xml = xml.Insert(k.Index + k.Length, k.Value.Replace("charK", "charK2"))
+            .Replace("<Segment segment=\"charK\" />", "<Segment segment=\"charK2\" />");
+        string grammar = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"whynot-{Guid.NewGuid():N}.xml");
+        File.WriteAllText(grammar, xml);
+
+        JsonElement report = AllomorphUseReport(grammar, new[] { "pit" }, out int exit);
+
+        Assert.That(exit, Is.EqualTo(3));
+        Assert.That(Ids(report, "dropped"), Is.EqualTo(new[] { "msubD0" }));
+        Assert.That(report.GetProperty("dropped")[0].GetProperty("reason").GetString(), Is.Not.Empty);
+        Assert.That(Ids(report, "allomorphs"), Does.Not.Contain("msubD0"));
+        Assert.That(Ids(report, "allomorphs"), Does.Contain("msubD1"));
+    }
+
+    [Test]
+    public void AllomorphUse_AnUnsegmentableRootIsListedAsDropped()
+    {
+        string xml = File.ReadAllText(DisjunctiveGrammar)
+            .Replace("<PhoneticShape>pak</PhoneticShape>", "<PhoneticShape>paq</PhoneticShape>");
+        string grammar = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"whynot-{Guid.NewGuid():N}.xml");
+        File.WriteAllText(grammar, xml);
+
+        JsonElement report = AllomorphUseReport(grammar, new[] { "pit" }, out int exit);
+
+        Assert.That(exit, Is.EqualTo(3));
+        Assert.That(Ids(report, "dropped"), Is.EqualTo(new[] { "aPak" }));
+        Assert.That(Entry(report, "aPit").GetProperty("parsed_words").GetInt32(), Is.EqualTo(1));
+    }
+
+    [Test]
     public void AllomorphUse_MaxRootsSetsTheStemCount()
     {
         // kata is a compound of two roots: it parses with two stems and has no parse with one.
