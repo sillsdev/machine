@@ -486,16 +486,6 @@ namespace SIL.Machine.Morphology.HermitCrab
             return Morphs.Where(m => (string)m.FeatureStruct.GetValue(HCFeatureSystem.Allomorph) == allomorph.ID);
         }
 
-        internal string GetMorphID(Annotation<ShapeNode> morph)
-        {
-            return (string)morph.FeatureStruct.GetValue(HCFeatureSystem.MorphID);
-        }
-
-        internal Annotation<ShapeNode> GetMorph(string morphID)
-        {
-            return Morphs.FirstOrDefault(m => morphID == GetMorphID(m));
-        }
-
         internal bool MergeAllomorphs { get; set; } = false;
 
         internal void ReplaceAllomorph(Annotation<ShapeNode> morph, Allomorph allomorph, Allomorph equivalent)
