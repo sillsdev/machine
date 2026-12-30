@@ -104,6 +104,43 @@ public class ConvertUsfmVersificationHandlerTests
     }
 
     [Test]
+    public void GetUsfm_OneMoreChapter_SectionHeadingsMoveWithFirstVerse()
+    {
+        string usfm =
+            @"\id JOL
+\c 2
+\p
+\v 27 Before
+\s1 I Will Pour Out My Spirit
+\r (Acts 2:14–36)
+\q1
+\v 28 After
+\c 3
+\s1 The LORD Judges the Nations
+\q1
+\v 1 Last
+";
+
+        string target = UpdateUsfm(usfm, sourceVersification: ScrVers.English, targetVersification: ScrVers.Original);
+        string result =
+            @"\id JOL
+\c 2
+\p
+\v 27 Before
+\c 3
+\s1 I Will Pour Out My Spirit
+\r (Acts 2:14–36)
+\q1
+\v 1 After
+\c 4
+\s1 The LORD Judges the Nations
+\q1
+\v 1 Last
+";
+        AssertUsfmEquals(target, result);
+    }
+
+    [Test]
     public void GetUsfm_OneFewerBook()
     {
         // Russian Orthodox vs. Original
@@ -949,6 +986,57 @@ public class ConvertUsfmVersificationHandlerTests
 \p
 \v 55 for leprosy in a garment or in a house,
 \v 56 for a swelling, a rash, or a spot, to determine when something is clean or unclean.
+";
+        AssertUsfmEquals(target, result);
+    }
+
+    [Test]
+    public void GetUsfm_MajorTitleStaysBeforeFirstChapter()
+    {
+        string usfm =
+            @"\id MAL - Test
+\mt1 Malachi
+\c 1
+\p
+\v 1 Text
+";
+
+        string target = UpdateUsfm(usfm, sourceVersification: ScrVers.English, targetVersification: ScrVers.Original);
+        string result =
+            @"\id MAL - Test
+\mt1 Malachi
+\c 1
+\p
+\v 1 Text
+";
+        AssertUsfmEquals(target, result);
+    }
+
+    [Test]
+    public void GetUsfm_HeadingsStayWithVersesFromRelocatedChapter()
+    {
+        string usfm =
+            @"\id MAL - Test
+\c 3
+\p
+\v 18 Before
+\c 4
+\s1 The Day of the LORD
+\r (Zephaniah 1:7–18)
+\m
+\v 1 After
+";
+
+        string target = UpdateUsfm(usfm, sourceVersification: ScrVers.English, targetVersification: ScrVers.Original);
+        string result =
+            @"\id MAL - Test
+\c 3
+\p
+\v 18 Before
+\s1 The Day of the LORD
+\r (Zephaniah 1:7–18)
+\m
+\v 19 After
 ";
         AssertUsfmEquals(target, result);
     }

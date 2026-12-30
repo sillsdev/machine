@@ -42,6 +42,8 @@ namespace SIL.Machine.Corpora
         {
             base.Chapter(state, number, marker, altNumber, pubNumber);
             ProcessTokens(state);
+            if (_prevVerseRef.IsDefault)
+                AddTrailingTokens();
             VerseRef vr = state.VerseRef;
             // The versification of verse 0 cannot properly be changed
             vr.Verse = "1";
