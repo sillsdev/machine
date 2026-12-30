@@ -1,0 +1,2325 @@
+{
+ "note": "Made-up USFM for position tests. Optional tokens: [start, end) of each token from tokenizing with whitespace preserved; textPieces: range of each text or optional break the parser hands over. All positions are UTF-16 code units (machine.py tests convert them to code points). Used unchanged by machine, machine.js and machine.py.",
+ "cases": [
+  {
+   "id": "astral",
+   "usfm": "\\id GEN\n\\c 1\n\\p\n\\v 1 a😀b \\w 😀 x|lemma=\"😀\"\\w* c\n",
+   "tokens": [
+    [
+     0,
+     7
+    ],
+    [
+     7,
+     8
+    ],
+    [
+     8,
+     12
+    ],
+    [
+     12,
+     13
+    ],
+    [
+     13,
+     15
+    ],
+    [
+     15,
+     16
+    ],
+    [
+     16,
+     20
+    ],
+    [
+     20,
+     26
+    ],
+    [
+     26,
+     28
+    ],
+    [
+     28,
+     33
+    ],
+    [
+     33,
+     44
+    ],
+    [
+     44,
+     47
+    ],
+    [
+     47,
+     50
+    ]
+   ],
+   "textPieces": [
+    [
+     7,
+     8
+    ],
+    [
+     12,
+     13
+    ],
+    [
+     15,
+     16
+    ],
+    [
+     20,
+     26
+    ],
+    [
+     28,
+     33
+    ],
+    [
+     47,
+     50
+    ]
+   ]
+  },
+  {
+   "id": "crlf",
+   "usfm": "\\id GEN\r\n\\c 1\r\n\\p\r\n\\v 1 one  two\r\nthree\r\n\\v 2 four\r\n",
+   "tokens": [
+    [
+     0,
+     7
+    ],
+    [
+     7,
+     9
+    ],
+    [
+     9,
+     13
+    ],
+    [
+     13,
+     15
+    ],
+    [
+     15,
+     17
+    ],
+    [
+     17,
+     19
+    ],
+    [
+     19,
+     23
+    ],
+    [
+     23,
+     41
+    ],
+    [
+     41,
+     45
+    ],
+    [
+     45,
+     52
+    ]
+   ],
+   "textPieces": [
+    [
+     7,
+     9
+    ],
+    [
+     13,
+     15
+    ],
+    [
+     17,
+     19
+    ],
+    [
+     23,
+     41
+    ],
+    [
+     45,
+     52
+    ]
+   ]
+  },
+  {
+   "id": "optbreak",
+   "usfm": "\\p one//two // three //",
+   "tokens": [
+    [
+     0,
+     2
+    ],
+    [
+     2,
+     23
+    ]
+   ],
+   "textPieces": [
+    [
+     2,
+     6
+    ],
+    [
+     6,
+     8
+    ],
+    [
+     8,
+     12
+    ],
+    [
+     12,
+     14
+    ],
+    [
+     14,
+     21
+    ],
+    [
+     21,
+     23
+    ],
+    [
+     23,
+     23
+    ]
+   ]
+  },
+  {
+   "id": "tilde",
+   "usfm": "\\p a~~b~c ~",
+   "tokens": [
+    [
+     0,
+     2
+    ],
+    [
+     2,
+     11
+    ]
+   ],
+   "textPieces": [
+    [
+     2,
+     11
+    ]
+   ]
+  },
+  {
+   "id": "zero-width",
+   "usfm": "\\p a​ b​​c ​ d",
+   "tokens": [
+    [
+     0,
+     2
+    ],
+    [
+     2,
+     14
+    ]
+   ],
+   "textPieces": [
+    [
+     2,
+     14
+    ]
+   ]
+  },
+  {
+   "id": "bom",
+   "usfm": "﻿\\id GEN\n\\p x",
+   "tokens": [
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     8
+    ],
+    [
+     8,
+     9
+    ],
+    [
+     9,
+     11
+    ],
+    [
+     11,
+     13
+    ]
+   ],
+   "textPieces": [
+    [
+     0,
+     1
+    ],
+    [
+     8,
+     9
+    ],
+    [
+     11,
+     13
+    ]
+   ]
+  },
+  {
+   "id": "milestone",
+   "usfm": "\\p \\qt-s |sid=\"q1\" who=\"x\"\\*text\\qt-e |eid=\"q1\"\\*\\ts-s\\*more",
+   "tokens": [
+    [
+     0,
+     2
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     28
+    ],
+    [
+     28,
+     32
+    ],
+    [
+     32,
+     49
+    ],
+    [
+     49,
+     56
+    ],
+    [
+     56,
+     60
+    ]
+   ],
+   "textPieces": [
+    [
+     2,
+     3
+    ],
+    [
+     28,
+     32
+    ],
+    [
+     56,
+     60
+    ]
+   ]
+  },
+  {
+   "id": "milestone-unfinished",
+   "usfm": "\\p a \\ts-s |sid=\"x\" more \\v 1 b",
+   "tokens": [
+    [
+     0,
+     2
+    ],
+    [
+     2,
+     5
+    ],
+    [
+     5,
+     25
+    ],
+    [
+     25,
+     29
+    ],
+    [
+     29,
+     31
+    ]
+   ],
+   "textPieces": [
+    [
+     2,
+     5
+    ],
+    [
+     5,
+     25
+    ],
+    [
+     29,
+     31
+    ]
+   ]
+  },
+  {
+   "id": "fig-legacy",
+   "usfm": "\\p \\fig A caption|a.jpg|col|1:1|(c)|text|1:1\\fig* after",
+   "tokens": [
+    [
+     0,
+     2
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     7
+    ],
+    [
+     7,
+     44
+    ],
+    [
+     44,
+     49
+    ],
+    [
+     49,
+     55
+    ]
+   ],
+   "textPieces": [
+    [
+     2,
+     3
+    ],
+    [
+     7,
+     44
+    ],
+    [
+     49,
+     55
+    ]
+   ]
+  },
+  {
+   "id": "fig-attrs",
+   "usfm": "\\p \\fig A caption|src=\"a.jpg\" size=\"col\"\\fig* after",
+   "tokens": [
+    [
+     0,
+     2
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     7
+    ],
+    [
+     7,
+     17
+    ],
+    [
+     17,
+     40
+    ],
+    [
+     40,
+     45
+    ],
+    [
+     45,
+     51
+    ]
+   ],
+   "textPieces": [
+    [
+     2,
+     3
+    ],
+    [
+     7,
+     17
+    ],
+    [
+     45,
+     51
+    ]
+   ]
+  },
+  {
+   "id": "note",
+   "usfm": "\\p \\v 1 a\\f + \\fr 1.1 \\ft note\\f* b\\f* c\n\\p x",
+   "tokens": [
+    [
+     0,
+     2
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     7
+    ],
+    [
+     7,
+     9
+    ],
+    [
+     9,
+     13
+    ],
+    [
+     13,
+     14
+    ],
+    [
+     14,
+     17
+    ],
+    [
+     17,
+     22
+    ],
+    [
+     22,
+     25
+    ],
+    [
+     25,
+     30
+    ],
+    [
+     30,
+     33
+    ],
+    [
+     33,
+     35
+    ],
+    [
+     35,
+     38
+    ],
+    [
+     38,
+     41
+    ],
+    [
+     41,
+     43
+    ],
+    [
+     43,
+     45
+    ]
+   ],
+   "textPieces": [
+    [
+     2,
+     3
+    ],
+    [
+     7,
+     9
+    ],
+    [
+     13,
+     14
+    ],
+    [
+     17,
+     22
+    ],
+    [
+     25,
+     30
+    ],
+    [
+     33,
+     35
+    ],
+    [
+     38,
+     41
+    ],
+    [
+     43,
+     45
+    ]
+   ]
+  },
+  {
+   "id": "attributes",
+   "usfm": "\\p \\w gloss|strong=\"G1\" lemma=\"x\"\\w* and \\w two|lemma=\"two\"\\w*.",
+   "tokens": [
+    [
+     0,
+     2
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     5
+    ],
+    [
+     5,
+     11
+    ],
+    [
+     11,
+     33
+    ],
+    [
+     33,
+     36
+    ],
+    [
+     36,
+     41
+    ],
+    [
+     41,
+     43
+    ],
+    [
+     43,
+     47
+    ],
+    [
+     47,
+     59
+    ],
+    [
+     59,
+     62
+    ],
+    [
+     62,
+     63
+    ]
+   ],
+   "textPieces": [
+    [
+     2,
+     3
+    ],
+    [
+     5,
+     11
+    ],
+    [
+     36,
+     41
+    ],
+    [
+     43,
+     47
+    ],
+    [
+     62,
+     63
+    ]
+   ]
+  },
+  {
+   "id": "nested",
+   "usfm": "\\p \\nd a \\+w b|lemma=\"c\"\\+w*\\nd* \\bd b\\bd*\\p\\v 2 x"
+  },
+  {
+   "id": "table",
+   "usfm": "\\tr \\tc1 a \\tcr2 b\n\\tr \\tc1 c \\tcr2 d"
+  },
+  {
+   "id": "sidebar",
+   "usfm": "\\esb \\cat people\\cat*\n\\p inside\n\\esbe\n\\p after"
+  },
+  {
+   "id": "trailing-space",
+   "usfm": "\\p one \\p two \\c 2 \\p three ",
+   "tokens": [
+    [
+     0,
+     2
+    ],
+    [
+     2,
+     7
+    ],
+    [
+     7,
+     9
+    ],
+    [
+     9,
+     14
+    ],
+    [
+     14,
+     18
+    ],
+    [
+     18,
+     19
+    ],
+    [
+     19,
+     21
+    ],
+    [
+     21,
+     28
+    ]
+   ],
+   "textPieces": [
+    [
+     2,
+     6
+    ],
+    [
+     9,
+     13
+    ],
+    [
+     18,
+     18
+    ],
+    [
+     21,
+     27
+    ]
+   ]
+  },
+  {
+   "id": "no-newlines",
+   "usfm": "\\id GEN \\c 1 \\p \\v 1 one \\v 2 two \\f + \\ft n\\f* three",
+   "tokens": [
+    [
+     0,
+     7
+    ],
+    [
+     7,
+     8
+    ],
+    [
+     8,
+     12
+    ],
+    [
+     12,
+     13
+    ],
+    [
+     13,
+     15
+    ],
+    [
+     15,
+     16
+    ],
+    [
+     16,
+     20
+    ],
+    [
+     20,
+     25
+    ],
+    [
+     25,
+     29
+    ],
+    [
+     29,
+     34
+    ],
+    [
+     34,
+     38
+    ],
+    [
+     38,
+     39
+    ],
+    [
+     39,
+     42
+    ],
+    [
+     42,
+     44
+    ],
+    [
+     44,
+     47
+    ],
+    [
+     47,
+     53
+    ]
+   ],
+   "textPieces": [
+    [
+     7,
+     7
+    ],
+    [
+     12,
+     12
+    ],
+    [
+     15,
+     16
+    ],
+    [
+     20,
+     25
+    ],
+    [
+     29,
+     34
+    ],
+    [
+     38,
+     39
+    ],
+    [
+     42,
+     44
+    ],
+    [
+     47,
+     53
+    ]
+   ]
+  },
+  {
+   "id": "verse-ranges",
+   "usfm": "\\c 1\\p\\v 1-2 one \\v 3 \\va 4\\va* two \\vp 5\\vp* three \\ca 2\\ca* x"
+  },
+  {
+   "id": "broken0",
+   "usfm": "\\"
+  },
+  {
+   "id": "broken1",
+   "usfm": "\\p"
+  },
+  {
+   "id": "broken2",
+   "usfm": "\\p "
+  },
+  {
+   "id": "broken3",
+   "usfm": "\\p \\"
+  },
+  {
+   "id": "broken4",
+   "usfm": "\\p \\w"
+  },
+  {
+   "id": "broken5",
+   "usfm": "\\p \\w "
+  },
+  {
+   "id": "broken6",
+   "usfm": "\\p \\w x"
+  },
+  {
+   "id": "broken7",
+   "usfm": "\\p \\w x|"
+  },
+  {
+   "id": "broken8",
+   "usfm": "\\p \\w x|lemma"
+  },
+  {
+   "id": "broken9",
+   "usfm": "\\p \\w x|lemma="
+  },
+  {
+   "id": "broken10",
+   "usfm": "\\p \\w x|lemma=\""
+  },
+  {
+   "id": "broken11",
+   "usfm": "\\p \\w x|lemma=\"y"
+  },
+  {
+   "id": "broken12",
+   "usfm": "\\p \\w x|lemma=\"y\""
+  },
+  {
+   "id": "broken13",
+   "usfm": "\\p \\w x|lemma=\"y\"\\w"
+  },
+  {
+   "id": "broken14",
+   "usfm": "\\p \\w x\\w*"
+  },
+  {
+   "id": "broken15",
+   "usfm": "\\p x\\w*"
+  },
+  {
+   "id": "broken16",
+   "usfm": "\\p \\f + \\ft x"
+  },
+  {
+   "id": "broken17",
+   "usfm": "\\p \\f"
+  },
+  {
+   "id": "broken18",
+   "usfm": "\\p \\f +"
+  },
+  {
+   "id": "broken19",
+   "usfm": "\\p \\f + \\fr"
+  },
+  {
+   "id": "broken20",
+   "usfm": "\\p \\f + \\f*"
+  },
+  {
+   "id": "broken21",
+   "usfm": "\\f + x\\f*"
+  },
+  {
+   "id": "broken22",
+   "usfm": "\\v"
+  },
+  {
+   "id": "broken23",
+   "usfm": "\\v "
+  },
+  {
+   "id": "broken24",
+   "usfm": "\\v 1"
+  },
+  {
+   "id": "broken25",
+   "usfm": "\\v 1 "
+  },
+  {
+   "id": "broken26",
+   "usfm": "\\v x y"
+  },
+  {
+   "id": "broken27",
+   "usfm": "\\c"
+  },
+  {
+   "id": "broken28",
+   "usfm": "\\c "
+  },
+  {
+   "id": "broken29",
+   "usfm": "\\c 1"
+  },
+  {
+   "id": "broken30",
+   "usfm": "\\c x"
+  },
+  {
+   "id": "broken31",
+   "usfm": "\\id"
+  },
+  {
+   "id": "broken32",
+   "usfm": "\\id "
+  },
+  {
+   "id": "broken33",
+   "usfm": "\\id GEN"
+  },
+  {
+   "id": "broken34",
+   "usfm": "\\id GEN\\"
+  },
+  {
+   "id": "broken35",
+   "usfm": "\\id \\p"
+  },
+  {
+   "id": "broken36",
+   "usfm": "\\p \\+"
+  },
+  {
+   "id": "broken37",
+   "usfm": "\\p \\+nd"
+  },
+  {
+   "id": "broken38",
+   "usfm": "\\p \\+nd x"
+  },
+  {
+   "id": "broken39",
+   "usfm": "\\p \\+nd x\\+nd*"
+  },
+  {
+   "id": "broken40",
+   "usfm": "\\p \\nd \\+w x\\+w*\\nd*"
+  },
+  {
+   "id": "broken41",
+   "usfm": "\\p \\nd \\+w x\\nd*"
+  },
+  {
+   "id": "broken42",
+   "usfm": "\\p \\*"
+  },
+  {
+   "id": "broken43",
+   "usfm": "\\p x\\*"
+  },
+  {
+   "id": "broken44",
+   "usfm": "\\p \\zms\\*"
+  },
+  {
+   "id": "broken45",
+   "usfm": "\\p \\zms-s |x=\"1\"\\*"
+  },
+  {
+   "id": "broken46",
+   "usfm": "\\p \\zms-s | x=\"1\"\\*"
+  },
+  {
+   "id": "broken47",
+   "usfm": "\\p \\zms-s |x=\"1\" \\*"
+  },
+  {
+   "id": "broken48",
+   "usfm": "\\p \\zms-e\\*"
+  },
+  {
+   "id": "broken49",
+   "usfm": "\\p \\zms-s"
+  },
+  {
+   "id": "broken50",
+   "usfm": "\\p \\zms-s x"
+  },
+  {
+   "id": "broken51",
+   "usfm": "\\p \\ts\\*"
+  },
+  {
+   "id": "broken52",
+   "usfm": "\\p \\ts"
+  },
+  {
+   "id": "broken53",
+   "usfm": "\\p \\ts-s|sid=\"1\"\\*"
+  },
+  {
+   "id": "broken54",
+   "usfm": "\\p \\qt-s |sid=\"q\" who=\"J\"\\*x\\qt-e |eid=\"q\"\\*"
+  },
+  {
+   "id": "broken55",
+   "usfm": "\\qt-s\\*x\\qt-e\\*"
+  },
+  {
+   "id": "crlf0",
+   "usfm": "\\id GEN\r\n\\c 1\r\n\\p\r\n\\v 1 a\r\nb\r\n"
+  },
+  {
+   "id": "crlf1",
+   "usfm": "\\p a\rb\rc"
+  },
+  {
+   "id": "crlf2",
+   "usfm": "\\p a\r\n\r\nb"
+  },
+  {
+   "id": "crlf3",
+   "usfm": "\\p a \r\n b"
+  },
+  {
+   "id": "crlf4",
+   "usfm": "\\p\r\n\\v 1 x\r\n\\v 2 y"
+  },
+  {
+   "id": "crlf5",
+   "usfm": "\\p a\n\r b"
+  },
+  {
+   "id": "crlf6",
+   "usfm": "\\p a b"
+  },
+  {
+   "id": "crlf7",
+   "usfm": "\\p ab"
+  },
+  {
+   "id": "crlf8",
+   "usfm": "\\p a\u000bb\fc"
+  },
+  {
+   "id": "crlf9",
+   "usfm": "\\f + \\ft a\r\n\\f*"
+  },
+  {
+   "id": "crlf10",
+   "usfm": "\\p \\w a|x=\"1\"\r\n\\w*"
+  },
+  {
+   "id": "crlf11",
+   "usfm": "\\p \\w a|x=\"1\r\n2\"\\w*"
+  },
+  {
+   "id": "nobreak0",
+   "usfm": "\\id GEN \\c 1 \\p \\v 1 a \\v 2 b"
+  },
+  {
+   "id": "nobreak1",
+   "usfm": "\\id GEN\\c 1\\p\\v 1 a\\v 2 b"
+  },
+  {
+   "id": "nobreak2",
+   "usfm": "\\p\\v 1\\w a\\w*\\v 2\\f + \\ft x\\f*b"
+  },
+  {
+   "id": "nobreak3",
+   "usfm": "\\p a\\nd b\\nd*c\\bd d\\bd*"
+  },
+  {
+   "id": "nobreak4",
+   "usfm": "\\p\\nd a\\+bd b\\+bd*\\nd*"
+  },
+  {
+   "id": "nobreak5",
+   "usfm": "\\p\\v 1-3 x"
+  },
+  {
+   "id": "nobreak6",
+   "usfm": "\\p\\v 1a x\\v 1b y"
+  },
+  {
+   "id": "nobreak7",
+   "usfm": "\\p\\v 1‚2 x"
+  },
+  {
+   "id": "nobreak8",
+   "usfm": "\\p\\v ‏1‏-‏2 x"
+  },
+  {
+   "id": "nobreak9",
+   "usfm": "\\p\\v ‎2‎-‎1 x"
+  },
+  {
+   "id": "nobreak10",
+   "usfm": "\\c 1\\cl Ch\\p\\v 1 a"
+  },
+  {
+   "id": "nobreak11",
+   "usfm": "\\c 1\\cd X\\p x"
+  },
+  {
+   "id": "astral0",
+   "usfm": "\\p 𠀀 \\w 𠀁|lemma=\"𠀂\"\\w* 😀\\f + \\ft 𠀀\\f*"
+  },
+  {
+   "id": "astral1",
+   "usfm": "\\p 𠀀𠀁\\nd 𠀂\\nd*"
+  },
+  {
+   "id": "astral2",
+   "usfm": "\\p𠀀"
+  },
+  {
+   "id": "astral3",
+   "usfm": "\\p 😀\\v 1 😀"
+  },
+  {
+   "id": "astral4",
+   "usfm": "\\p a​b ​ \\v 1​x"
+  },
+  {
+   "id": "astral5",
+   "usfm": "\\p   x 　 y  z"
+  },
+  {
+   "id": "astral6",
+   "usfm": "\\p ﻿x"
+  },
+  {
+   "id": "astral7",
+   "usfm": "﻿\\id GEN"
+  },
+  {
+   "id": "astral8",
+   "usfm": "\\p é\\w é|lemma=\"é\"\\w*"
+  },
+  {
+   "id": "astral9",
+   "usfm": "\\p \\w x|lemma=\"a​b\"\\w*"
+  },
+  {
+   "id": "astral10",
+   "usfm": "\\p \\w x| lemma=\"a\"\\w*"
+  },
+  {
+   "id": "astral11",
+   "usfm": "\\p \\w x|lemma = \"a\"\\w*"
+  },
+  {
+   "id": "astral12",
+   "usfm": "\\p \\w x| lemma = \"a\" \\w*"
+  },
+  {
+   "id": "unk0",
+   "usfm": "\\p \\z x\\z*"
+  },
+  {
+   "id": "unk1",
+   "usfm": "\\p \\zfoo x\\zfoo*"
+  },
+  {
+   "id": "unk2",
+   "usfm": "\\p \\zms\\*"
+  },
+  {
+   "id": "unk3",
+   "usfm": "\\p \\zms-s |a=\"1\"\\*x\\zms-e\\*"
+  },
+  {
+   "id": "unk4",
+   "usfm": "\\p \\xyz x\\xyz*"
+  },
+  {
+   "id": "unk5",
+   "usfm": "\\p \\xyz x"
+  },
+  {
+   "id": "unk6",
+   "usfm": "\\xyz"
+  },
+  {
+   "id": "unk7",
+   "usfm": "\\xyz x"
+  },
+  {
+   "id": "unk8",
+   "usfm": "\\p \\+xyz x\\+xyz*"
+  },
+  {
+   "id": "unk9",
+   "usfm": "\\p \\nd \\+xyz x\\+xyz*\\nd*"
+  },
+  {
+   "id": "unk10",
+   "usfm": "\\p \\Z x"
+  },
+  {
+   "id": "unk11",
+   "usfm": "\\p \\W x\\W*"
+  },
+  {
+   "id": "unk12",
+   "usfm": "\\p \\ND x\\ND*"
+  },
+  {
+   "id": "unk13",
+   "usfm": "\\P x"
+  },
+  {
+   "id": "unk14",
+   "usfm": "\\p \\v1 x"
+  },
+  {
+   "id": "unk15",
+   "usfm": "\\p \\c1 x"
+  },
+  {
+   "id": "unk16",
+   "usfm": "\\p \\vp 3\\vp*"
+  },
+  {
+   "id": "unk17",
+   "usfm": "\\zx"
+  },
+  {
+   "id": "unk18",
+   "usfm": "\\z"
+  },
+  {
+   "id": "unk19",
+   "usfm": "\\z\\*"
+  },
+  {
+   "id": "unk20",
+   "usfm": "\\p \\z-s\\*"
+  },
+  {
+   "id": "unk21",
+   "usfm": "\\p \\zq-s\\*x\\zq-e\\*"
+  },
+  {
+   "id": "unk22",
+   "usfm": "\\p \\z1 x"
+  },
+  {
+   "id": "unk23",
+   "usfm": "\\mt3 x"
+  },
+  {
+   "id": "unk24",
+   "usfm": "\\q5 x"
+  },
+  {
+   "id": "unk25",
+   "usfm": "\\li9 x"
+  },
+  {
+   "id": "unk26",
+   "usfm": "\\s9 x"
+  },
+  {
+   "id": "unk27",
+   "usfm": "\\p \\+ x"
+  },
+  {
+   "id": "unk28",
+   "usfm": "\\p \\+\\+nd x"
+  },
+  {
+   "id": "unk29",
+   "usfm": "\\p \\1 x"
+  },
+  {
+   "id": "unk30",
+   "usfm": "\\p \\_ x"
+  },
+  {
+   "id": "nest0",
+   "usfm": "\\p \\nd a \\+w b \\+bd c\\+bd*\\+w*\\nd*"
+  },
+  {
+   "id": "nest1",
+   "usfm": "\\p \\nd a \\+w b\\nd*c"
+  },
+  {
+   "id": "nest2",
+   "usfm": "\\p \\+nd a\\+nd*"
+  },
+  {
+   "id": "nest3",
+   "usfm": "\\p \\nd a\\+nd*"
+  },
+  {
+   "id": "nest4",
+   "usfm": "\\p \\nd a \\nd b\\nd*"
+  },
+  {
+   "id": "nest5",
+   "usfm": "\\p \\nd a \\nd b\\nd*\\nd*"
+  },
+  {
+   "id": "nest6",
+   "usfm": "\\p \\w a \\+nd b\\w* c\\+nd*"
+  },
+  {
+   "id": "nest7",
+   "usfm": "\\p \\f + \\fq a \\+nd b\\+nd*\\f*"
+  },
+  {
+   "id": "nest8",
+   "usfm": "\\p \\f + \\+nd a\\+nd*\\f*"
+  },
+  {
+   "id": "nest9",
+   "usfm": "\\p \\f + \\+nd a\\f*"
+  },
+  {
+   "id": "nest10",
+   "usfm": "\\p \\f + \\ft a \\+w b\\+w* \\+nd c\\f*"
+  },
+  {
+   "id": "nest11",
+   "usfm": "\\p \\f + \\fq a \\fq b\\f*"
+  },
+  {
+   "id": "nest12",
+   "usfm": "\\p \\x - \\xo 1 \\xt a \\+w b\\+w*\\x*"
+  },
+  {
+   "id": "nest13",
+   "usfm": "\\p \\+w a\\+w*"
+  },
+  {
+   "id": "nest14",
+   "usfm": "\\p \\+f + a\\+f*"
+  },
+  {
+   "id": "nest15",
+   "usfm": "\\p \\f + \\+fq a\\+fq*\\f*"
+  },
+  {
+   "id": "nest16",
+   "usfm": "\\p \\fig x|src=\"a\"\\+nd y\\+nd*\\fig*"
+  },
+  {
+   "id": "attr0",
+   "usfm": "\\p \\w a|lemma=\"x\"\\w*"
+  },
+  {
+   "id": "attr1",
+   "usfm": "\\p \\w a|x\\w*"
+  },
+  {
+   "id": "attr2",
+   "usfm": "\\p \\w a|\"x\"\\w*"
+  },
+  {
+   "id": "attr3",
+   "usfm": "\\p \\w a|lemma=x\\w*"
+  },
+  {
+   "id": "attr4",
+   "usfm": "\\p \\w a|lemma=\"x\" strong=\"H1\"\\w*"
+  },
+  {
+   "id": "attr5",
+   "usfm": "\\p \\w a|lemma=\"x\"strong=\"H1\"\\w*"
+  },
+  {
+   "id": "attr6",
+   "usfm": "\\p \\w a|lemma=\"x\" junk\\w*"
+  },
+  {
+   "id": "attr7",
+   "usfm": "\\p \\w a|junk lemma=\"x\"\\w*"
+  },
+  {
+   "id": "attr8",
+   "usfm": "\\p \\w a|lemma=\"\"\\w*"
+  },
+  {
+   "id": "attr9",
+   "usfm": "\\p \\w a|lemma=\"x\\w*"
+  },
+  {
+   "id": "attr10",
+   "usfm": "\\p \\w a|\\w*"
+  },
+  {
+   "id": "attr11",
+   "usfm": "\\p \\w a|   \\w*"
+  },
+  {
+   "id": "attr12",
+   "usfm": "\\p \\w a|x y\\w*"
+  },
+  {
+   "id": "attr13",
+   "usfm": "\\p \\w a|x=\"1\" x=\"2\"\\w*"
+  },
+  {
+   "id": "attr14",
+   "usfm": "\\p \\w a|x-y=\"1\"\\w*"
+  },
+  {
+   "id": "attr15",
+   "usfm": "\\p \\w a|x_y=\"1\"\\w*"
+  },
+  {
+   "id": "attr16",
+   "usfm": "\\p \\w a|x:y=\"1\"\\w*"
+  },
+  {
+   "id": "attr17",
+   "usfm": "\\p \\w a|lemma=\"x\"\\w* \\w b|\\w*"
+  },
+  {
+   "id": "attr18",
+   "usfm": "\\p \\w a|b|c\\w*"
+  },
+  {
+   "id": "attr19",
+   "usfm": "\\p \\fig cap|src=\"a.jpg\" size=\"col\" ref=\"1:1\"\\fig*"
+  },
+  {
+   "id": "attr20",
+   "usfm": "\\p \\fig cap|a.jpg|col|1:1\\fig*"
+  },
+  {
+   "id": "attr21",
+   "usfm": "\\p \\fig a|b|c|d|e|f|g\\fig*"
+  },
+  {
+   "id": "attr22",
+   "usfm": "\\p \\fig |\\fig*"
+  },
+  {
+   "id": "attr23",
+   "usfm": "\\p \\fig\\fig*"
+  },
+  {
+   "id": "attr24",
+   "usfm": "\\p \\fig x\\fig*"
+  },
+  {
+   "id": "attr25",
+   "usfm": "\\p \\fig |src=\"a\" |\\fig*"
+  },
+  {
+   "id": "attr26",
+   "usfm": "\\p \\jmp text|link-href=\"#x\"\\jmp*"
+  },
+  {
+   "id": "attr27",
+   "usfm": "\\p \\jmp text|href=\"x\"\\jmp*"
+  },
+  {
+   "id": "attr28",
+   "usfm": "\\p \\jmp text|id=\"x\"\\jmp*"
+  },
+  {
+   "id": "attr29",
+   "usfm": "\\p \\rb base|gloss=\"g\"\\rb*"
+  },
+  {
+   "id": "attr30",
+   "usfm": "\\p \\rb a b|g\\rb*"
+  },
+  {
+   "id": "attr31",
+   "usfm": "\\p \\xt Gen 1|link-href=\"GEN 1:1\"\\xt*"
+  },
+  {
+   "id": "attr32",
+   "usfm": "\\p \\ndx a|b=\"c\"\\ndx*"
+  },
+  {
+   "id": "attr33",
+   "usfm": "\\p \\nd a|b=\"c\"\\nd*"
+  },
+  {
+   "id": "attr34",
+   "usfm": "\\p \\+w a|lemma=\"x\"\\+w*"
+  },
+  {
+   "id": "attr35",
+   "usfm": "\\p \\w a|lemma=\"x\" \\w b|lemma=\"y\"\\w*\\w*"
+  },
+  {
+   "id": "attr36",
+   "usfm": "\\p \\qt-s |sid=\"q1\" who=\"x\"\\*a\\qt-e |eid=\"q1\"\\*"
+  },
+  {
+   "id": "attr37",
+   "usfm": "\\p \\ts-s |sid=\"1\"\\*"
+  },
+  {
+   "id": "attr38",
+   "usfm": "\\p \\zms-s |a=\"1\" b=\"2\"\\*"
+  },
+  {
+   "id": "attr39",
+   "usfm": "\\p \\zms-s |default\\*"
+  },
+  {
+   "id": "attr40",
+   "usfm": "\\p \\zms-s |a=\"1\"junk\\*"
+  },
+  {
+   "id": "attr41",
+   "usfm": "\\p \\ts |a=\"1\"\\*"
+  },
+  {
+   "id": "attr42",
+   "usfm": "\\p \\w a | lemma=\"x\" \\w*"
+  },
+  {
+   "id": "attr43",
+   "usfm": "\\p \\w a|lemma=\"x\"\\w* \\w b\\w*"
+  },
+  {
+   "id": "attr44",
+   "usfm": "\\p \\fig |a=\"x\" b=\"y\"\\fig*"
+  },
+  {
+   "id": "attr45",
+   "usfm": "\\p \\fig a|a=\"x\"|b\\fig*"
+  },
+  {
+   "id": "attr46",
+   "usfm": "\\p \\w |lemma=\"x\"\\w*"
+  },
+  {
+   "id": "attr47",
+   "usfm": "\\p \\w\\w*"
+  },
+  {
+   "id": "attr48",
+   "usfm": "\\p \\w |\\w*"
+  },
+  {
+   "id": "mile0",
+   "usfm": "\\p \\ts\\*"
+  },
+  {
+   "id": "mile1",
+   "usfm": "\\p \\ts \\*"
+  },
+  {
+   "id": "mile2",
+   "usfm": "\\p x \\ts\\* y"
+  },
+  {
+   "id": "mile3",
+   "usfm": "\\p \\ts-s |sid=\"a\"\\* x \\ts-e |eid=\"a\"\\*"
+  },
+  {
+   "id": "mile4",
+   "usfm": "\\p \\qt-s\\* x \\qt-e\\*"
+  },
+  {
+   "id": "mile5",
+   "usfm": "\\p \\qt1-s |sid=\"a\"\\* x \\qt1-e |eid=\"a\"\\*"
+  },
+  {
+   "id": "mile6",
+   "usfm": "\\p \\qt-e\\*"
+  },
+  {
+   "id": "mile7",
+   "usfm": "\\p \\zx-s\\*"
+  },
+  {
+   "id": "mile8",
+   "usfm": "\\p \\zx-e\\*"
+  },
+  {
+   "id": "mile9",
+   "usfm": "\\p \\zx-s |a=\"1\" \\* x \\zx-e |a=\"1\" \\*"
+  },
+  {
+   "id": "mile10",
+   "usfm": "\\p \\ts-s\\* \\ts-s\\*"
+  },
+  {
+   "id": "mile11",
+   "usfm": "\\p \\ts-s x\\*"
+  },
+  {
+   "id": "mile12",
+   "usfm": "\\p x\\*"
+  },
+  {
+   "id": "mile13",
+   "usfm": "\\p \\w x\\*"
+  },
+  {
+   "id": "mile14",
+   "usfm": "\\p \\nd x\\* y"
+  },
+  {
+   "id": "mile15",
+   "usfm": "\\p \\f + \\ft a\\*b\\f*"
+  },
+  {
+   "id": "mile16",
+   "usfm": "\\p \\ts\\*\\p x"
+  },
+  {
+   "id": "mile17",
+   "usfm": "\\ts\\*"
+  },
+  {
+   "id": "mile18",
+   "usfm": "\\ts\\*\\ts\\*"
+  },
+  {
+   "id": "mile19",
+   "usfm": "\\p \\ts\\\\*"
+  },
+  {
+   "id": "mile20",
+   "usfm": "\\p \\ts * "
+  },
+  {
+   "id": "note0",
+   "usfm": "\\p \\f + \\ft x\\f*"
+  },
+  {
+   "id": "note1",
+   "usfm": "\\p \\f \\ft x\\f*"
+  },
+  {
+   "id": "note2",
+   "usfm": "\\p \\f +\\ft x\\f*"
+  },
+  {
+   "id": "note3",
+   "usfm": "\\p \\f +\\fr 1\\ft x\\f*"
+  },
+  {
+   "id": "note4",
+   "usfm": "\\p \\f ++ \\ft x\\f*"
+  },
+  {
+   "id": "note5",
+   "usfm": "\\p \\f a \\ft x\\f*"
+  },
+  {
+   "id": "note6",
+   "usfm": "\\p \\f ? \\ft x\\f*"
+  },
+  {
+   "id": "note7",
+   "usfm": "\\p \\fe + \\ft x\\fe*"
+  },
+  {
+   "id": "note8",
+   "usfm": "\\p \\ef + \\ft x\\ef*"
+  },
+  {
+   "id": "note9",
+   "usfm": "\\p \\ef - \\ft x\\ef*"
+  },
+  {
+   "id": "note10",
+   "usfm": "\\p \\x - \\xo 1 \\xt a\\x*"
+  },
+  {
+   "id": "note11",
+   "usfm": "\\p \\ex - \\xo 1 \\xt a\\ex*"
+  },
+  {
+   "id": "note12",
+   "usfm": "\\p \\f + \\cat t\\cat*\\ft x\\f*"
+  },
+  {
+   "id": "note13",
+   "usfm": "\\p \\f + \\ft x \\cat t\\cat* y\\f*"
+  },
+  {
+   "id": "note14",
+   "usfm": "\\p \\f + \\ft x\\cat t\\cat*"
+  },
+  {
+   "id": "note15",
+   "usfm": "\\p \\ef + \\cat a b c\\cat* \\ft x\\ef*"
+  },
+  {
+   "id": "note16",
+   "usfm": "\\p \\esb \\cat sb\\cat*\\p x\\esbe"
+  },
+  {
+   "id": "note17",
+   "usfm": "\\esb\\p x\\esbe"
+  },
+  {
+   "id": "note18",
+   "usfm": "\\esb \\cat a\\cat* \\ms x \\p y \\esbe z"
+  },
+  {
+   "id": "note19",
+   "usfm": "\\esb x"
+  },
+  {
+   "id": "note20",
+   "usfm": "\\esbe"
+  },
+  {
+   "id": "note21",
+   "usfm": "\\p \\f + \\ft x\\p y"
+  },
+  {
+   "id": "note22",
+   "usfm": "\\p \\f + \\ft x\n\\v 1 y"
+  },
+  {
+   "id": "note23",
+   "usfm": "\\p a \\f + \\ft x\\f* \\f + \\ft y\\f*"
+  },
+  {
+   "id": "note24",
+   "usfm": "\\p \\f + x\\f*"
+  },
+  {
+   "id": "note25",
+   "usfm": "\\p \\f  +  x \\f*"
+  },
+  {
+   "id": "note26",
+   "usfm": "\\p \\f + \\f*"
+  },
+  {
+   "id": "note27",
+   "usfm": "\\p \\f +"
+  },
+  {
+   "id": "note28",
+   "usfm": "\\p \\f + \\ft"
+  },
+  {
+   "id": "note29",
+   "usfm": "\\p \\f + \\ft \\f*"
+  },
+  {
+   "id": "note30",
+   "usfm": "\\p \\f\n+ \\ft x\\f*"
+  },
+  {
+   "id": "note31",
+   "usfm": "\\p \\f\t+ x\\f*"
+  },
+  {
+   "id": "table0",
+   "usfm": "\\tr \\tc1 a \\tc2 b"
+  },
+  {
+   "id": "table1",
+   "usfm": "\\tr \\th1 a \\thr2 b"
+  },
+  {
+   "id": "table2",
+   "usfm": "\\tr \\tcr1 a \\tcr2 b \\tcr3-4 c"
+  },
+  {
+   "id": "table3",
+   "usfm": "\\tr \\tc1-2 a \\tc3 b"
+  },
+  {
+   "id": "table4",
+   "usfm": "\\tr \\tc1 a\n\\tr \\tc1 b"
+  },
+  {
+   "id": "table5",
+   "usfm": "\\tc1 a"
+  },
+  {
+   "id": "table6",
+   "usfm": "\\th1 a"
+  },
+  {
+   "id": "table7",
+   "usfm": "\\tr"
+  },
+  {
+   "id": "table8",
+   "usfm": "\\tr \\tc1"
+  },
+  {
+   "id": "table9",
+   "usfm": "\\p \\tr \\tc1 a"
+  },
+  {
+   "id": "table10",
+   "usfm": "\\tr \\tc1 \\v 1 x \\tc2 y"
+  },
+  {
+   "id": "table11",
+   "usfm": "\\p x\\tr \\tc1 a\\p y"
+  },
+  {
+   "id": "table12",
+   "usfm": "\\tr \\tc1 a \\f + \\ft n\\f* \\tc2 b"
+  },
+  {
+   "id": "table13",
+   "usfm": "\\tr \\tc3-1 a"
+  },
+  {
+   "id": "table14",
+   "usfm": "\\tr \\tc2-2 a"
+  },
+  {
+   "id": "table15",
+   "usfm": "\\tr \\tc1-5 a \\tc2-2 b"
+  },
+  {
+   "id": "table16",
+   "usfm": "\\tr \\tcr3-6 a"
+  },
+  {
+   "id": "table17",
+   "usfm": "\\tr \\th2-3 a"
+  },
+  {
+   "id": "table18",
+   "usfm": "\\tr \\tc1 a\\tr \\tc1 b\\p c"
+  },
+  {
+   "id": "table19",
+   "usfm": "\\tr \\tc1 a \\nd b \\tc2 c\\nd*"
+  },
+  {
+   "id": "optbr0",
+   "usfm": "\\p a // b"
+  },
+  {
+   "id": "optbr1",
+   "usfm": "\\p a//b"
+  },
+  {
+   "id": "optbr2",
+   "usfm": "\\p a //"
+  },
+  {
+   "id": "optbr3",
+   "usfm": "\\p //"
+  },
+  {
+   "id": "optbr4",
+   "usfm": "\\p a // b // c"
+  },
+  {
+   "id": "optbr5",
+   "usfm": "\\p a ///b"
+  },
+  {
+   "id": "optbr6",
+   "usfm": "\\p a http://x.y/z b"
+  },
+  {
+   "id": "optbr7",
+   "usfm": "\\p \\w a//b\\w*"
+  },
+  {
+   "id": "optbr8",
+   "usfm": "\\p \\f + \\ft a//b\\f*"
+  },
+  {
+   "id": "optbr9",
+   "usfm": "\\p \\v 1 a//b"
+  },
+  {
+   "id": "optbr10",
+   "usfm": "\\p a~b"
+  },
+  {
+   "id": "optbr11",
+   "usfm": "\\p a ~ b"
+  },
+  {
+   "id": "optbr12",
+   "usfm": "\\p a~~b"
+  },
+  {
+   "id": "optbr13",
+   "usfm": "\\q1 a // \\q2 b"
+  },
+  {
+   "id": "optbr14",
+   "usfm": "\\p \\x - \\xo 1 \\xt a // b\\x*"
+  },
+  {
+   "id": "optbr15",
+   "usfm": "\\p a\\\\b"
+  },
+  {
+   "id": "optbr16",
+   "usfm": "\\p a \\\\ b"
+  },
+  {
+   "id": "optbr17",
+   "usfm": "\\p a/ /b"
+  },
+  {
+   "id": "optbr18",
+   "usfm": "\\p /"
+  },
+  {
+   "id": "optbr19",
+   "usfm": "\\p \\w a // b|lemma=\"x\"\\w*"
+  },
+  {
+   "id": "optbr20",
+   "usfm": "\\p \\w a|lemma=\"x // y\"\\w*"
+  },
+  {
+   "id": "optbr21",
+   "usfm": "\\p a // \\v 1 b"
+  },
+  {
+   "id": "optbr22",
+   "usfm": "\\p // \\v 1 b"
+  },
+  {
+   "id": "verse0",
+   "usfm": "\\id GEN\n\\c 1\n\\p\n\\v 1 a\n\\v 1 b"
+  },
+  {
+   "id": "verse1",
+   "usfm": "\\id GEN\n\\c 1\n\\p\n\\v 2 a\n\\v 1 b"
+  },
+  {
+   "id": "verse2",
+   "usfm": "\\id GEN\n\\c 2\n\\p\n\\v 1 a\n\\c 1\n\\p\n\\v 1 b"
+  },
+  {
+   "id": "verse3",
+   "usfm": "\\id GEN\n\\c 1\n\\p\n\\v 0 a"
+  },
+  {
+   "id": "verse4",
+   "usfm": "\\id GEN\n\\c 1\n\\v 0 a\n\\p\n\\v 1 b"
+  },
+  {
+   "id": "verse5",
+   "usfm": "\\id GEN\n\\c 1\n\\ms x\n\\p\n\\v 1 b"
+  },
+  {
+   "id": "verse6",
+   "usfm": "\\id GEN\n\\c 1\n\\s x\n\\r y\n\\p\n\\v 1 b\n\\s z\n\\p\n\\v 2 c"
+  },
+  {
+   "id": "verse7",
+   "usfm": "\\id GEN\n\\c 1\n\\p\n\\v 1 a\n\\id EXO\n\\c 1\n\\p\n\\v 1 b"
+  },
+  {
+   "id": "verse8",
+   "usfm": "\\id XXX\n\\c 1\n\\p\n\\v 1 a"
+  },
+  {
+   "id": "verse9",
+   "usfm": "\\id gen\n\\c 1\n\\p\n\\v 1 a"
+  },
+  {
+   "id": "verse10",
+   "usfm": "\\id GEN Genesis\n\\c 1\n\\p\n\\v 1 a"
+  },
+  {
+   "id": "verse11",
+   "usfm": "\\id\\c 1\\p\\v 1 a"
+  },
+  {
+   "id": "verse12",
+   "usfm": "\\id GEN\n\\c 1 \\ca 2\\ca* \\cp A\n\\p\n\\v 1 \\va 2\\va* \\vp B\\vp* a"
+  },
+  {
+   "id": "verse13",
+   "usfm": "\\c 1\\ca 2\\ca*\\p\\v 1 x"
+  },
+  {
+   "id": "verse14",
+   "usfm": "\\c 1\\cp x\\p\\v 1 y"
+  },
+  {
+   "id": "verse15",
+   "usfm": "\\p \\v 1 \\va 1a\\va* \\vp 1b\\vp* text"
+  },
+  {
+   "id": "verse16",
+   "usfm": "\\p \\v 1 \\vp 1b text"
+  },
+  {
+   "id": "verse17",
+   "usfm": "\\id GEN\n\\c 1\n\\p\n\\v 1-2 a\n\\v 3 b"
+  },
+  {
+   "id": "verse18",
+   "usfm": "\\id GEN\n\\c 1\n\\p\n\\v 2-1 a"
+  },
+  {
+   "id": "verse19",
+   "usfm": "\\id GEN\n\\c 1\n\\p\n\\v 1,3 a"
+  },
+  {
+   "id": "verse20",
+   "usfm": "\\id GEN\n\\c 1\n\\p\n\\v 1a-2b a"
+  },
+  {
+   "id": "verse21",
+   "usfm": "\\id GEN\n\\c 1\n\\p\n\\v x a"
+  },
+  {
+   "id": "verse22",
+   "usfm": "\\id GEN\n\\c 1\n\\p\n\\v 1\n\\v 2\n\\v 3 x"
+  },
+  {
+   "id": "verse23",
+   "usfm": "\\id GEN\n\\c 1\n\\q1 \\v 1 a\n\\q2 b\n\\b\n\\q1 \\v 2 c"
+  },
+  {
+   "id": "verse24",
+   "usfm": "\\id GEN\n\\c 1\n\\p \\v 1 \\wj a\\wj*"
+  },
+  {
+   "id": "misc0",
+   "usfm": "\\li1 \\liv1 a\\liv1* b"
+  },
+  {
+   "id": "misc1",
+   "usfm": "\\li1 a"
+  },
+  {
+   "id": "misc2",
+   "usfm": "\\liv1 a"
+  },
+  {
+   "id": "misc3",
+   "usfm": "\\li \\lik a\\lik* \\liv1 b\\liv1*"
+  },
+  {
+   "id": "misc4",
+   "usfm": "\\lh x\n\\li1 a\n\\lf y"
+  },
+  {
+   "id": "misc5",
+   "usfm": "\\p \\wj a\\wj* \\wj b"
+  },
+  {
+   "id": "misc6",
+   "usfm": "\\p \\bd a \\it b\\it* c\\bd*"
+  },
+  {
+   "id": "misc7",
+   "usfm": "\\p \\bd a \\it b\\bd* c\\it*"
+  },
+  {
+   "id": "misc8",
+   "usfm": "\\p \\em a\\em"
+  },
+  {
+   "id": "misc9",
+   "usfm": "\\p \\sc a"
+  },
+  {
+   "id": "misc10",
+   "usfm": "\\p \\bd a\n\\p b"
+  },
+  {
+   "id": "misc11",
+   "usfm": "\\p \\bd a\n\\v 1 b\\bd*"
+  },
+  {
+   "id": "misc12",
+   "usfm": "\\q1 \\bd a\\q2 b\\bd*"
+  },
+  {
+   "id": "misc13",
+   "usfm": "\\p \\qs Selah\\qs*"
+  },
+  {
+   "id": "misc14",
+   "usfm": "\\q1 a \\qac b\\qac*"
+  },
+  {
+   "id": "misc15",
+   "usfm": "\\d x"
+  },
+  {
+   "id": "misc16",
+   "usfm": "\\p \\sp x"
+  },
+  {
+   "id": "misc17",
+   "usfm": "\\sp S\n\\p x"
+  },
+  {
+   "id": "misc18",
+   "usfm": "\\p \\pro x\\pro*"
+  },
+  {
+   "id": "misc19",
+   "usfm": "\\ide UTF-8\n\\id GEN"
+  },
+  {
+   "id": "misc20",
+   "usfm": "\\id GEN\n\\ide UTF-8\n\\h x\n\\toc1 y\n\\mt z\n\\ie"
+  },
+  {
+   "id": "misc21",
+   "usfm": "\\periph Title\n\\p x"
+  },
+  {
+   "id": "misc22",
+   "usfm": "\\id FRT\n\\periph x|id=\"a\"\n\\p y"
+  },
+  {
+   "id": "misc23",
+   "usfm": "\\p x \\ior 1\\ior*\\iot a\\io1 b\\ior 2\\ior*"
+  },
+  {
+   "id": "misc24",
+   "usfm": "\\cl x"
+  },
+  {
+   "id": "misc25",
+   "usfm": "\\p \\k x\\k*"
+  },
+  {
+   "id": "misc26",
+   "usfm": "\\p \\rq x\\rq*"
+  },
+  {
+   "id": "misc27",
+   "usfm": "\\p \\rq x \\w y\\w*\\rq*"
+  },
+  {
+   "id": "misc28",
+   "usfm": "\\p a\\rq b\\rq*"
+  },
+  {
+   "id": "misc29",
+   "usfm": "\\p \\tl x\\tl*"
+  },
+  {
+   "id": "ws0",
+   "usfm": ""
+  },
+  {
+   "id": "ws1",
+   "usfm": " "
+  },
+  {
+   "id": "ws2",
+   "usfm": "\n"
+  },
+  {
+   "id": "ws3",
+   "usfm": "\r\n"
+  },
+  {
+   "id": "ws4",
+   "usfm": "\t"
+  },
+  {
+   "id": "ws5",
+   "usfm": "x"
+  },
+  {
+   "id": "ws6",
+   "usfm": " x "
+  },
+  {
+   "id": "ws7",
+   "usfm": "\n\nx\n\n"
+  },
+  {
+   "id": "ws8",
+   "usfm": "x y"
+  },
+  {
+   "id": "ws9",
+   "usfm": "x\ny"
+  },
+  {
+   "id": "ws10",
+   "usfm": "x\r\ny"
+  },
+  {
+   "id": "ws11",
+   "usfm": "​"
+  },
+  {
+   "id": "ws12",
+   "usfm": " "
+  },
+  {
+   "id": "ws13",
+   "usfm": "  \\p  x  "
+  },
+  {
+   "id": "ws14",
+   "usfm": "\\p   x   y   z   "
+  },
+  {
+   "id": "ws15",
+   "usfm": "\\p x  \\v 1  y  "
+  },
+  {
+   "id": "ws16",
+   "usfm": "\\p x\n\n\n y"
+  },
+  {
+   "id": "ws17",
+   "usfm": "\\p\n\n\nx"
+  },
+  {
+   "id": "ws18",
+   "usfm": "\\p\n\\v 1\nx\ny\n"
+  },
+  {
+   "id": "ws19",
+   "usfm": "\\p a  b"
+  },
+  {
+   "id": "ws20",
+   "usfm": "\\p a　b"
+  },
+  {
+   "id": "ws21",
+   "usfm": "\\p  　 x"
+  },
+  {
+   "id": "ws22",
+   "usfm": "\\p a ​ b"
+  },
+  {
+   "id": "ws23",
+   "usfm": "\\p　x"
+  },
+  {
+   "id": "ws24",
+   "usfm": "\\p x"
+  },
+  {
+   "id": "ws25",
+   "usfm": "\\p​x"
+  },
+  {
+   "id": "ws26",
+   "usfm": "\\p\tx"
+  },
+  {
+   "id": "ws27",
+   "usfm": "\\p\rx"
+  },
+  {
+   "id": "ws28",
+   "usfm": "\\v 1 x"
+  },
+  {
+   "id": "ws29",
+   "usfm": "\\v 1 x"
+  },
+  {
+   "id": "ws30",
+   "usfm": "\\c 1"
+  },
+  {
+   "id": "ws31",
+   "usfm": "\\id GEN"
+  },
+  {
+   "id": "ws32",
+   "usfm": "\\w x\\w*"
+  },
+  {
+   "id": "ws33",
+   "usfm": "\\p x\\w y\\w*z"
+  },
+  {
+   "id": "ws34",
+   "usfm": "\\p x\\w\ny\\w*"
+  },
+  {
+   "id": "ws35",
+   "usfm": "\\p x \n \\w y\\w* \n z"
+  }
+ ]
+}
