@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace SIL.Machine.Corpora
@@ -125,12 +126,26 @@ namespace SIL.Machine.Corpora
             }
         }
 
+        // A byte order mark still selects UTF-16 or UTF-32 in both reads
+        private static string[] ReadStylesheetFile(string fileName)
+        {
+            try
+            {
+                return File.ReadAllLines(fileName, new UTF8Encoding(false, true));
+            }
+            catch (DecoderFallbackException)
+            {
+                Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+                return File.ReadAllLines(fileName, Encoding.GetEncoding(1252));
+            }
+        }
+
         private void Parse(string stylesheetFileName)
         {
             IEnumerable<string> lines;
             if (File.Exists(stylesheetFileName))
             {
-                lines = File.ReadAllLines(stylesheetFileName);
+                lines = ReadStylesheetFile(stylesheetFileName);
             }
             else
             {
