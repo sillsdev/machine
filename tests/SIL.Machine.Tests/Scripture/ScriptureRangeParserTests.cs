@@ -6,6 +6,28 @@ namespace SIL.Machine.Scripture;
 [TestFixture]
 public class ScriptureRangeParserTests
 {
+    [TestCaseSource(nameof(ChangeVersificationCases))]
+    public void ChangeVersification(
+        string? sourceRange,
+        ScrVers sourceVersification,
+        ScrVers? targetVersification,
+        Dictionary<string, List<int>>? expectedOutput,
+        bool throwsException
+    )
+    {
+        var parser = new ScriptureRangeParser(sourceVersification);
+        Dictionary<string, List<int>>? sourceChapters = sourceRange is null ? null : parser.GetChapters(sourceRange);
+        if (!throwsException)
+        {
+            Dictionary<string, List<int>> actual = parser.ChangeVersification(sourceChapters, targetVersification);
+            Assert.That(actual, Is.EqualTo(expectedOutput));
+        }
+        else
+        {
+            Assert.Throws<ArgumentNullException>(() => parser.ChangeVersification(sourceChapters, targetVersification));
+        }
+    }
+
     [TestCaseSource(nameof(GetCases))]
     public void GetChapters(string rangeString, Dictionary<string, List<int>> expectedOutput, bool throwsException)
     {
@@ -41,6 +63,149 @@ public class ScriptureRangeParserTests
                 Assert.That(actual, Is.False);
             }
         }
+    }
+
+    private static IEnumerable<TestCaseData> ChangeVersificationCases()
+    {
+        yield return new TestCaseData(
+            "DAG",
+            ScrVers.Septuagint,
+            ScrVers.English,
+            new Dictionary<string, List<int>> { { "DAN", [.. Enumerable.Range(1, 12)] }, { "DAG", [3] } },
+            false
+        );
+        yield return new TestCaseData(
+            "DAG",
+            ScrVers.Septuagint,
+            ScrVers.Original,
+            new Dictionary<string, List<int>> { { "DAN", [.. Enumerable.Range(1, 12)] }, { "S3Y", [1] } },
+            false
+        );
+        yield return new TestCaseData(
+            "DAG",
+            ScrVers.English,
+            ScrVers.Original,
+            new Dictionary<string, List<int>>
+            {
+                { "DAG", [.. Enumerable.Range(1, 13)] },
+                { "S3Y", [1] },
+                { "SUS", [1] },
+                { "BEL", [1] },
+            },
+            false
+        );
+        yield return new TestCaseData(
+            "DAN",
+            ScrVers.RussianOrthodox,
+            ScrVers.Original,
+            new Dictionary<string, List<int>>
+            {
+                { "DAN", [.. Enumerable.Range(1, 12)] },
+                { "S3Y", [1] },
+                { "SUS", [1] },
+                { "BEL", [1] },
+            },
+            false
+        );
+        yield return new TestCaseData(
+            "DAN",
+            ScrVers.English,
+            ScrVers.Septuagint,
+            new Dictionary<string, List<int>> { { "DAG", [.. Enumerable.Range(1, 12)] } },
+            false
+        );
+        yield return new TestCaseData(
+            "DAN",
+            ScrVers.English,
+            ScrVers.English,
+            new Dictionary<string, List<int>> { { "DAN", [] } },
+            false
+        );
+        yield return new TestCaseData(
+            "ESG",
+            ScrVers.Septuagint,
+            ScrVers.English,
+            new Dictionary<string, List<int>> { { "EST", [.. Enumerable.Range(1, 10)] } },
+            false
+        );
+        yield return new TestCaseData(
+            "EST",
+            ScrVers.English,
+            ScrVers.Septuagint,
+            new Dictionary<string, List<int>> { { "ESG", [.. Enumerable.Range(1, 10)] } },
+            false
+        );
+        yield return new TestCaseData(
+            "MAL1-4",
+            ScrVers.English,
+            ScrVers.Original,
+            new Dictionary<string, List<int>> { { "MAL", [1, 2, 3] } },
+            false
+        );
+        yield return new TestCaseData(
+            "DAG1",
+            ScrVers.Septuagint,
+            ScrVers.English,
+            new Dictionary<string, List<int>> { { "DAN", [1] } },
+            false
+        );
+        yield return new TestCaseData(
+            "DAN1",
+            ScrVers.English,
+            ScrVers.Septuagint,
+            new Dictionary<string, List<int>> { { "DAG", [1] } },
+            false
+        );
+        yield return new TestCaseData(
+            "DAN1;DAG",
+            ScrVers.English,
+            ScrVers.Septuagint,
+            new Dictionary<string, List<int>>
+            {
+                { "DAN", [1] },
+                { "DAG", [.. Enumerable.Range(1, 13)] },
+                { "SUS", [1] },
+                { "BEL", [1] },
+            },
+            false
+        );
+        yield return new TestCaseData(
+            "DAN1;DAG1",
+            ScrVers.English,
+            ScrVers.Septuagint,
+            new Dictionary<string, List<int>> { { "DAN", [1] }, { "DAG", [1] } },
+            false
+        );
+        yield return new TestCaseData(
+            "EST1;ESG",
+            ScrVers.English,
+            ScrVers.Septuagint,
+            new Dictionary<string, List<int>> { { "EST", [1] }, { "ESG", [.. Enumerable.Range(1, 10)] } },
+            false
+        );
+        yield return new TestCaseData(
+            "JOL3",
+            ScrVers.English,
+            ScrVers.Original,
+            new Dictionary<string, List<int>> { { "JOL", [4] } },
+            false
+        );
+        yield return new TestCaseData(
+            "PSA",
+            ScrVers.Septuagint,
+            ScrVers.English,
+            new Dictionary<string, List<int>> { { "PSA", [.. Enumerable.Range(1, 150)] }, { "PS2", [1] } },
+            false
+        );
+        yield return new TestCaseData(
+            "PSA;PS2",
+            ScrVers.Original,
+            ScrVers.RussianOrthodox,
+            new Dictionary<string, List<int>> { { "PSA", [.. Enumerable.Range(1, 151)] } },
+            false
+        );
+        yield return new TestCaseData("DAN", ScrVers.English, null, null, true);
+        yield return new TestCaseData(null, ScrVers.English, ScrVers.Original, null, true);
     }
 
     private static IEnumerable<TestCaseData> GetCases()
