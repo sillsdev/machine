@@ -50,6 +50,20 @@ public class ParatextProjectSettingsParserTests
         Assert.That(settings.NormalizationForm, Is.EqualTo("Undefined"));
     }
 
+    [TestCase("usfm.sty", "liv5", "erq")]
+    [TestCase("usfm3_1.sty", "liv5", "erq")]
+    [TestCase("usfm_sb.sty", "erq", "liv5")]
+    [TestCase("usfm_sb3_1.sty", "erq", "liv5")]
+    public void StyleSheetBundledName(string name, string presentMarker, string absentMarker)
+    {
+        ParatextProjectSettings settings = CreateSettings($"<StyleSheet>{name}</StyleSheet>");
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(settings.Stylesheet.GetTag(presentMarker).StyleType, Is.Not.EqualTo(UsfmStyleType.Unknown));
+            Assert.That(settings.Stylesheet.GetTag(absentMarker).StyleType, Is.EqualTo(UsfmStyleType.Unknown));
+        }
+    }
+
     private static ParatextProjectSettings CreateSettings(string additionalSettingsXml = "")
     {
         var files = new Dictionary<string, string>
