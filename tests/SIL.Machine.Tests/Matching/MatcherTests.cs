@@ -1554,4 +1554,29 @@ public class MatcherTests : PhoneticTestsBase
         );
         return matcher.Matches(CreateStringData(text)).Select(m => $"{m.Range.Start}-{m.Range.End}").ToArray();
     }
+
+    // The starred a is the second annotation of "bab" and the last of "ba".
+    [TestCase("bab", Direction.LeftToRight)]
+    [TestCase("bab", Direction.RightToLeft)]
+    [TestCase("ba", Direction.LeftToRight)]
+    [TestCase("ba", Direction.RightToLeft)]
+    public void RepeatedIterativeAnnotationIsCapturedByEachGroup(string text, Direction dir)
+    {
+        AnnotatedStringData data = CreateStringData(text);
+        Annotation<int> star = data.Annotations.ElementAt(1);
+        star.Optional = true;
+        star.Iterative = true;
+        Pattern<AnnotatedStringData, int> pattern = Pattern<AnnotatedStringData, int>
+            .New()
+            .Group("first", g => g.Annotation(Characters['a']))
+            .Group("second", g => g.Annotation(Characters['a']))
+            .Value;
+
+        var matcher = new Matcher<AnnotatedStringData, int>(pattern, new MatcherSettings<int> { Direction = dir });
+        Match<AnnotatedStringData, int> match = matcher.Match(data);
+
+        Assert.That(match.Success, Is.True);
+        Assert.That(match.GroupCaptures["first"].Range, Is.EqualTo(star.Range));
+        Assert.That(match.GroupCaptures["second"].Range, Is.EqualTo(star.Range));
+    }
 }

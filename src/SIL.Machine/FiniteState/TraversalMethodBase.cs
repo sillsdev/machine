@@ -281,6 +281,7 @@ namespace SIL.Machine.FiniteState
                 inst.IterationStates = null;
                 if (
                     !optional
+                    && _fst.RepeatIterativeAnnotations
                     && _annotations[inst.AnnotationIndex].Optional
                     && _annotations[inst.AnnotationIndex].Iterative
                     && arc.Target != inst.State
@@ -311,6 +312,7 @@ namespace SIL.Machine.FiniteState
                     anns.Add(i);
                 }
 
+                TInst repeat = iterationIndex >= 0 ? CopyRepeat(inst, arc, iterationIndex, end) : null;
                 ExecuteCommands(
                     inst.Registers,
                     arc.Commands,
@@ -335,7 +337,16 @@ namespace SIL.Machine.FiniteState
                 bool first = true;
                 foreach (int curIndex in anns)
                 {
-                    TInst ni = first ? inst : CopyInstance(inst);
+                    TInst ni;
+                    if (curIndex == iterationIndex)
+                    {
+                        ni = repeat;
+                    }
+                    else
+                    {
+                        ni = first ? inst : CopyInstance(inst);
+                        first = false;
+                    }
                     ni.AnnotationIndex = curIndex;
                     if (varBindings != null)
                         ni.VariableBindings = cloneOutputs ? varBindings.Clone() : varBindings;
@@ -351,11 +362,35 @@ namespace SIL.Machine.FiniteState
                     }
                     yield return ni;
                     cloneOutputs = true;
-                    first = false;
                 }
             }
             else
             {
+                // A trailing iterative optional annotation repeats like a non-trailing one.
+                int curIndex = inst.AnnotationIndex;
+                ConcurrentBag<State<TData, TOffset>> iterationStates = inst.IterationStates;
+                inst.IterationStates = null;
+                TInst repeat = null;
+                if (
+                    !optional
+                    && _fst.RepeatIterativeAnnotations
+                    && _annotations[curIndex].Optional
+                    && _annotations[curIndex].Iterative
+                    && arc.Target != inst.State
+                    && (iterationStates == null || !iterationStates.Contains(arc.Target))
+                )
+                {
+                    repeat = CopyRepeat(inst, arc, curIndex, end);
+                    repeat.AnnotationIndex = curIndex;
+                    repeat.VariableBindings = varBindings?.Clone();
+                    iterationStates =
+                        iterationStates == null
+                            ? new ConcurrentBag<State<TData, TOffset>>()
+                            : new ConcurrentBag<State<TData, TOffset>>(iterationStates);
+                    iterationStates.Add(arc.Target);
+                    repeat.IterationStates = iterationStates;
+                }
+
                 ExecuteCommands(
                     inst.Registers,
                     arc.Commands,
@@ -376,7 +411,23 @@ namespace SIL.Machine.FiniteState
                 inst.AnnotationIndex = nextIndex;
                 inst.VariableBindings = varBindings;
                 yield return inst;
+                if (repeat != null)
+                    yield return repeat;
             }
+        }
+
+        // A repeated annotation is also where the next pattern node starts, so captures that begin there cover it.
+        private TInst CopyRepeat(TInst inst, Arc<TData, TOffset> arc, int annIndex, TOffset end)
+        {
+            TInst repeat = CopyInstance(inst);
+            ExecuteCommands(
+                repeat.Registers,
+                arc.Commands,
+                new Register<TOffset>(_annotations[annIndex].Range.GetStart(_fst.Direction), true),
+                new Register<TOffset>(end, false)
+            );
+            repeat.State = arc.Target;
+            return repeat;
         }
 
         protected TInst EpsilonAdvance(

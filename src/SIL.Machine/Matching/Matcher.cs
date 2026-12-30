@@ -120,6 +120,7 @@ namespace SIL.Machine.Matching
 #endif
             }
             _fsa.IgnoreVariables = !hasVariables;
+            _fsa.RepeatIterativeAnnotations = _settings.RepeatIterativeAnnotations;
             _fsa.Freeze();
         }
 

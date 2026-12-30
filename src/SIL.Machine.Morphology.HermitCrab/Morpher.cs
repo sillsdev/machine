@@ -99,9 +99,13 @@ namespace SIL.Machine.Morphology.HermitCrab
         }
 
         /// <summary>
-        /// Gets or sets the number of times deletions are reapplied.
+        /// Gets or sets the number of times deletions are reapplied. Above 1, each pass of a one-segment deletion
+        /// puts back a star, which stands for any number of deleted copies at its place, so the number of copies
+        /// a root can take is not limited. Affixes can take at most two deleted copies at one place.
         /// </summary>
         public int DeletionReapplications { get; set; }
+
+        internal bool UnapplyDeletionsWithStar => DeletionReapplications > 1;
 
         /// <summary>
         /// Should we remove redundant deletion applications?
