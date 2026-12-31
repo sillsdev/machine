@@ -8,10 +8,12 @@ using YamlDotNet.RepresentationModel;
 namespace SIL.Machine.Morphology.HermitCrab.Conformance;
 
 /// <summary>
-/// One row of the suite's <c>status.yaml</c>: a tracked departure from the reference. A row without a
-/// <see cref="Word"/> concerns the whole test case, and its <see cref="Upstream"/> entry is what the runner and the
-/// FieldWorks-producible gate resolve. A row with a word records the intended answer the reference does not yet give;
-/// its <see cref="Variant"/>, when set, names the settings variant of <c>words.yaml</c> whose run of the word the row
+/// One row of the suite's <c>status.yaml</c>: a tracked departure from the reference (version 1) or from the
+/// contract (version 2). A row without a <see cref="Word"/> concerns the whole test case, and its
+/// <see cref="Upstream"/> entry is what the runner and the FieldWorks-producible gate resolve. In version 1, a row
+/// with a word records the intended answer the reference does not yet give. In version 2, a row with a word is an
+/// <see cref="EngineDeviation"/> naming the <see cref="Engine"/> and its <see cref="Actual"/> output. A word row's
+/// <see cref="Variant"/>, when set, names the settings variant of <c>words.yaml</c> whose run of the word the row
 /// grades instead of the default run.
 /// </summary>
 public sealed record StatusException(
@@ -21,11 +23,14 @@ public sealed record StatusException(
     UpstreamEntry Upstream,
     string Reason,
     string Intended,
-    string Variant = ""
+    string Variant = "",
+    string Engine = "",
+    string Actual = ""
 )
 {
     public const string ReferenceDefect = "reference-defect";
     public const string PendingUpstream = "pending-upstream";
+    public const string EngineDeviation = "engine-deviation";
 }
 
 /// <summary>Strict reader for the suite's <c>status.yaml</c>; unknown keys are hard errors, like
@@ -48,6 +53,8 @@ public static class StatusYamlLoader
         "intended",
         "variant",
         "shapes",
+        "engine",
+        "actual",
     };
 
     /// <summary>The rows of <c>status.yaml</c> under <paramref name="suiteRoot"/>; empty when the file does not
@@ -69,23 +76,24 @@ public static class StatusYamlLoader
                 throw new WordsYamlException(path, "expected one YAML document holding a mapping");
 
             Dictionary<string, YamlNode> top = Keys(root, TopKeys, path, "status.yaml");
-            if (Scalar(top, "version", path, "status.yaml") != "1")
-                throw new WordsYamlException(path, "status.yaml: version must be 1");
+            string version = Scalar(top, "version", path, "status.yaml");
+            if (version is not ("1" or "2"))
+                throw new WordsYamlException(path, $"status.yaml: version must be 1 or 2, got '{version}'");
             if (!top.TryGetValue("exceptions", out YamlNode rowsNode) || rowsNode is not YamlSequenceNode rows)
                 throw new WordsYamlException(path, "status.yaml: 'exceptions' must be a sequence");
 
             var result = new List<StatusException>();
-            var seen = new HashSet<(string, string)>();
+            var seen = new HashSet<(string, string, string, string, string)>();
             foreach (YamlNode rowNode in rows.Children)
             {
                 if (rowNode is not YamlMappingNode rowMap)
                     throw new WordsYamlException(path, "each exception must be a mapping");
-                StatusException row = ParseRow(Keys(rowMap, RowKeys, path, "exceptions[]"), path);
-                if (!seen.Add((row.Case, row.Word + "\0" + row.Variant + "\0" + row.Upstream.Ref)))
+                StatusException row = ParseRow(Keys(rowMap, RowKeys, path, "exceptions[]"), path, version);
+                if (!seen.Add((row.Case, row.Word, row.Variant, row.Engine, row.Upstream.Ref)))
                 {
                     throw new WordsYamlException(
                         path,
-                        $"duplicate exception for {row.Case} {row.Word} {row.Variant} {row.Upstream.Ref}"
+                        $"duplicate exception for {row.Case} {row.Word} {row.Variant} {row.Engine} {row.Upstream.Ref}"
                     );
                 }
                 result.Add(row);
@@ -98,7 +106,7 @@ public static class StatusYamlLoader
         }
     }
 
-    private static StatusException ParseRow(Dictionary<string, YamlNode> row, string path)
+    private static StatusException ParseRow(Dictionary<string, YamlNode> row, string path, string version)
     {
         const string Context = "exceptions[]";
         string testCase = Scalar(row, "case", path, Context);
@@ -109,19 +117,74 @@ public static class StatusYamlLoader
         string affects = Scalar(row, "affects", path, Context);
         string head = row.ContainsKey("head") ? Scalar(row, "head", path, Context) : "";
         string reason = Scalar(row, "reason", path, Context);
-        string intended = row.ContainsKey("intended") ? Scalar(row, "intended", path, Context) : "";
+        bool hasIntended = row.ContainsKey("intended");
+        bool hasEngine = row.ContainsKey("engine");
+        bool hasActual = row.ContainsKey("actual");
         string variant = row.ContainsKey("variant") ? Scalar(row, "variant", path, Context) : "";
         List<string> shapes = row.TryGetValue("shapes", out YamlNode shapesNode)
             ? Shapes(shapesNode, path, testCase)
             : new List<string>();
 
-        if (kind is not (StatusException.ReferenceDefect or StatusException.PendingUpstream))
+        string intended = "";
+        string engine = "";
+        string actual = "";
+
+        if (version == "1")
         {
-            throw new WordsYamlException(
-                path,
-                $"{testCase}: kind must be 'reference-defect' or 'pending-upstream', got '{kind}'"
-            );
+            if (hasEngine)
+                throw new WordsYamlException(path, $"{testCase}: 'engine' is only allowed in status.yaml version 2");
+            if (hasActual)
+                throw new WordsYamlException(path, $"{testCase}: 'actual' is only allowed in status.yaml version 2");
+            if (kind is not (StatusException.ReferenceDefect or StatusException.PendingUpstream))
+            {
+                throw new WordsYamlException(
+                    path,
+                    $"{testCase}: kind must be 'reference-defect' or 'pending-upstream', got '{kind}'"
+                );
+            }
+            intended = hasIntended ? Scalar(row, "intended", path, Context) : "";
+            if (word.Length != 0 && intended.Length == 0)
+            {
+                throw new WordsYamlException(
+                    path,
+                    $"{testCase} {word}: a word exception records the intended answer in 'intended'"
+                );
+            }
+            if (word.Length == 0 && intended.Length != 0)
+                throw new WordsYamlException(path, $"{testCase}: 'intended' belongs to a word exception");
         }
+        else
+        {
+            if (hasIntended)
+                throw new WordsYamlException(path, $"{testCase}: 'intended' is not allowed in status.yaml version 2");
+            if (word.Length != 0)
+            {
+                if (kind != StatusException.EngineDeviation)
+                {
+                    throw new WordsYamlException(
+                        path,
+                        $"{testCase} {word}: word row kind must be 'engine-deviation' in status.yaml version 2, got '{kind}'"
+                    );
+                }
+                engine = Scalar(row, "engine", path, Context);
+                actual = Scalar(row, "actual", path, Context);
+            }
+            else
+            {
+                if (kind != StatusException.PendingUpstream)
+                {
+                    throw new WordsYamlException(
+                        path,
+                        $"{testCase}: whole-case row kind must be 'pending-upstream' in status.yaml version 2, got '{kind}'"
+                    );
+                }
+                if (hasEngine)
+                    throw new WordsYamlException(path, $"{testCase}: 'engine' belongs to a word exception");
+                if (hasActual)
+                    throw new WordsYamlException(path, $"{testCase}: 'actual' belongs to a word exception");
+            }
+        }
+
         if (!UpstreamResolver.TryParseRef(reference, out string repo, out _))
         {
             throw new WordsYamlException(
@@ -140,15 +203,6 @@ public static class StatusYamlLoader
             throw new WordsYamlException(path, $"{testCase}: only a pr has a 'head'");
         if (repo == "jira" && refType != "issue")
             throw new WordsYamlException(path, $"{testCase}: a Jira key is an issue");
-        if (word.Length != 0 && intended.Length == 0)
-        {
-            throw new WordsYamlException(
-                path,
-                $"{testCase} {word}: a word exception records the intended answer in 'intended'"
-            );
-        }
-        if (word.Length == 0 && intended.Length != 0)
-            throw new WordsYamlException(path, $"{testCase}: 'intended' belongs to a word exception");
         if (variant.Length != 0 && word.Length == 0)
             throw new WordsYamlException(path, $"{testCase}: 'variant' belongs to a word exception");
         if (shapes.Count != 0 && (affects != "loader" || word.Length != 0))
@@ -166,7 +220,9 @@ public static class StatusYamlLoader
             new UpstreamEntry(reference, refType, head, affects, reason, shapes),
             reason,
             intended,
-            variant
+            variant,
+            engine,
+            actual
         );
     }
 

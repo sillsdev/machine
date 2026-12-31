@@ -298,4 +298,299 @@ public sealed class StatusYamlTests
             Directory.Delete(root, recursive: true);
         }
     }
+
+    private static string V2Row(string extra = "", bool wholeCase = false) =>
+        "version: 2\nexceptions:\n"
+        + "  - case: edge-cases/tagged\n"
+        + (wholeCase ? "    kind: pending-upstream\n" : "    kind: engine-deviation\n")
+        + "    ref: sillsdev/machine#615\n"
+        + $"    ref_type: pr\n    head: {Head}\n    affects: engine\n    reason: tracks engine behavior\n{extra}";
+
+    private static string DeviationSuite(string statusYaml, string wordsYamlBody)
+    {
+        string root = Path.Combine(Path.GetTempPath(), $"status-v2-suite-{Guid.NewGuid():N}");
+        string source = Path.Combine(ConformanceSuite.Root(), "edge-cases", "deep-optional-affix-nesting");
+        string target = Path.Combine(root, "edge-cases", "tagged");
+        Directory.CreateDirectory(target);
+        File.Copy(Path.Combine(source, "grammar.xml"), Path.Combine(target, "grammar.xml"));
+        File.WriteAllText(
+            Path.Combine(target, "words.yaml"),
+            "language: DeviationTest\ninspired_by: [test]\nsources:\n  - test\nrequires: []\nwords:\n" + wordsYamlBody
+        );
+        if (statusYaml.Length > 0)
+            File.WriteAllText(Path.Combine(root, "status.yaml"), statusYaml);
+        return root;
+    }
+
+    [Test]
+    public void V2WholeCasePendingUpstreamRowBecomesUpstreamEntry()
+    {
+        string root = MiniSuite(V2Row(wholeCase: true));
+        try
+        {
+            Fixture fixture = Fixture.DiscoverAll(root).Single();
+            Assert.That(fixture.Words.Exceptions, Has.Count.EqualTo(1));
+            Assert.That(fixture.Words.Upstream, Has.Count.EqualTo(1));
+            Assert.That(fixture.Words.Upstream.Single().Ref, Is.EqualTo("sillsdev/machine#615"));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Test]
+    public void V2WordEngineDeviationRowKeepsEngineAndActualAndIsNotUpstream()
+    {
+        string root = MiniSuite(V2Row("    word: k\n    engine: hermitcrab\n    actual: no parse\n"));
+        try
+        {
+            Fixture fixture = Fixture.DiscoverAll(root).Single();
+            StatusException ex = fixture.Words.Exceptions.Single();
+            Assert.That(ex.Kind, Is.EqualTo(StatusException.EngineDeviation));
+            Assert.That(ex.Engine, Is.EqualTo("hermitcrab"));
+            Assert.That(ex.Actual, Is.EqualTo("no parse"));
+            Assert.That(ex.Intended, Is.Empty);
+            Assert.That(fixture.Words.Upstream, Is.Empty);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestCase("    word: k\n    engine: hermitcrab\n    actual: R0\n    intended: R0\n", "intended")]
+    [TestCase("    word: k\n    actual: R0\n", "missing required key 'engine'")]
+    [TestCase("    word: k\n    engine: hermitcrab\n", "missing required key 'actual'")]
+    public void V2WordRowValidationErrors(string extra, string expectedMessage)
+    {
+        string root = MiniSuite(V2Row(extra));
+        try
+        {
+            Assert.That(
+                () => StatusYamlLoader.LoadIfPresent(root),
+                Throws.TypeOf<WordsYamlException>().With.Message.Contain(expectedMessage)
+            );
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Test]
+    public void V2WordRowMustHaveKindEngineDeviation()
+    {
+        string yaml = V2Row("    word: k\n    engine: hermitcrab\n    actual: R0\n", wholeCase: true);
+        string root = MiniSuite(yaml);
+        try
+        {
+            Assert.That(
+                () => StatusYamlLoader.LoadIfPresent(root),
+                Throws.TypeOf<WordsYamlException>().With.Message.Contain("engine-deviation")
+            );
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestCase("    engine: hermitcrab\n", "'engine' belongs to a word exception")]
+    [TestCase("    actual: R0\n", "'actual' belongs to a word exception")]
+    [TestCase("    intended: R0\n", "'intended' is not allowed in status.yaml version 2")]
+    public void V2WholeCaseRowDisallowsWordFields(string extra, string expectedMessage)
+    {
+        string root = MiniSuite(V2Row(extra, wholeCase: true));
+        try
+        {
+            Assert.That(
+                () => StatusYamlLoader.LoadIfPresent(root),
+                Throws.TypeOf<WordsYamlException>().With.Message.Contain(expectedMessage)
+            );
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Test]
+    public void V2WholeCaseRowMustHaveKindPendingUpstream()
+    {
+        string root = MiniSuite(V2Row());
+        try
+        {
+            Assert.That(
+                () => StatusYamlLoader.LoadIfPresent(root),
+                Throws.TypeOf<WordsYamlException>().With.Message.Contain("pending-upstream")
+            );
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestCase("    word: k\n    intended: R0\n    engine: hermitcrab\n", "only allowed in status.yaml version 2")]
+    [TestCase("    word: k\n    intended: R0\n    actual: R0\n", "only allowed in status.yaml version 2")]
+    public void V1DisallowsEngineAndActual(string extra, string expectedMessage)
+    {
+        string root = MiniSuite(Row(extra));
+        try
+        {
+            Assert.That(
+                () => StatusYamlLoader.LoadIfPresent(root),
+                Throws.TypeOf<WordsYamlException>().With.Message.Contain(expectedMessage)
+            );
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Test]
+    public void V2SameWordForTwoEnginesIsNotADuplicate()
+    {
+        string one = V2Row("    word: k\n    engine: hermitcrab\n    actual: no parse\n");
+        string two = V2Row("    word: k\n    engine: other\n    actual: no parse\n")
+            .Replace("version: 2\nexceptions:\n", "");
+        string root = MiniSuite(one + two);
+        try
+        {
+            Assert.That(StatusYamlLoader.LoadIfPresent(root), Has.Count.EqualTo(2));
+            File.WriteAllText(Path.Combine(root, "status.yaml"), one + one.Replace("version: 2\nexceptions:\n", ""));
+            Assert.That(
+                () => StatusYamlLoader.LoadIfPresent(root),
+                Throws.TypeOf<WordsYamlException>().With.Message.Contain("duplicate exception")
+            );
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Test]
+    public void Runner_EngineDeviationMatchingActual_Passes()
+    {
+        string words =
+            "  - word: \"k\"\n"
+            + "    note: contract differs from HC\n"
+            + "    provenance: test\n"
+            + "    expect_fail: true\n";
+        string status = V2Row("    word: k\n    engine: hermitcrab\n    actual: \"K|k\"\n");
+        string root = DeviationSuite(status, words);
+        try
+        {
+            RunReport report = Runner.RunSelfCheck(
+                Fixture.DiscoverAll(root),
+                includePathological: false,
+                engineCapabilities: Runner.DefaultCapabilities,
+                propose: false,
+                proposeOutput: TextWriter.Null
+            );
+            WordResult word = report.Results.Single().WordResults.Single();
+            Assert.That(word.Passed, Is.True);
+            Assert.That(word.Detail, Is.EqualTo("ok (tracked hermitcrab deviation)"));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Test]
+    public void Runner_EngineDeviationNoParseMatchingActual_Passes()
+    {
+        string words =
+            "  - word: \"x\"\n"
+            + "    note: contract expects parse but HC returns none\n"
+            + "    provenance: test\n"
+            + "    parses:\n"
+            + "      - signature: \"X|x\"\n"
+            + "        rules: []\n";
+        string status = V2Row("    word: x\n    engine: hermitcrab\n    actual: no parse\n");
+        string root = DeviationSuite(status, words);
+        try
+        {
+            RunReport report = Runner.RunSelfCheck(
+                Fixture.DiscoverAll(root),
+                includePathological: false,
+                engineCapabilities: Runner.DefaultCapabilities,
+                propose: false,
+                proposeOutput: TextWriter.Null
+            );
+            WordResult word = report.Results.Single().WordResults.Single();
+            Assert.That(word.Passed, Is.True);
+            Assert.That(word.Detail, Is.EqualTo("ok (tracked hermitcrab deviation)"));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Test]
+    public void Runner_EngineDeviationMatchesContract_FailsWithXPassAndSkipsPropose()
+    {
+        string words =
+            "  - word: \"k\"\n"
+            + "    note: matches HC now\n"
+            + "    provenance: test\n"
+            + "    parses:\n"
+            + "      - signature: \"K|k\"\n"
+            + "        rules: []\n";
+        string status = V2Row("    word: k\n    engine: hermitcrab\n    actual: no parse\n");
+        string root = DeviationSuite(status, words);
+        using var propose = new StringWriter();
+        try
+        {
+            RunReport report = Runner.RunSelfCheck(
+                Fixture.DiscoverAll(root),
+                includePathological: false,
+                engineCapabilities: Runner.DefaultCapabilities,
+                propose: true,
+                proposeOutput: propose
+            );
+            WordResult word = report.Results.Single().WordResults.Single();
+            Assert.That(word.Passed, Is.False);
+            Assert.That(word.Detail, Does.StartWith("XPASS: HermitCrab now matches words.yaml contract"));
+            Assert.That(propose.ToString(), Is.Empty);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Test]
+    public void Runner_EngineDeviationMismatchingActual_FailsWithDeviationDetails()
+    {
+        string words =
+            "  - word: \"k\"\n"
+            + "    note: contract differs from HC\n"
+            + "    provenance: test\n"
+            + "    expect_fail: true\n";
+        string status = V2Row("    word: k\n    engine: hermitcrab\n    actual: no parse\n");
+        string root = DeviationSuite(status, words);
+        try
+        {
+            RunReport report = Runner.RunSelfCheck(
+                Fixture.DiscoverAll(root),
+                includePathological: false,
+                engineCapabilities: Runner.DefaultCapabilities,
+                propose: false,
+                proposeOutput: TextWriter.Null
+            );
+            WordResult word = report.Results.Single().WordResults.Single();
+            Assert.That(word.Passed, Is.False);
+            Assert.That(word.Detail, Is.EqualTo("expected hermitcrab deviation [no parse] got [K|k]"));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }

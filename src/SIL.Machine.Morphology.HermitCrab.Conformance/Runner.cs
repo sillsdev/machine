@@ -282,10 +282,56 @@ public static class Runner
             string expectedSignature = FixtureMaterializer.BuildExpectedSignature(word);
             List<string> actualEntries = SignatureTsv.SplitSignature(actualSignature);
             List<string> expectedEntries = SignatureTsv.SplitSignature(expectedSignature);
+            List<string> actualComparable = SignatureTsv.SplitComparableSignature(actualSignature);
 
-            bool signatureMatches = SignatureTsv
-                .SplitComparableSignature(actualSignature)
-                .SequenceEqual(SignatureTsv.SplitComparableSignature(expectedSignature), StringComparer.Ordinal);
+            bool signatureMatches = actualComparable.SequenceEqual(
+                SignatureTsv.SplitComparableSignature(expectedSignature),
+                StringComparer.Ordinal
+            );
+
+            StatusException deviation = fixture.Words.Exceptions.FirstOrDefault(e =>
+                e.Kind == StatusException.EngineDeviation
+                && e.Engine == "hermitcrab"
+                && e.Word == word.Word
+                && ((e.Variant == "" && run.Name == "default") || e.Variant == run.Name)
+            );
+            if (deviation != null)
+            {
+                if (signatureMatches)
+                {
+                    wordResults.Add(
+                        new WordResult
+                        {
+                            Word = word.Word,
+                            Passed = false,
+                            Detail = "XPASS: HermitCrab now matches words.yaml contract",
+                        }
+                    );
+                    continue;
+                }
+
+                List<string> expectedDeviation =
+                    deviation.Actual == "no parse"
+                        ? new List<string>()
+                        : deviation
+                            .Actual.Split("; ", StringSplitOptions.None)
+                            .Select(SignatureTsv.CanonicalizeBracketClasses)
+                            .OrderBy(s => s, StringComparer.Ordinal)
+                            .ToList();
+                bool matchesDeviation = actualComparable.SequenceEqual(expectedDeviation, StringComparer.Ordinal);
+                wordResults.Add(
+                    new WordResult
+                    {
+                        Word = word.Word,
+                        Passed = matchesDeviation,
+                        Detail = matchesDeviation
+                            ? "ok (tracked hermitcrab deviation)"
+                            : $"expected hermitcrab deviation [{deviation.Actual}] got [{string.Join(" | ", actualEntries)}]",
+                    }
+                );
+                continue;
+            }
+
             if (!signatureMatches)
             {
                 wordResults.Add(
