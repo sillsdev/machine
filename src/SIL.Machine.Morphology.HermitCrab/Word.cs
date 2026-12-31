@@ -13,6 +13,7 @@ namespace SIL.Machine.Morphology.HermitCrab
     public class Word : Freezable<Word>, IAnnotatedData<ShapeNode>, ICloneable<Word>
     {
         public const string RootMorphID = "ROOT";
+        public const string NonHeadMorphID = "NONHEAD";
 
         private readonly Dictionary<string, Allomorph> _allomorphs;
         private RootAllomorph _rootAllomorph;
@@ -486,7 +487,17 @@ namespace SIL.Machine.Morphology.HermitCrab
             return Morphs.Where(m => (string)m.FeatureStruct.GetValue(HCFeatureSystem.Allomorph) == allomorph.ID);
         }
 
-        internal bool MergeAllomorphs { get; set; } = false;
+        public bool MergeAllomorphs { get; set; } = false;
+
+        internal string GetMorphID(Annotation<ShapeNode> morph)
+        {
+            return (string)morph.FeatureStruct.GetValue(HCFeatureSystem.MorphID);
+        }
+
+        internal Annotation<ShapeNode> GetMorph(string morphID)
+        {
+            return Morphs.FirstOrDefault(m => morphID == GetMorphID(m));
+        }
 
         internal void ReplaceAllomorph(Annotation<ShapeNode> morph, Allomorph allomorph, Allomorph equivalent)
         {

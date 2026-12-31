@@ -213,15 +213,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             List<MprFeature> xFeatures = x.ToList();
             List<MprFeature> yFeatures = y.ToList();
             return xFeatures.Count == yFeatures.Count
-                && xFeatures.All(feature => yFeatures.Any(other => MprFeaturesEqual(feature, other)));
-        }
-
-        private static bool MprFeaturesEqual(MprFeature x, MprFeature y)
-        {
-            return StringComparer.Ordinal.Equals(x.Name, y.Name)
-                && StringComparer.Ordinal.Equals(x.Group?.Name, y.Group?.Name)
-                && (x.Group == null) == (y.Group == null)
-                && (x.Group == null || (x.Group.MatchType == y.Group.MatchType && x.Group.Output == y.Group.Output));
+                && xFeatures.All(feature => yFeatures.Any(other => ReferenceEquals(feature, other)));
         }
 
         private static int MprFeaturesHashCode(IEnumerable<MprFeature> features)
@@ -330,6 +322,8 @@ namespace SIL.Machine.Morphology.HermitCrab
                     x != null
                     && y != null
                     && x.Index == y.Index
+                    && x.Morpheme?.Id != null
+                    && y.Morpheme?.Id != null
                     && StringComparer.Ordinal.Equals(x.Morpheme?.Id, y.Morpheme?.Id)
                 );
         }
@@ -495,16 +489,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             List<MorphemeCoOccurrenceRule> xRules = x.ToList();
             List<MorphemeCoOccurrenceRule> yRules = y.ToList();
             return xRules.Count == yRules.Count
-                && xRules.All(rule => yRules.Any(other => MorphemeCoOccurrenceRulesEqual(rule, other)));
-        }
-
-        private static bool MorphemeCoOccurrenceRulesEqual(MorphemeCoOccurrenceRule x, MorphemeCoOccurrenceRule y)
-        {
-            return x.Type == y.Type
-                && x.Adjacency == y.Adjacency
-                && x.Others.Count() == y.Others.Count()
-                && x.Others.Zip(y.Others, (left, right) => StringComparer.Ordinal.Equals(left?.Id, right?.Id))
-                    .All(equal => equal);
+                && xRules.All(rule => yRules.Any(other => rule.Equals(other)));
         }
 
         private static int MorphemeCoOccurrenceRulesHashCode(IEnumerable<MorphemeCoOccurrenceRule> rules)

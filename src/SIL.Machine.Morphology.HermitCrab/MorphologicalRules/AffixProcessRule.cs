@@ -59,7 +59,7 @@ namespace SIL.Machine.Morphology.HermitCrab.MorphologicalRules
 
         public int MaxApplicationCount { get; set; }
 
-        public int MergedMaxApplicationCount { get; set; }
+        internal int MergedMaxApplicationCount { get; set; }
 
         public FeatureStruct RequiredSyntacticFeatureStruct { get; set; }
 

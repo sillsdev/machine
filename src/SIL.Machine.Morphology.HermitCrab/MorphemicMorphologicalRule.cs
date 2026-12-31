@@ -8,7 +8,7 @@ namespace SIL.Machine.Morphology.HermitCrab
     {
         public string Name { get; set; }
         public bool IsTemplateRule { get; set; }
-        public HashSet<AffixTemplateSlot> Slots { get; } = new HashSet<AffixTemplateSlot>();
+        internal HashSet<AffixTemplateSlot> Slots { get; } = new HashSet<AffixTemplateSlot>();
 
         /// <summary>
         /// If IsCliticRule is not set, GetIsCliticRule() will return whether the rule is in the "Clitics" stratum.

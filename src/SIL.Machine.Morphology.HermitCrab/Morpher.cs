@@ -77,22 +77,17 @@ namespace SIL.Machine.Morphology.HermitCrab
             _synthesisRule = lang.CompileSynthesisRule(this);
             MaxStemCount = 2;
             PruneDisagreeingCopies = true;
-            LexEntrySelector = _selectAllLexEntries;
-            RuleSelector = _selectAllRules;
+            LexEntrySelector = SelectAllLexEntries;
+            RuleSelector = SelectAllRules;
 
             _morphemes = new ReadOnlyObservableCollection<Morpheme>(morphemes);
             HasPartialRules = GetPartialMorphemes().Any(morpheme => !(morpheme is LexEntry));
             MergeEquivalentAllomorphs();
         }
 
-        private readonly Func<LexEntry, bool> _selectAllLexEntries = entry => true;
+        public readonly Func<LexEntry, bool> SelectAllLexEntries = entry => true;
 
-        private readonly Func<IHCRule, bool> _selectAllRules = rule => true;
-
-        internal bool FiltersMorphemes()
-        {
-            return LexEntrySelector != _selectAllLexEntries || RuleSelector != _selectAllRules;
-        }
+        public readonly Func<IHCRule, bool> SelectAllRules = rule => true;
 
         public IEnumerable<Morpheme> GetPartialMorphemes()
         {
@@ -241,7 +236,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             Shape shape = _lang.SurfaceStratum.CharacterDefinitionTable.Segment(word);
 
             var input = new Word(_lang.SurfaceStratum, shape);
-            input.MergeAllomorphs = !FiltersMorphemes();
+            input.MergeAllomorphs = LexEntrySelector == SelectAllLexEntries && RuleSelector == SelectAllRules;
             input.Freeze();
             if (_traceManager.IsTracing)
                 _traceManager.AnalyzeWord(_lang, input);
@@ -299,15 +294,17 @@ namespace SIL.Machine.Morphology.HermitCrab
             IList<Morpheme> rules = new List<Morpheme>();
             rules.Add(word.RootAllomorph.Morpheme);
             morphCounts[word.RootAllomorph.Morpheme] = 1;
+            int applicationCount = 0;
             foreach (IMorphologicalRule rule in appliedRuleCounts.Keys)
             {
+                applicationCount += appliedRuleCounts[rule];
                 if (rule is Morpheme morpheme)
                 {
                     rules.Add(morpheme);
                     morphCounts[morpheme] = morphs.Count(m => word.GetAllomorph(m).Morpheme == morpheme);
                 }
             }
-            Morpheme[] applications = new Morpheme[morphs.Count()];
+            Morpheme[] applications = new Morpheme[Morphemes.Count + applicationCount];
             IEnumerable<Word> newWords = ExpandEquivalentAllomorphs(
                 word,
                 morphs,
@@ -370,9 +367,9 @@ namespace SIL.Machine.Morphology.HermitCrab
 
             // Get the allomorph for this rule application.
             int ruleAppCount = rule is MorphemicMorphologicalRule morphRule ? appliedRuleCounts[morphRule] : 1;
-            int ruleAppDelta = morphCounts[rule] / ruleAppCount;
-            int morphemeAppTarget = ruleAppIndex == 0 ? 0 : ruleAppIndex * ruleAppDelta;
-            Allomorph allomorph = GetRuleAllomorph(word, morphs, rule, morphemeAppTarget);
+            Annotation<ShapeNode> ruleMorph = GetRuleMorph(word, morphs, rule, ruleAppIndex);
+            string morphId = ruleMorph != null ? word.GetMorphID(ruleMorph) : null;
+            Allomorph allomorph = ruleMorph != null ? word.GetAllomorph(ruleMorph) : null;
 
             // Increment rule indices for the next recursive call.
             ruleAppIndex++;
@@ -400,10 +397,13 @@ namespace SIL.Machine.Morphology.HermitCrab
                 yield return expansion;
             }
 
+            if (allomorph == null)
+                yield break;
+
             foreach (Allomorph equivalent in allomorph.Equivalents)
             {
                 Word equivalentWord = word.Clone();
-                ReplaceRuleAllomorphs(equivalentWord, morphs, rule, morphemeAppTarget, ruleAppDelta, equivalent);
+                ReplaceRuleAllomorphs(equivalentWord, morphs, morphId, allomorph, equivalent);
                 applications[appIndex] = equivalent.Morpheme;
                 foreach (
                     Word expansion in ExpandEquivalentAllomorphs(
@@ -424,51 +424,53 @@ namespace SIL.Machine.Morphology.HermitCrab
             }
         }
 
-        private Allomorph GetRuleAllomorph(
+        private Annotation<ShapeNode> GetRuleMorph(
             Word word,
             IEnumerable<Annotation<ShapeNode>> morphs,
             Morpheme rule,
-            int morphemeAppTarget
+            int ruleAppIndex
         )
         {
-            int morphemeAppIndex = 0;
+            HashSet<string> morphIds = null;
+            int ruleAppCount = 0;
             foreach (Annotation<ShapeNode> morph in morphs)
             {
                 Allomorph allomorph = word.GetAllomorph(morph);
                 if (allomorph.Morpheme == rule)
                 {
-                    if (morphemeAppIndex == morphemeAppTarget)
-                        return allomorph;
-                    morphemeAppIndex++;
+                    string morphId = word.GetMorphID(morph);
+                    if (morphId == Word.NonHeadMorphID)
+                        continue;
+                    if (ruleAppIndex == 0)
+                        return morph;
+                    if (morphIds == null)
+                        morphIds = new HashSet<string>();
+                    if (morphIds.Contains(morphId))
+                        continue;
+                    if (ruleAppIndex == ruleAppCount)
+                        return morph;
+                    morphIds.Add(morphId);
+                    ruleAppCount++;
                 }
             }
-            throw new InvalidOperationException("Rule allomorph not found.");
+            return null;
         }
 
         private void ReplaceRuleAllomorphs(
             Word word,
             IEnumerable<Annotation<ShapeNode>> morphs,
-            Morpheme rule,
-            int morphemeAppTarget,
-            int ruleAppDelta,
+            string morphId,
+            Allomorph allomorph,
             Allomorph equivalent
         )
         {
-            int morphemeAppIndex = 0;
             int morphIndex = 0;
             foreach (Annotation<ShapeNode> morph in morphs)
             {
-                Allomorph allomorph = word.GetAllomorph(morph);
-                if (allomorph.Morpheme == rule)
+                if (word.GetMorphID(morph) == morphId)
                 {
-                    if (morphemeAppIndex >= morphemeAppTarget)
-                    {
-                        Annotation<ShapeNode> newMorph = word.Morphs.ToList()[morphIndex];
-                        word.ReplaceAllomorph(newMorph, allomorph, equivalent);
-                    }
-                    morphemeAppIndex++;
-                    if (morphemeAppIndex >= morphemeAppTarget + ruleAppDelta)
-                        break;
+                    Annotation<ShapeNode> newMorph = word.Morphs.ToList()[morphIndex];
+                    word.ReplaceAllomorph(newMorph, allomorph, equivalent);
                 }
                 morphIndex++;
             }
