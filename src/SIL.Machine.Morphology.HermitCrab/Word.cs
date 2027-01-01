@@ -13,6 +13,7 @@ namespace SIL.Machine.Morphology.HermitCrab
     public class Word : Freezable<Word>, IAnnotatedData<ShapeNode>, ICloneable<Word>
     {
         public const string RootMorphID = "ROOT";
+        public const string NonHeadMorphID = "NONHEAD";
 
         private readonly Dictionary<string, Allomorph> _allomorphs;
         private RootAllomorph _rootAllomorph;
@@ -22,6 +23,7 @@ namespace SIL.Machine.Morphology.HermitCrab
         private int _mruleAppIndex = -1;
         private readonly Dictionary<IMorphologicalRule, int> _mrulesUnapplied;
         private readonly Dictionary<IMorphologicalRule, int> _mrulesApplied;
+        private readonly IList<Tuple<Allomorph, string>> _unexpandedAllomorphs;
         private readonly List<Word> _nonHeadApps;
         private int _nonHeadAppIndex = -1;
         private readonly MprFeatureSet _mprFeatures;
@@ -46,6 +48,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             _mruleApps = new List<IMorphologicalRule>();
             _mrulesUnapplied = new Dictionary<IMorphologicalRule, int>();
             _mrulesApplied = new Dictionary<IMorphologicalRule, int>();
+            _unexpandedAllomorphs = new List<Tuple<Allomorph, string>>();
             _nonHeadApps = new List<Word>();
             _obligatorySyntacticFeatures = new IDBearerSet<Feature>();
             _isLastAppliedRuleFinal = null;
@@ -66,6 +69,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             _mruleApps = new List<IMorphologicalRule>();
             _mrulesUnapplied = new Dictionary<IMorphologicalRule, int>();
             _mrulesApplied = new Dictionary<IMorphologicalRule, int>();
+            _unexpandedAllomorphs = new List<Tuple<Allomorph, string>>();
             _nonHeadApps = new List<Word>();
             _obligatorySyntacticFeatures = new IDBearerSet<Feature>();
             _isLastAppliedRuleFinal = null;
@@ -89,6 +93,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             _mruleAppIndex = word._mruleAppIndex;
             _mrulesUnapplied = new Dictionary<IMorphologicalRule, int>(word._mrulesUnapplied);
             _mrulesApplied = new Dictionary<IMorphologicalRule, int>(word._mrulesApplied);
+            _unexpandedAllomorphs = new List<Tuple<Allomorph, string>>(word._unexpandedAllomorphs);
             _nonHeadApps = new List<Word>(word._nonHeadApps.CloneItems());
             _nonHeadAppIndex = word._nonHeadAppIndex;
             _obligatorySyntacticFeatures = new IDBearerSet<Feature>(word._obligatorySyntacticFeatures);
@@ -101,6 +106,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                 kvp => new HashSet<int>(kvp.Value)
             );
             _mruleAppCount = word._mruleAppCount;
+            MergeAllomorphs = word.MergeAllomorphs;
         }
 
         public IEnumerable<Annotation<ShapeNode>> Morphs
@@ -143,6 +149,8 @@ namespace SIL.Machine.Morphology.HermitCrab
         private void SetRootAllomorph(RootAllomorph rootAllomorph)
         {
             _rootAllomorph = rootAllomorph;
+            if (MergeAllomorphs && rootAllomorph.Equivalents.Count > 0)
+                _unexpandedAllomorphs.Add(new Tuple<Allomorph, string>(rootAllomorph, RootMorphID));
             var entry = (LexEntry)_rootAllomorph.Morpheme;
             Stratum = entry.Stratum;
             MarkMorph(_shape, _rootAllomorph, RootMorphID);
@@ -406,12 +414,22 @@ namespace SIL.Machine.Morphology.HermitCrab
 
         internal IReadOnlyDictionary<IMorphologicalRule, int> UnappliedRuleCounts => _mrulesUnapplied;
 
+        internal IReadOnlyDictionary<IMorphologicalRule, int> AppliedRuleCounts => _mrulesApplied;
+
+        internal IList<Tuple<Allomorph, string>> UnexpandedAllomorphs => _unexpandedAllomorphs;
+
         /// <summary>
         /// Notifies this word synthesis that the specified morphological rule has applied.
         /// </summary>
-        internal void MorphologicalRuleApplied(IMorphologicalRule mrule, IEnumerable<int> allomorphIndices = null)
+        internal void MorphologicalRuleApplied(
+            IMorphologicalRule mrule,
+            IEnumerable<int> allomorphIndices = null,
+            Allomorph allomorph = null
+        )
         {
             CheckFrozen();
+            if (MergeAllomorphs && allomorph != null && allomorph.Equivalents.Count > 0)
+                _unexpandedAllomorphs.Add(new Tuple<Allomorph, string>(allomorph, _mruleAppCount.ToString()));
             if (IsMorphologicalRuleApplicable(mrule))
                 _mruleAppIndex--;
             // indicate that the current non-head was applied if this is a compounding rule
@@ -488,6 +506,38 @@ namespace SIL.Machine.Morphology.HermitCrab
         internal IEnumerable<Annotation<ShapeNode>> GetMorphs(Allomorph allomorph)
         {
             return Morphs.Where(m => (string)m.FeatureStruct.GetValue(HCFeatureSystem.Allomorph) == allomorph.ID);
+        }
+
+        /// <summary>
+        /// ITraceManager needs this to interpret words correctly.
+        /// </summary>
+        public bool MergeAllomorphs { get; set; } = false;
+
+        internal string GetMorphID(Annotation<ShapeNode> morph)
+        {
+            return (string)morph.FeatureStruct.GetValue(HCFeatureSystem.MorphID);
+        }
+
+        internal void ReplaceAllomorph(Annotation<ShapeNode> morph, Allomorph allomorph, Allomorph equivalent)
+        {
+            CheckFrozen();
+
+            morph.FeatureStruct.RemoveValue(HCFeatureSystem.Allomorph);
+            morph.FeatureStruct.AddValue(HCFeatureSystem.Allomorph, equivalent.ID);
+
+            _allomorphs[equivalent.ID] = equivalent;
+            if (_rootAllomorph == allomorph)
+                _rootAllomorph = (RootAllomorph)equivalent;
+        }
+
+        internal void CleanUpAllomorphs()
+        {
+            CheckFrozen();
+            foreach (Allomorph allomorph in Allomorphs.ToList())
+            {
+                if (GetMorphs(allomorph).Count() == 0)
+                    _allomorphs.Remove(allomorph.ID);
+            }
         }
 
         internal IEnumerable<int> GetDisjunctiveAllomorphApplications(Annotation<ShapeNode> morph)
@@ -573,6 +623,7 @@ namespace SIL.Machine.Morphology.HermitCrab
             code = code * 31 + _mruleAppIndex.GetHashCode();
             code = code * 31 + _isLastAppliedRuleFinal.GetHashCode();
             code = code * 31 + _finalTemplateState.GetHashCode();
+            code = code * 31 + MergeAllomorphs.GetHashCode();
             return code;
         }
 
@@ -597,6 +648,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                 && _mruleApps.SequenceEqual(other._mruleApps)
                 && _mruleAppIndex == other._mruleAppIndex
                 && _isLastAppliedRuleFinal == other._isLastAppliedRuleFinal
+                && MergeAllomorphs == other.MergeAllomorphs
                 && _finalTemplateState == other._finalTemplateState;
         }
 

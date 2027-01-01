@@ -270,7 +270,7 @@ namespace SIL.Machine.Morphology.HermitCrab.MorphologicalRules
                 }
             }
 
-            output.MarkMorph(newMorphNodes, headMatch.Input.CurrentNonHead.RootAllomorph, Word.RootMorphID);
+            output.MarkMorph(newMorphNodes, headMatch.Input.CurrentNonHead.RootAllomorph, Word.NonHeadMorphID);
 
             return output;
         }

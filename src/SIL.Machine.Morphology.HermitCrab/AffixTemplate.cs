@@ -35,8 +35,12 @@ namespace SIL.Machine.Morphology.HermitCrab
                 {
                     foreach (MorphemicMorphologicalRule rule in slot.Rules)
                     {
-                        rule.Stratum = null;
-                        rule.IsTemplateRule = false;
+                        rule.Slots.Remove(slot);
+                        if (rule.Slots.Count == 0)
+                        {
+                            rule.Stratum = null;
+                            rule.IsTemplateRule = false;
+                        }
                     }
                 }
             }
@@ -47,6 +51,7 @@ namespace SIL.Machine.Morphology.HermitCrab
                     foreach (MorphemicMorphologicalRule rule in slot.Rules)
                     {
                         rule.Stratum = Stratum;
+                        rule.Slots.Add(slot);
                         rule.IsTemplateRule = true;
                     }
                 }
