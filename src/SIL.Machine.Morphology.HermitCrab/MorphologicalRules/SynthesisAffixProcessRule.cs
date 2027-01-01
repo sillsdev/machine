@@ -198,7 +198,7 @@ namespace SIL.Machine.Morphology.HermitCrab.MorphologicalRules
                             outWord.IsLastAppliedRuleFinal = null;
                     }
 
-                    outWord.MorphologicalRuleApplied(_rule, appliedAllomorphIndices);
+                    outWord.MorphologicalRuleApplied(_rule, appliedAllomorphIndices, allo);
                     appliedAllomorphIndices.Add(i);
 
                     if (input.IsAllomorphApplicable(allo))

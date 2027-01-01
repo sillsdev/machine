@@ -488,8 +488,7 @@ namespace SIL.Machine.Morphology.HermitCrab
         {
             List<MorphemeCoOccurrenceRule> xRules = x.ToList();
             List<MorphemeCoOccurrenceRule> yRules = y.ToList();
-            return xRules.Count == yRules.Count
-                && xRules.All(rule => yRules.Any(other => rule.Equals(other)));
+            return xRules.Count == yRules.Count && xRules.All(rule => yRules.Any(other => rule.Equals(other)));
         }
 
         private static int MorphemeCoOccurrenceRulesHashCode(IEnumerable<MorphemeCoOccurrenceRule> rules)

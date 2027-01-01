@@ -85,8 +85,14 @@ namespace SIL.Machine.Morphology.HermitCrab
             MergeEquivalentAllomorphs();
         }
 
+        /// <summary>
+        /// The client needs this to enable MergeAllomorphs.
+        /// </summary>
         public readonly Func<LexEntry, bool> SelectAllLexEntries = entry => true;
 
+        /// <summary>
+        /// The client needs this to enable MergeAllomorphs.
+        /// </summary>
         public readonly Func<IHCRule, bool> SelectAllRules = rule => true;
 
         public IEnumerable<Morpheme> GetPartialMorphemes()
@@ -289,31 +295,15 @@ namespace SIL.Machine.Morphology.HermitCrab
                 return new[] { word };
             }
             IEnumerable<Annotation<ShapeNode>> morphs = word.Morphs;
-            IReadOnlyDictionary<IMorphologicalRule, int> appliedRuleCounts = word.AppliedRuleCounts;
-            IDictionary<Morpheme, int> morphCounts = new Dictionary<Morpheme, int>();
-            IList<Morpheme> rules = new List<Morpheme>();
-            rules.Add(word.RootAllomorph.Morpheme);
-            morphCounts[word.RootAllomorph.Morpheme] = 1;
-            int applicationCount = 0;
-            foreach (IMorphologicalRule rule in appliedRuleCounts.Keys)
-            {
-                applicationCount += appliedRuleCounts[rule];
-                if (rule is Morpheme morpheme)
-                {
-                    rules.Add(morpheme);
-                    morphCounts[morpheme] = morphs.Count(m => word.GetAllomorph(m).Morpheme == morpheme);
-                }
-            }
-            Morpheme[] applications = new Morpheme[Morphemes.Count + applicationCount];
+            IDictionary<IMorphologicalRule, int> appliedRuleCounts = word.AppliedRuleCounts.ToDictionary(
+                kvp => kvp.Key,
+                kvp => kvp.Value
+            );
             IEnumerable<Word> newWords = ExpandEquivalentAllomorphs(
                 word,
                 morphs,
-                morphCounts,
-                rules,
                 appliedRuleCounts,
-                applications,
-                0,
-                0,
+                word.UnexpandedAllomorphs,
                 0
             );
             newWords = newWords.ToList();
@@ -331,129 +321,68 @@ namespace SIL.Machine.Morphology.HermitCrab
         private IEnumerable<Word> ExpandEquivalentAllomorphs(
             Word word,
             IEnumerable<Annotation<ShapeNode>> morphs,
-            IDictionary<Morpheme, int> morphCounts,
-            IList<Morpheme> rules,
-            IReadOnlyDictionary<IMorphologicalRule, int> appliedRuleCounts,
-            Morpheme[] applications,
-            int appIndex,
-            int ruleIndex,
-            int ruleAppIndex
+            IDictionary<IMorphologicalRule, int> appliedRuleCounts,
+            IList<Tuple<Allomorph, string>> unexpandedAllomorphs,
+            int index
         )
         {
-            if (appIndex > 0)
+            if (index == unexpandedAllomorphs.Count)
             {
-                // Check unmerged MaxApplicationCount on previous AffixProcessRule.
-                Morpheme previous = applications[appIndex - 1];
-                if (previous is AffixProcessRule apRule)
+                foreach (IMorphologicalRule rule in appliedRuleCounts.Keys.ToList())
                 {
-                    int applicationCount = 0;
-                    for (int i = 0; i < appIndex; i++)
-                    {
-                        if (applications[i] == previous)
-                            applicationCount++;
-                    }
-                    if (applicationCount > apRule.MaxApplicationCount)
+                    if (rule is AffixProcessRule apRule && appliedRuleCounts[rule] > apRule.MaxApplicationCount)
                         yield break;
                 }
-            }
-
-            if (ruleIndex == rules.Count)
-            {
                 yield return word;
                 yield break;
             }
 
-            Morpheme rule = rules[ruleIndex];
-
-            // Get the allomorph for this rule application.
-            int ruleAppCount = rule is MorphemicMorphologicalRule morphRule ? appliedRuleCounts[morphRule] : 1;
-            Annotation<ShapeNode> ruleMorph = GetRuleMorph(word, morphs, rule, ruleAppIndex);
-            string morphId = ruleMorph != null ? word.GetMorphID(ruleMorph) : null;
-            Allomorph allomorph = ruleMorph != null ? word.GetAllomorph(ruleMorph) : null;
-
-            // Increment rule indices for the next recursive call.
-            ruleAppIndex++;
-            if (ruleAppIndex == ruleAppCount)
-            {
-                ruleIndex++;
-                ruleAppIndex = 0;
-            }
-
-            applications[appIndex] = rule;
             foreach (
                 Word expansion in ExpandEquivalentAllomorphs(
                     word,
                     morphs,
-                    morphCounts,
-                    rules,
                     appliedRuleCounts,
-                    applications,
-                    appIndex + 1,
-                    ruleIndex,
-                    ruleAppIndex
+                    unexpandedAllomorphs,
+                    index + 1
                 )
             )
             {
                 yield return expansion;
             }
 
-            if (allomorph == null)
-                yield break;
+            Allomorph allomorph = unexpandedAllomorphs[index].Item1;
+            string morphId = unexpandedAllomorphs[index].Item2;
 
             foreach (Allomorph equivalent in allomorph.Equivalents)
             {
                 Word equivalentWord = word.Clone();
+                IDictionary<IMorphologicalRule, int> newAppliedRuleCounts = appliedRuleCounts;
+                if (
+                    allomorph.Morpheme is AffixProcessRule aRule
+                    && equivalent.Morpheme is AffixProcessRule eRule
+                    && allomorph.Morpheme != equivalent.Morpheme
+                )
+                {
+                    newAppliedRuleCounts = new Dictionary<IMorphologicalRule, int>(appliedRuleCounts);
+                    newAppliedRuleCounts.UpdateValue(aRule, () => 0, count => count - 1);
+                    newAppliedRuleCounts.UpdateValue(eRule, () => 0, count => count + 1);
+                    if (newAppliedRuleCounts[eRule] > eRule.MaxApplicationCount)
+                        continue;
+                }
                 ReplaceRuleAllomorphs(equivalentWord, morphs, morphId, allomorph, equivalent);
-                applications[appIndex] = equivalent.Morpheme;
                 foreach (
                     Word expansion in ExpandEquivalentAllomorphs(
                         equivalentWord,
                         morphs,
-                        morphCounts,
-                        rules,
-                        appliedRuleCounts,
-                        applications,
-                        appIndex + 1,
-                        ruleIndex,
-                        ruleAppIndex
+                        newAppliedRuleCounts,
+                        unexpandedAllomorphs,
+                        index + 1
                     )
                 )
                 {
                     yield return expansion;
                 }
             }
-        }
-
-        private Annotation<ShapeNode> GetRuleMorph(
-            Word word,
-            IEnumerable<Annotation<ShapeNode>> morphs,
-            Morpheme rule,
-            int ruleAppIndex
-        )
-        {
-            HashSet<string> morphIds = null;
-            int ruleAppCount = 0;
-            foreach (Annotation<ShapeNode> morph in morphs)
-            {
-                Allomorph allomorph = word.GetAllomorph(morph);
-                if (allomorph.Morpheme == rule)
-                {
-                    string morphId = word.GetMorphID(morph);
-                    if (morphId == Word.NonHeadMorphID)
-                        continue;
-                    if (ruleAppIndex == 0)
-                        return morph;
-                    if (morphIds == null)
-                        morphIds = new HashSet<string>();
-                    if (morphIds.Contains(morphId))
-                        continue;
-                    if (ruleAppIndex == ruleAppCount)
-                        return morph;
-                    morphIds.Add(morphId);
-                    ruleAppCount++;
-                }
-            }
-            return null;
         }
 
         private void ReplaceRuleAllomorphs(
